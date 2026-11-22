@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Still Reading?</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,200..900&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&amp;display=swap" rel="stylesheet">
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<div id="app">
+
+  <main id="home" class="view scroll">
+    <div class="col">
+      <p class="wordmark"><span>Still Reading?</span></p>
+      <h1 class="fade-head" aria-label="You reached the end of the page and none of it stayed.">
+        <span style="--w:820">You</span> <span style="--w:780">reached</span> <span style="--w:730">the</span> <span style="--w:680">end</span> <span style="--w:630">of</span> <span style="--w:580">the</span> <span style="--w:530">page</span> <span style="--w:470">and</span> <span style="--w:410">none</span> <span style="--w:350">of</span> <span style="--w:290">it</span> <span style="--w:230">stayed.</span>
+      </h1>
+      <p class="lede">A reader for long text and for Claude's answers. It shows one sentence at a time, notices when your thumb keeps going after your mind has left, and takes you back to where you lost the thread.</p>
+      <form class="ask" id="ask-form">
+        <label for="ask-text">Ask Claude and read the answer here</label>
+        <textarea id="ask-text" rows="2" placeholder="Why does bread go stale faster in the fridge?"></textarea>
+        <p class="msg" id="ask-msg" role="status"></p>
+        <div class="time-row" role="group" aria-label="How long do you have?"><span>I have</span>
+          <button class="seg" type="button" data-seconds="30" aria-pressed="false">30 s</button>
+          <button class="seg" type="button" data-seconds="60" aria-pressed="false">1 min</button>
+          <button class="seg" type="button" data-seconds="120" aria-pressed="false">2 min</button>
+          <button class="seg" type="button" data-seconds="0" aria-pressed="true">no limit</button>
+        </div>
+        <button class="btn cta" id="ask-start" type="submit">Ask Claude</button>
+      </form>
+      <p class="note">This is a separate Claude. It answers from what it already knows, without your chats, your files or the web.</p>
+      <div class="actions other">
+        <button class="btn ghost" id="start-sample" type="button">Read the 3-minute sample</button>
+        <button class="btn ghost" id="open-paste" type="button">Paste your own text</button>
+      </div>
+      <p class="note">The sample explains the problem this is built for. Pasted text stays on this page unless you mark notes, tap Simpler or run the check at the end. Those send the passages to Claude.</p>
+
+      <figure class="tracefig" id="example-fig">
+        <figcaption><strong>What you see at the end</strong>One bar per sentence: the time taken, against the usual time for a sentence like it. Above the line is slower than usual, below is faster. <span id="example-count">This reader is simulated.</span></figcaption>
+        <div id="example-trace"></div>
+        <ul class="legend" id="example-legend"></ul>
+        <div class="detail" id="example-detail"></div>
+      </figure>
+
+      <section id="profile"></section>
+
+      <h2>How it decides</h2>
+      <ol>
+        <li>You read one sentence at a time. A swipe of any size, or a tap on Next, moves the page on by exactly one sentence. It records the seconds in between.</li>
+        <li>From the first six sentences it learns your pace. After that it knows roughly how long a sentence of a given length and density should take you.</li>
+        <li>One odd sentence never makes it ask. When two or more in a row go by much too quickly for what they contain, it asks where your mind was.</li>
+        <li>It also asks now and then when nothing looks wrong. Comparing the two kinds of answer shows whether its suspicions mean anything for you.</li>
+      </ol>
+
+      <p>The page moves one sentence per swipe on purpose. With free scrolling your thumb decides how much text each flick brings up, so steady flicking looks the same whether you are reading or not. When the page decides, a thumb on autopilot gives itself away: it keeps the same beat over short and long sentences.</p>
+
+      <h2>Along the way and at the end</h2>
+      <ul>
+        <li>Notes. Tap the sentence you are on, or any you have read, to mark it. At the end Claude turns your marks into notes you can copy or save as a file, and your next question builds on them.</li>
+        <li>Simpler. One tap and Claude says the sentence you are on in plainer words. After a lapse it can do the same for the whole stretch you drifted through.</li>
+        <li>Replay. When you finish, your own reading plays back over the page in about thirteen seconds, rushes and pauses included.</li>
+        <li>Did it stick. Three questions written from sentences you read, one from a flagged stretch when there is one. The flags are set before you answer, so this is the real test of them.</li>
+        <li>Fits your time. Say you have a minute and Claude writes to your measured pace. Every text also shows how long it should take you, and afterwards how long it did.</li>
+        <li>Your profile. Your pace, where you fade and what you mark add up to a short description of how you read. Claude uses it here, and you can copy it into your Claude preferences.</li>
+      </ul>
+
+      <h2>What is known</h2>
+      <ul>
+        <li>When readers are interrupted and asked, about a third of the answers are off the text.</li>
+        <li>During those lapses people speed up, and their timing follows the difficulty of the words less.</li>
+        <li>A lab version of this idea, with one word per key press, matched readers' own reports 72% of the time. Chance was 49%.</li>
+      </ul>
+
+      <h2>What is a bet</h2>
+      <ul>
+        <li>That the same signal shows in one person's sentence-by-sentence taps on a phone. The one study on sentences and paragraphs, with a single model for all readers, reached 63%.</li>
+        <li>That learning your own pace does better than that. Nobody has shown it.</li>
+        <li>On simulated readers who speed up during a lapse, as the lab studies describe, it catches about three in four lapses of three sentences or more, with very few false alarms. With a smaller speed-up it catches about half. That shows the code does what it was designed to do, and nothing about people.</li>
+        <li>It cannot tell drifting from skimming on purpose. Both look the same in the timings. Sentences of similar length also give it little to work with.</li>
+      </ul>
+
+      <h2>Sources</h2>
+      <ol class="sources">
+        <li>Franklin, Smallwood and Schooler (2011). <a href="https://link.springer.com/article/10.3758/s13423-011-0109-6">Catching the mind in flight: using behavioral indices to detect mindless reading in real time</a>. Psychonomic Bulletin &amp; Review 18(5).</li>
+        <li>Mills and D'Mello (2015). <a href="https://www.educationaldatamining.org/EDM2015/proceedings/full69-76.pdf">Toward a real-time (day) dreamcatcher: sensor-free detection of mind wandering during online reading</a>. Educational Data Mining.</li>
+        <li>D'Mello, Mills, Bixler and Bosch (2017). <a href="https://files.eric.ed.gov/fulltext/ED596617.pdf">Zone out no more: mitigating mind wandering during computerized reading</a>. Educational Data Mining.</li>
+        <li>Mills, Gregg, Bixler and D'Mello (2021). <a href="https://par.nsf.gov/servlets/purl/10284391">Eye-Mind Reader: an intelligent reading interface that promotes long-term comprehension by detecting and responding to mind wandering</a>. Human–Computer Interaction 36(4).</li>
+        <li>Bonifacci, Viroli, Vassura, Colombini and Desideri (2022). <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9971160">The relationship between mind wandering and reading comprehension: a meta-analysis</a>. Psychonomic Bulletin &amp; Review.</li>
+      </ol>
+    </div>
+  </main>
+
+  <main id="paste" class="view scroll" hidden>
+    <div class="col">
+      <button class="link" id="paste-back" type="button">Back to start</button>
+      <h1>Paste something you want to read</h1>
+      <p>An article, a chapter, a long email. It needs at least twelve sentences to learn your pace, and works best from a few hundred words up. The text stays on this page unless you mark notes, tap Simpler or run the check at the end, which send the passages to Claude.</p>
+      <label for="paste-text" class="sr-only">Text to read</label>
+      <textarea id="paste-text" placeholder="Paste text here" spellcheck="false"></textarea>
+      <p class="msg" id="paste-msg" role="status"></p>
+      <label class="check" for="ask-toggle"><input type="checkbox" id="ask-toggle" checked> <span>Ask me now and then where my mind is. Without this it still records your pace, but it cannot check itself against you.</span></label>
+      <div class="actions"><button class="btn cta" id="paste-start" type="button">Start reading</button></div>
+    </div>
+  </main>
+
+  <main id="writing" class="view scroll" hidden>
+    <div class="col">
+      <button class="link" id="writing-cancel" type="button">Cancel</button>
+      <h1 id="writing-q"></h1>
+      <p class="note" id="writing-status" role="status">Claude is writing. The answer opens when it is complete.</p>
+      <div class="writing-text" id="writing-text" aria-hidden="true"></div>
+    </div>
+  </main>
+
+  <section id="reader" class="view" hidden aria-label="Reader">
+    <header class="topbar">
+      <button class="stop" id="stop" type="button">Stop</button>
+      <div class="progress" id="progress" role="progressbar" aria-label="Sentences read" aria-valuemin="0" aria-valuenow="0" aria-valuemax="1"><span id="progress-fill"></span></div>
+      <span class="noted-chip" id="noted-chip" role="status" hidden></span>
+      <span class="count" id="count"></span>
+    </header>
+    <div class="page scroll" id="page"><article class="col prose" id="text"></article></div>
+    <footer class="bottombar">
+      <button class="btn quiet" id="back" type="button">Back</button>
+      <button class="btn quiet" id="drifted" type="button">I drifted</button>
+      <button class="btn quiet needs-claude" id="simpler" type="button">Simpler</button>
+      <button class="btn cta" id="next" type="button">Next</button>
+    </footer>
+    <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="sheet-card"><div class="inner">
+        <h2 id="sheet-title"></h2>
+        <p id="sheet-body"></p>
+        <div class="sheet-actions" id="sheet-actions"></div>
+      </div></div>
+    </div>
+  </section>
+
+  <main id="results" class="view scroll" hidden>
+    <div class="col">
+      <p class="wordmark"><span>Still Reading?</span></p>
+      <h1 id="res-head"></h1>
+      <p class="lede" id="res-sub"></p>
+      <form class="ask" id="follow-form" hidden>
+        <label for="follow-text">Ask a follow-up</label>
+        <textarea id="follow-text" rows="2"></textarea>
+        <p class="msg" id="follow-msg" role="status"></p>
+        <div class="time-row" role="group" aria-label="How long do you have?"><span>I have</span>
+          <button class="seg" type="button" data-seconds="30" aria-pressed="false">30 s</button>
+          <button class="seg" type="button" data-seconds="60" aria-pressed="false">1 min</button>
+          <button class="seg" type="button" data-seconds="120" aria-pressed="false">2 min</button>
+          <button class="seg" type="button" data-seconds="0" aria-pressed="true">no limit</button>
+        </div>
+        <div class="actions">
+          <button class="btn cta" id="follow-start" type="submit">Ask Claude</button>
+          <button class="btn ghost" id="follow-new" type="button">New question</button>
+        </div>
+      </form>
+      <section id="res-notes"></section>
+      <figure class="tracefig replay" id="res-replay">
+        <figcaption><strong>Your reading, replayed</strong>The page as you went through it, sped up. Yellow is where you were. Pink is off-rhythm.</figcaption>
+        <div class="mini" id="mini" aria-hidden="true"></div>
+        <div class="replay-bar"><button class="seg" id="replay-btn" type="button">Replay</button><span class="count" id="replay-clock"></span></div>
+      </figure>
+      <figure class="tracefig" id="res-fig">
+        <figcaption><strong>Your pace, sentence by sentence</strong>The time you took on each sentence, against your usual time for a sentence like it. Above the line is slower than usual, below is faster. Tap a bar to read the sentence.</figcaption>
+        <div id="res-trace"></div>
+        <ul class="legend" id="res-legend"></ul>
+        <div class="detail" id="res-detail"></div>
+      </figure>
+      <section id="res-quiz" class="needs-claude"></section>
+      <section id="res-stretches"></section>
+      <section id="res-asked"></section>
+      <section id="res-pace"></section>
+      <details id="res-all">
+        <summary>Show every sentence as a list</summary>
+        <div class="tablewrap"><table class="all-rows" id="res-table"></table></div>
+      </details>
+      <div class="actions end-actions">
+        <button class="btn cta" id="res-paste" type="button">Read another text</button>
+        <button class="btn ghost" id="res-home" type="button">Back to start</button>
+      </div>
+    </div>
+  </main>
+
+</div>
+<script>
+/*__CORE__*/
+</script>
+<script>
+/*__SAMPLE__*/
+</script>
+<script>
+/*__APP__*/
+</script>
+</body>
+</html>

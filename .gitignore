@@ -1,0 +1,10 @@
+# libraries copied in by build.js
+dist/mermaid.min.js
+dist/pdf.min.mjs
+dist/pdf.worker.min.mjs
+# screenshots written by the tests
+shots/
+# LaTeX leftovers from the test papers
+*.aux
+*.log
+node_modules/
