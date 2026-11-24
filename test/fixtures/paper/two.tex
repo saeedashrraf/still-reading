@@ -1,0 +1,61 @@
+\documentclass[twocolumn,10pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{fancyhdr}
+\pagestyle{fancy}\fancyhead[L]{Journal of Stand-in Results, Vol. 4}\fancyhead[R]{Example and Sample}\fancyfoot[C]{\thepage}
+\title{Reading Pace as a Signal of Attention: A Stand-in Study}
+\author{Ada Example\thanks{Corresponding author: ada@example.org} \and Ben Sample\\ Department of Reading, Example University}
+\date{}
+\begin{document}
+\maketitle
+\thispagestyle{fancy}
+\begin{abstract}
+Readers often keep moving through a text after their attention has left it. We ask whether the time spent on each sentence can show when this happens. In a stand-in experiment with 48 readers, sentence times followed sentence length closely while readers reported being on task, and much less closely otherwise. The result suggests that a simple timing model can flag lapses without any camera.
+\end{abstract}
+
+\section{Introduction}
+Mind wandering during reading is common and costly for comprehension \cite{smallwood2011}. Earlier work used eye tracking to detect it [3, 4], which needs special equipment and careful calibration in a laboratory. A cheaper signal would make detection available on any phone (Franklin et al., 2011; Mills and D'Mello, 2015).
+
+We propose to use the time a reader spends on each sentence. The idea is that attentive reading takes longer for longer and harder sentences, whereas inattentive reading does not show this relationship. This paper tests that idea with a deliberately simple model and reports where it fails.
+
+\section{Methods}
+\subsection{Participants}
+Forty-eight adults took part in the experiment. All of them were fluent readers of English and reported normal or corrected vision. Two participants were excluded because they did not finish the session.
+
+\subsection{Model}
+Each sentence has a load $L_i$ that grows with its length. The expected reading time is
+\begin{equation}
+t_i = \alpha + \beta L_i + \epsilon_i ,
+\end{equation}
+where $\alpha$ is a fixed cost per step. We fit the two parameters separately for every reader, using only the first six sentences of the session as a warm-up period.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lrr}
+Condition & Mean & SD \\
+On task & 0.72 & 0.11 \\
+Off task & 0.31 & 0.19 \\
+\end{tabular}
+\caption{Correlation between load and time by reported state.}
+\end{table}
+
+\section{Results}
+Sentence times followed load when readers were on task, with a mean correlation of 0.72, and much less when they were off task. Table 1 gives the two conditions side by side. The difference was reliable across readers and did not depend on reading speed.\footnote{Speed was measured in words per minute over the whole session.}
+
+\begin{figure}[h]
+\centering
+\rule{5cm}{2cm}
+\caption{Time per sentence against load for one reader.}
+\end{figure}
+
+A second analysis looked at false alarms. The model raised an alarm on 4 of 100 attentive sentences, which is low enough for practical use but not negligible in long texts.
+
+\section{Discussion}
+The timing signal is weaker than eye tracking, yet it needs no equipment at all. Its main limitation is that deliberate skimming looks the same as a lapse. Future work should test the approach with real readers on real phones.
+
+\begin{thebibliography}{9}
+\bibitem{smallwood2011} J. Smallwood. Mind-wandering while reading. Language and Linguistics Compass, 2011.
+\bibitem{b} M. Franklin, J. Smallwood, and J. Schooler. Catching the mind in flight. Psychonomic Bulletin and Review, 2011.
+\bibitem{c} C. Mills and S. D'Mello. Toward a real-time detector. EDM, 2015.
+\end{thebibliography}
+\end{document}

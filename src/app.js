@@ -26,7 +26,8 @@
   const MIN_NOTES = 8; // notes needed before Claude is asked what the reader pays attention to
   let mem = {};
   try { mem = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { mem = {}; }
-  let remote = null;        // { state, notes }: document references in the reader's private subtree
+  let remote = null;        // { state, notes, inbox, last }: document references in the reader's private subtree
+  let inboxItems = [];      // answers sent here from a chat with Claude
   let remoteBusy = false;
   let remoteDirty = false;
   let syncState = 'local';  // 'local' | 'account'
@@ -59,7 +60,7 @@
   }
   const storageLine = () => (syncState === 'account' ? 'Your notes and profile are kept with your account for this page.' : 'Your notes and profile are kept in this browser only.');
   function onStoreChanged() {
-    if (current === 'home') renderProfile();
+    if (current === 'home') { renderProfile(); renderInbox(); }
     else if (current === 'results' && resultData) renderNotes();
   }
   (async () => {
@@ -74,8 +75,14 @@
       const state = db.doc('data/users/' + uid + '/state');
       const notes = db.doc('data/users/' + uid + '/notes');
       const [a, b] = await Promise.all([state.get(), notes.get()]);
-      remote = { state, notes };
+      remote = { state, notes, inbox: db.doc('data/users/' + uid + '/inbox'), last: db.doc('data/users/' + uid + '/last') };
       syncState = 'account';
+      // answers sent from a chat arrive here, live while the page is open
+      remote.inbox.onSnapshot((snap) => {
+        const d = snap && snap.exists ? snap.data() : null;
+        inboxItems = d && Array.isArray(d.items) ? JSON.parse(JSON.stringify(d.items)).filter((x) => x && typeof x.text === 'string' && x.text.trim()) : [];
+        if (current === 'home') renderInbox();
+      }, () => {});
       const r = a.exists ? a.data() : null;
       if (r && (r.rev || 0) > (mem.rev || 0)) {
         const items = b.exists && b.data() && Array.isArray(b.data().items) ? b.data().items : [];
@@ -86,15 +93,51 @@
     } catch (e) { /* stay on this browser's storage */ }
   })();
 
+  /* ---------- sound: a soft click per sentence, on or off ---------- */
+  let audio = null;
+  let soundCount = 0;
+  const soundOn = () => loadStore().sound !== false;
+  function blip(freq, len, gain, when) {
+    if (!soundOn()) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audio) audio = new AC();
+      if (audio.state === 'suspended') audio.resume();
+      const t0 = audio.currentTime + (when || 0);
+      const osc = audio.createOscillator();
+      const g = audio.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(gain, t0 + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+      osc.connect(g);
+      g.connect(audio.destination);
+      osc.start(t0);
+      osc.stop(t0 + len + 0.02);
+      soundCount++;
+    } catch (e) { /* no sound in this view: carry on silently */ }
+  }
+  const SOUND = {
+    next: () => blip(820, 0.07, 0.16),
+    back: () => blip(560, 0.07, 0.12),
+    mark: () => { blip(1250, 0.06, 0.12); blip(1660, 0.09, 0.1, 0.07); },
+    unmark: () => blip(900, 0.05, 0.08),
+    ask: () => { blip(660, 0.35, 0.12); blip(880, 0.45, 0.1, 0.12); },
+    done: () => { blip(660, 0.5, 0.1); blip(830, 0.5, 0.09, 0.1); blip(990, 0.7, 0.09, 0.2); },
+  };
+
   /* ---------- views ---------- */
-  const VIEWS = ['home', 'paste', 'writing', 'reader', 'results'];
+  const VIEWS = ['home', 'paste', 'paper', 'writing', 'reader', 'results'];
   let current = 'home';
   function show(name) {
+    if (name !== 'reader' && VOICE.on) listenStop();
     current = name;
     for (const v of VIEWS) $(v).hidden = v !== name;
     if (name !== 'reader') $(name).scrollTop = 0;
     if (name !== 'results') stopReplay();
-    if (name === 'home') renderProfile();
+    if (name === 'home') { renderProfile(); renderInbox(); }
   }
 
   /* ---------- the trace chart ---------- */
@@ -300,10 +343,14 @@
   const page = $('page');
 
   // source: 'sample' | 'paste' | 'ask'
-  function startSession(text, title, ask, source, note) {
+  // extra: { full, before } when this text is Claude's shortened version of `full`
+  function startSession(text, title, ask, source, note, extra) {
+    // an answer that opens with its own title as a heading would show the title twice
+    if (title) text = text.replace(/^\s*#{1,3}[ \t]*([^\n]+)\n/, (m, t) => (t.trim() === title.trim() ? '' : m));
     const parsed = C.parse(text);
     const chunks = parsed.chunks;
-    const need = source === 'ask' ? 1 : 12;
+    const need = source === 'ask' || source === 'chat' || source === 'paper' || extra ? 1 : 12;
+    if (extra) note = `Claude shortened this from ${extra.before} sentences to ${chunks.length}. A shorter version leaves things out. Help brings the full text back.`;
     if (chunks.length < need) return { error: chunks.length };
     const store = loadStore();
     const opts = {};
@@ -318,7 +365,8 @@
     const knownPace = opts.priorMu !== undefined;
     const predMu = knownPace ? opts.priorMu : D.priorMu;
     S = {
-      title, chunks, blocks: parsed.blocks, ask, source, note: note || '',
+      title, text, chunks, blocks: parsed.blocks, ask, source, note: note || '', full: extra ? extra.full : null,
+      untimed: new Set(), figured: new Set(),
       tracker, warmup: tracker.o.warmup, notes: new Set(),
       predMu, knownPace, predicted: C.expectedSeconds(chunks, predMu), budget: source === 'ask' ? askedBudget : 0,
       cur: 0, maxSeen: -1, enter: 0, away: false, done: false,
@@ -326,39 +374,107 @@
       lastAsk: -99, lastAskFlagged: false, cooldown: 6, nextControl: 0, rng: C.mulberry32(seed), sheet: null,
     };
     S.nextControl = S.warmup + 2 + Math.floor(S.rng() * 6);
-    renderText(store.layout === 'flowing' ? 'flowing' : 'stacked');
+    renderText(store.layout === 'stacked' ? 'stacked' : 'flowing');
     $('noted-chip').hidden = true;
+    S.onTitle = !!title && !window.__srSkipTitle; // the title is the first thing read: the first Next moves on to the first sentence
     show('reader');
+    page.scrollTop = 0; // the page may still sit where the last text was left
     setCurrent(0);
     return { ok: true };
   }
 
+  const SOURCE_NAME = { sample: 'Sample text', paste: 'Your text', ask: "Claude's answer", chat: 'From your chat', paper: 'Paper' };
+  const SIZES = [1.04, 1.12, 1.19, 1.3, 1.42, 1.56];
+  const CAPTION_RE = /^((?:Fig(?:ure)?\.?|Table|Tab\.|Algorithm|Listing)\s*\d+)\s*[.:|]\s*/i;
+  let toc = []; // { text, level, first: index of the first sentence under it, el }
+  // Sentence text as markup, with the gap an equation left shown as a small tag.
+  const sentHTML = (t) => inlineHTML(t).replace(/\[equation\]/g, '<span class="eq">equation</span>');
+
   function renderText(layout) {
-    let h = S.title ? `<h1>${esc(S.title)}</h1>` : '';
-    h += `<p class="hint">This should take ${S.knownPace ? 'you' : 'an average reader'} about ${C.fmtClock(S.predicted)}. Swipe up for the next sentence and down to go back, or use the buttons. Tap the sentence you are on, or one you have read, to mark it for your notes.${S.note ? ' ' + esc(S.note) : ''}</p>`;
-    h += '<div class="layout-row"><span id="layout-label">Layout</span>'
-      + '<button class="seg" type="button" data-layout="stacked" aria-describedby="layout-label">One sentence per line</button>'
-      + '<button class="seg" type="button" data-layout="flowing" aria-describedby="layout-label">Paragraphs</button></div>';
-    for (const b of S.blocks) {
-      if (b.type === 'h') { h += `<h2 class="sub">${inlineHTML(b.text)}</h2>`; continue; }
+    let h = '<header class="head">'
+      + `<p class="kicker">${esc(SOURCE_NAME[S.source] || 'Text')}, ${S.chunks.length} ${plural(S.chunks.length, 'sentence', 'sentences')}</p>`
+      + (S.title ? `<h1>${esc(S.title)}</h1>` : '') + '</header>'
+      + `<p class="hint">This should take ${S.knownPace ? 'you' : 'an average reader'} about ${C.fmtClock(S.predicted)}. Swipe, or tap Next, to move one sentence at a time. Tap a sentence you have reached to mark it for your notes.${S.note ? ' ' + esc(S.note) : ''}</p>`;
+    toc = [];
+    let abstract = false;
+    let opening = true; // the next real paragraph opens the text or a section
+    const majors = S.blocks.filter((x) => x.type === 'h' && (x.level || 2) < 3).length;
+    let major = 0;
+    S.blocks.forEach((b, bi) => {
+      if (b.type === 'h') {
+        abstract = /^abstract$/i.test(b.text.trim());
+        opening = (b.level || 2) < 3;
+        const deep = (b.level || 2) >= 3;
+        toc.push({ text: b.text, level: deep ? 3 : 2, first: -1, bi });
+        if (!deep) major++;
+        h += `<${deep ? 'h3' : 'h2'} class="sub" data-h="${toc.length - 1}"${deep || majors < 2 ? '' : ` data-pos="${major} of ${majors}"`}>${inlineHTML(b.text)}</${deep ? 'h3' : 'h2'}>`;
+        return;
+      }
+      for (const e of toc) if (e.first < 0 && b.chunks && b.chunks.length) e.first = b.chunks[0];
       if (b.type === 'code' || b.type === 'table') {
         const c = S.chunks[b.chunks[0]];
         h += `<pre class="chunk" data-i="${c.i}">${esc(c.text)}</pre>`;
-        continue;
+        return;
       }
-      h += b.type === 'li' ? `<p class="li"><span class="marker">${esc(b.marker)}</span>` : '<p>';
-      for (const ci of b.chunks) h += `<span class="chunk" data-i="${ci}">${inlineHTML(S.chunks[ci].text)}</span><span class="gap"> </span>`;
+      const cap = b.type === 'p' && b.chunks.length ? CAPTION_RE.exec(S.chunks[b.chunks[0]].text) : null;
+      const plain = b.type === 'p' && !cap && !abstract;
+      const huge = b.chunks.length > 80; // a wall of text: keep its layout cheap, with no dropped initial and plain line breaking
+      const open = plain && opening && !huge && b.text.length >= 170 && /^["'“‘(]?\p{L}/u.test(b.text);
+      if (plain) opening = false;
+      h += b.type === 'li' ? `<p class="li"><span class="marker${/\d/.test(b.marker) ? ' num' : ''}">${esc(b.marker.replace(/\.$/, ''))}</span>` : `<p${cap ? ' class="cap"' : abstract ? ' class="abstract"' : open ? ' class="open"' : huge ? ' class="huge"' : ''}>`;
+      b.chunks.forEach((ci, k) => {
+        let body = sentHTML(S.chunks[ci].text);
+        if (open && k === 0) { // the first few words in small capitals, as a page in a magazine opens
+          const m = /^((?:\S+\s+){4})(\S[\s\S]*)$/.exec(S.chunks[ci].text);
+          if (m && !/[*_`\[]/.test(m[1])) body = `<span class="lead">${sentHTML(m[1])}</span>${sentHTML(m[2])}`;
+        }
+        if (cap && k === 0) body = `<span class="lab">${esc(cap[1])}</span> ` + sentHTML(S.chunks[ci].text.slice(cap[0].length));
+        h += `<span class="chunk" data-i="${ci}">${body}</span><span class="gap"> </span>`;
+      });
       h += '</p>';
-    }
+    });
     $('text').innerHTML = h;
     chunkEls = Array.from($('text').querySelectorAll('.chunk'));
+    toc = toc.filter((e) => e.first >= 0);
+    $('toc-btn').hidden = toc.length < 2;
+    $('toc-list').innerHTML = toc.map((e, k) => `<li><button type="button" data-toc="${k}" class="${e.level === 3 ? 'l3' : ''}"><span>${inlineHTML(e.text)}</span><span></span></button></li>`).join('');
+    closePanels();
+    applySize();
     applyLayout(layout);
     page.scrollTop = 0;
   }
 
   function applyLayout(layout) {
     $('text').classList.toggle('stacked', layout === 'stacked');
-    for (const b of $('text').querySelectorAll('.seg')) b.setAttribute('aria-pressed', String(b.dataset.layout === layout));
+    for (const b of $('settings').querySelectorAll('[data-layout]')) b.setAttribute('aria-pressed', String(b.dataset.layout === layout));
+  }
+  function applySize() {
+    const st = loadStore();
+    const k = clamp(Number.isInteger(st.size) ? st.size : 2, 0, SIZES.length - 1);
+    $('text').style.setProperty('--read-size', SIZES[k] + 'rem');
+    $('size-down').disabled = k === 0;
+    $('size-up').disabled = k === SIZES.length - 1;
+    return k;
+  }
+  function closePanels() {
+    for (const [btn, id] of [['aa', 'settings'], ['toc-btn', 'toc']]) { $(id).hidden = true; $(btn).setAttribute('aria-expanded', 'false'); }
+  }
+  function togglePanel(btn, id) {
+    const open = $(id).hidden;
+    closePanels();
+    if (open) { $(id).hidden = false; $(btn).setAttribute('aria-expanded', 'true'); }
+  }
+  // Where you are among the headings: shown in the top bar and in Contents.
+  function paintWhere(i) {
+    let here = -1;
+    toc.forEach((e, k) => { if (e.first <= i) here = k; });
+    $('where-sec').textContent = here >= 0 ? toc[here].text : '';
+    $('toc-list').querySelectorAll('button').forEach((b, k) => {
+      const end = k + 1 < toc.length ? toc[k + 1].first : S.chunks.length;
+      b.classList.toggle('is-here', k === here);
+      b.classList.toggle('is-done', S.maxSeen >= end - 1);
+      b.lastChild.textContent = S.maxSeen >= end - 1 ? 'read' : '';
+    });
   }
 
   function scrollToCurrent() {
@@ -367,7 +483,7 @@
     const pr = page.getBoundingClientRect();
     const er = el.getBoundingClientRect();
     const target = page.scrollTop + (er.top - pr.top) - page.clientHeight * 0.26;
-    const topPos = S.cur === 0 ? 0 : Math.max(0, target);
+    const topPos = S.cur === 0 && (S.onTitle || !S.title) ? 0 : Math.max(0, target);
     if (typeof page.scrollTo === 'function') page.scrollTo({ top: topPos, behavior: reduceMotion() ? 'auto' : 'smooth' });
     else page.scrollTop = topPos;
   }
@@ -376,17 +492,28 @@
     const n = S.chunks.length;
     S.cur = i;
     S.away = document.hidden === true;
+    const onTitle = !!S.onTitle && i === 0;
+    if (!onTitle) S.onTitle = false;
     chunkEls.forEach((el, j) => {
-      el.classList.toggle('is-current', j === i);
+      el.classList.toggle('is-current', j === i && !onTitle);
       el.classList.toggle('is-read', j !== i && j <= S.maxSeen);
     });
+    const h1 = $('text').querySelector('.head h1');
+    if (h1) h1.classList.toggle('is-current', onTitle);
+    const was = $('text').querySelector('.is-here');
+    const now = onTitle ? null : chunkEls[i] ? (chunkEls[i].tagName === 'PRE' ? chunkEls[i] : chunkEls[i].parentElement) : null;
+    if (was && was !== now) was.classList.remove('is-here');
+    if (now) now.classList.add('is-here');
+    paintWhere(i);
+    if (onTitle) $('where-sec').textContent = `then ${n} ${plural(n, 'sentence', 'sentences')}`; // not in any section yet
     scrollToCurrent();
     const done = Math.max(S.maxSeen + 1, 0);
     $('progress-fill').style.width = ((100 * done) / n).toFixed(1) + '%';
+    $('progress-fill').style.setProperty('--p', ((100 * done) / n).toFixed(1) + '%');
     $('progress').setAttribute('aria-valuemax', String(n));
     $('progress').setAttribute('aria-valuenow', String(done));
-    $('count').textContent = `${i + 1} of ${n}`;
-    $('back').disabled = i === 0;
+    $('count').textContent = onTitle ? 'Title' : `${i + 1} of ${n}`;
+    $('back').disabled = i === 0 && (onTitle || !S.title);
     $('next').textContent = i === n - 1 ? 'Finish' : 'Next';
     S.enter = clock();
   }
@@ -394,7 +521,7 @@
   // Mark or unmark a sentence for the notes.
   function toggleNote(j) {
     if (!S || S.done || S.sheet || j < 0 || j >= S.chunks.length) return;
-    if (S.notes.has(j)) S.notes.delete(j); else S.notes.add(j);
+    if (S.notes.has(j)) { S.notes.delete(j); SOUND.unmark(); } else { S.notes.add(j); SOUND.mark(); }
     chunkEls[j].classList.toggle('is-noted', S.notes.has(j));
     const k = S.notes.size;
     $('noted-chip').hidden = k === 0;
@@ -402,7 +529,7 @@
   }
 
   function shouldAsk(i, p) {
-    if (!S.ask || p === null) return false;
+    if (!S.ask || p === null || VOICE.on) return false; // listening is not reading: there is nothing to ask about
     if (i > S.chunks.length - 3) return false;
     const since = i - S.lastAsk;
     // A strong suspicion may follow a random question after two sentences; after its own kind it waits out the cooldown.
@@ -412,56 +539,221 @@
 
   function onNext() {
     if (!S || S.done || S.sheet) return;
+    if (S.onTitle) { // from the title to the first sentence: nothing to time yet
+      S.onTitle = false;
+      if (!VOICE.on) SOUND.next();
+      setCurrent(0);
+      if (VOICE.on) speakFrom(0);
+      return;
+    }
     const i = S.cur;
     const last = S.chunks.length - 1;
     if (i > S.maxSeen) {
       const seconds = (clock() - S.enter) / 1000;
-      // code blocks, and sentences you asked to have reworded, are not timed
-      const kind = S.chunks[i].kind === 'block' || S.rephrased.has(i) ? 'aside' : S.away ? 'away' : 'read';
+      // code blocks, and sentences where you opened Help, are not timed
+      const kind = S.chunks[i].kind === 'block' || S.rephrased.has(i) || S.untimed.has(i) || VOICE.on ? 'aside' : S.away ? 'away' : 'read';
       S.tracker.record(i, seconds, kind);
       S.maxSeen = i;
-      if (i === last) return finish();
+      if (i === last) { SOUND.done(); return finish(); }
       const p = S.tracker.pOffNow();
-      if (shouldAsk(i, p)) { scrollToCurrent(); return openProbe(i, p); }
+      if (shouldAsk(i, p)) { scrollToCurrent(); SOUND.ask(); return openProbe(i, p); }
     } else {
       S.rereads[i]++;
-      if (i === last) return finish();
+      if (i === last) { SOUND.done(); return finish(); }
     }
+    if (!VOICE.on) SOUND.next();
     setCurrent(i + 1);
+    if (VOICE.on) speakFrom(S.cur);
   }
 
   function onBack() {
     if (!S || S.done || S.sheet) return;
+    if (S.cur === 0 && S.title && !S.onTitle) { // back from the first sentence to the title
+      S.onTitle = true;
+      if (!VOICE.on) SOUND.back();
+      setCurrent(0);
+      if (VOICE.on) speakFrom(0);
+      return;
+    }
     if (S.cur === 0) return scrollToCurrent();
+    if (!VOICE.on) SOUND.back();
     setCurrent(S.cur - 1);
+    if (VOICE.on) speakFrom(S.cur);
   }
 
   // Tap a sentence to go there. Sentences jumped over get no time and carry no evidence.
   function jumpTo(j) {
-    if (!S || S.done || S.sheet || j === S.cur || j < 0 || j >= S.chunks.length) return;
+    if (!S || S.done || S.sheet || j < 0 || j >= S.chunks.length) return;
+    if (S.onTitle && j === S.cur) { S.onTitle = false; setCurrent(j); if (VOICE.on) speakFrom(j); return; }
+    if (j === S.cur) return;
+    S.onTitle = false;
     if (j > S.cur) {
       for (let k = Math.max(S.cur, S.maxSeen + 1); k < j; k++) S.tracker.record(k, 0, S.chunks[k].kind === 'block' ? 'aside' : 'skip');
       S.maxSeen = Math.max(S.maxSeen, j - 1);
     }
     setCurrent(j);
+    if (VOICE.on) speakFrom(S.cur);
   }
+
+  /* ---------- reading aloud ----------
+   * Two voices, whichever this view offers: Claude's (not offered in the mobile apps or Safari) and the device's own.
+   * The highlight follows the voice. Sentences you listen to are not timed: listening says nothing about reading pace. */
+  const VOICE = { tts: null, on: false, token: 0, lined: false };
+  const CLAUDE_VOICES = ['buttery', 'airy', 'glassy', 'rounded'];
+  const synthOf = () => {
+    const sy = window.__srSpeech || window.speechSynthesis;
+    return sy && typeof sy.speak === 'function' && (window.__srSpeech || typeof window.SpeechSynthesisUtterance === 'function') ? sy : null;
+  };
+  const deviceVoices = () => { const sy = synthOf(); try { return sy && sy.getVoices ? Array.from(sy.getVoices()) : []; } catch (e) { return []; } };
+  const speakable = (t) => t.replace(/\[equation\]/g, 'an equation').replace(/[*_`#|]/g, ' ').replace(/\s+/g, ' ').trim();
+  const rateNow = () => { const r = Number(loadStore().rate); return Number.isFinite(r) ? clamp(r, 0.7, 1.5) : 1; };
+  // which voice: "c:<name>" for one of Claude's, "d:<name>" for one of the device's
+  function voiceNow() {
+    const v = String(loadStore().voice || '');
+    if (v.startsWith('c:') && VOICE.tts) return v;
+    if (v.startsWith('d:') && synthOf()) return v;
+    return VOICE.tts ? 'c:' + CLAUDE_VOICES[0] : synthOf() ? 'd:' : '';
+  }
+  function paintListen() {
+    const any = !!(VOICE.tts || synthOf());
+    $('listen').hidden = !any;
+    $('listen').setAttribute('aria-pressed', String(VOICE.on));
+    $('listen-label').textContent = VOICE.on ? 'Pause' : 'Listen';
+    $('voice-set').hidden = !any;
+    $('voice-none').hidden = any;
+    if (!any) return;
+    const now = voiceNow();
+    const lang = (navigator.language || 'en').slice(0, 2).toLowerCase();
+    const dev = deviceVoices().filter((v) => !v.lang || v.lang.toLowerCase().startsWith(lang) || v.lang.toLowerCase().startsWith('en')).slice(0, 40);
+    let h = '';
+    if (VOICE.tts) h += CLAUDE_VOICES.map((v) => `<option value="c:${v}">Claude, ${v}</option>`).join('');
+    if (synthOf()) h += '<option value="d:">This device, its usual voice</option>' + dev.map((v) => `<option value="d:${esc(v.name)}">${esc(v.name)}</option>`).join('');
+    $('voice').innerHTML = h;
+    $('voice').value = now;
+    if ($('voice').selectedIndex < 0) $('voice').selectedIndex = 0;
+    $('rate-now').textContent = rateNow().toFixed(1).replace(/\.0$/, '') + '×';
+    $('rate-down').disabled = rateNow() <= 0.7;
+    $('rate-up').disabled = rateNow() >= 1.5;
+  }
+  // Everything before sentence k has been heard; the highlight moves to k.
+  function heardUpTo(k) {
+    for (let j = S.maxSeen + 1; j < k; j++) S.tracker.record(j, 0, 'aside');
+    S.maxSeen = Math.max(S.maxSeen, k - 1);
+    if (k !== S.cur) setCurrent(k);
+  }
+  function listenEnd() { // the voice has read the last sentence
+    const last = S.chunks.length - 1;
+    heardUpTo(last);
+    if (S.maxSeen < last) { S.tracker.record(last, 0, 'aside'); S.maxSeen = last; }
+    listenStop();
+    finish();
+  }
+  function listenStop(note) {
+    const was = VOICE.on;
+    VOICE.on = false;
+    VOICE.token++;
+    try { if (VOICE.tts) VOICE.tts.stop(); } catch (e) { /* nothing was playing */ }
+    try { const sy = synthOf(); if (sy) sy.cancel(); } catch (e) { /* nothing was playing */ }
+    paintListen();
+    if (S && was) S.enter = clock();
+    if (note && S && !S.sheet) { $('where-sec').textContent = note; }
+  }
+  // What is said before sentence i: the title at the very start, and a heading when a section begins there.
+  function spokenBefore(i) {
+    const out = [];
+    if (S.onTitle && i === 0 && S.title) out.push(S.title);
+    for (const e of toc) if (e.first === i && !(out.length && e.text === S.title)) out.push(e.text);
+    return out.map(speakable).filter(Boolean);
+  }
+  function speakFrom(i) {
+    if (!S || S.done) return;
+    const my = ++VOICE.token;
+    const n = S.chunks.length;
+    const titleFirst = S.onTitle && i === 0;
+    while (i < n && S.chunks[i].kind === 'block') i++; // a block of code or a table is not read out
+    if (i >= n) return listenEnd();
+    const lead = spokenBefore(i);
+    if (!titleFirst) heardUpTo(i);
+    const which = voiceNow();
+    const rate = rateNow();
+    if (which.startsWith('c:') && VOICE.tts) {
+      // Claude's voice: a paragraph at a time, one line per sentence, so the highlight can follow
+      const idx = [];
+      for (let k = i; k < n && S.chunks[k].para === S.chunks[i].para && S.chunks[k].kind !== 'block'; k++) idx.push(k);
+      if (!VOICE.lined) { VOICE.lined = true; try { VOICE.tts.onLine((ev) => { if (VOICE.on && ev && /^\d+$/.test(String(ev.id)) && S && !S.done) { S.onTitle = false; if (Number(ev.id) === S.cur) setCurrent(S.cur); heardUpTo(Number(ev.id)); } }); } catch (e) { /* the highlight then moves a paragraph at a time */ } }
+      try { const sy = synthOf(); if (sy) sy.cancel(); } catch (e) { /* fine */ }
+      const lines = lead.map((t, k) => ({ text: t.slice(0, 1900), id: 'lead' + k, voice: which.slice(2) })).concat(idx.map((k) => ({ text: speakable(S.chunks[k].text).slice(0, 1900), id: String(k), voice: which.slice(2) })));
+      VOICE.tts.speak(lines, { rate }).then(() => {
+        if (my !== VOICE.token || !VOICE.on) return;
+        const next = idx[idx.length - 1] + 1;
+        if (next >= n) listenEnd(); else speakFrom(next);
+      }, (err) => {
+        if (my !== VOICE.token) return;
+        const code = err && err.code;
+        if (code === 'not_granted') { VOICE.tts = null; if (synthOf()) return speakFrom(i); }
+        listenStop(code === 'rate_limited' || code === 'busy' ? 'The voice is busy. Try again in a moment.' : code === 'not_granted' ? 'Reading aloud was turned off for this page.' : '');
+      });
+      return;
+    }
+    const sy = synthOf();
+    if (!sy) return listenStop();
+    const U = window.__srUtterance || window.SpeechSynthesisUtterance;
+    const name = which.slice(2);
+    const v = name ? deviceVoices().find((x) => x.name === name) : null;
+    const texts = lead.concat([speakable(S.chunks[i].text)]); // the title or a heading first, then the sentence
+    const sayNext = (k) => {
+      if (my !== VOICE.token || !VOICE.on) return;
+      if (k === texts.length - 1 && titleFirst) { S.onTitle = false; setCurrent(0); heardUpTo(0); }
+      const u = new U(texts[k]);
+      u.rate = rate;
+      if (v) { u.voice = v; u.lang = v.lang; }
+      u.onend = () => { if (my !== VOICE.token || !VOICE.on) return; if (k + 1 < texts.length) sayNext(k + 1); else if (i + 1 >= n) listenEnd(); else speakFrom(i + 1); };
+      u.onerror = (ev) => { if (my === VOICE.token && ev && ev.error !== 'interrupted' && ev.error !== 'canceled') listenStop('The device voice stopped.'); };
+      try { sy.speak(u); } catch (e) { listenStop(); }
+    };
+    try { sy.cancel(); } catch (e) { /* nothing was playing */ }
+    sayNext(0);
+  }
+  function listenToggle() {
+    if (!S || S.done || S.sheet) return;
+    if (VOICE.on) return listenStop();
+    if (!VOICE.tts && !synthOf()) return;
+    VOICE.on = true;
+    closePanels();
+    paintListen();
+    speakFrom(S.cur);
+  }
+  try {
+    if (window.claude && typeof window.claude.use === 'function') Promise.resolve(window.claude.use('tts')).then((t) => { VOICE.tts = t || null; paintListen(); }, () => {});
+  } catch (e) { /* no Claude voice here */ }
 
   /* ---------- questions about attention ---------- */
   function openSheet(title, body, buttons) {
+    if (VOICE.on) listenStop();
     $('sheet-title').textContent = title;
     $('sheet-body').textContent = body;
     $('sheet-body').hidden = !body;
     $('sheet-body').classList.remove('reading');
+    $('sheet-fig').hidden = true;
+    $('sheet-fig').innerHTML = '';
+    $('sheet-opts').hidden = true;
+    $('sheet-opts').innerHTML = '';
+    $('sheet-prompt').hidden = true;
+    $('sheet-prompt').innerHTML = '';
     const box = $('sheet-actions');
     box.innerHTML = '';
     box.classList.toggle('one', buttons.length === 1);
     box.classList.toggle('three', buttons.length === 3);
+    box.classList.toggle('stack', buttons.length > 3);
     buttons.forEach((b) => {
       const el = document.createElement('button');
       el.type = 'button';
-      el.className = 'btn ' + (b.primary ? 'cta' : 'ghost');
+      el.className = 'btn ' + (b.primary ? 'cta' : 'ghost') + (b.big ? ' tile' : '') + (b.wide ? ' wide' : '');
       el.id = b.id;
-      el.textContent = b.label;
+      if (b.big) { // a tile: one big word, with the full sentence under it
+        el.dataset.glyph = b.glyph || '';
+        el.innerHTML = `<b>${esc(b.big)}</b><span>${esc(b.label)}</span>`;
+      } else el.textContent = b.label;
       el.addEventListener('click', b.run);
       box.appendChild(el);
     });
@@ -536,22 +828,377 @@
   function onStop() {
     if (!S || S.done) return show('home');
     if (S.sheet) { S.sheet = null; $('sheet').hidden = true; }
-    if (S.maxSeen >= 0 && (S.source === 'ask' || S.tracker.validCount >= 8)) finish(); else { S = null; show('home'); renderExample(); }
+    if (S.maxSeen >= 0 && (S.source === 'ask' || S.source === 'chat' || S.source === 'paper' || S.full || S.tracker.validCount >= 8)) finish(); else { S = null; show('home'); renderExample(); }
   }
 
   /* ---------- another wording, from Claude ---------- */
-  function onSimpler() {
+  function onHelp() {
     if (!S || S.done || S.sheet || !claudeOK) return;
+    if (S.onTitle) { S.onTitle = false; setCurrent(0); } // Help is about the text, so step off the title first
     const i = S.cur;
-    S.rephrased.add(i);
-    S.events.push({ type: 'rephrase', at: i, n: 1 });
-    openExplain([i], 'sentence', () => { closeSheet(); setCurrent(i); });
+    S.untimed.add(i); // time spent in this menu is not reading time
+    S.sheet = { type: 'help' };
+    const back = () => { closeSheet(); setCurrent(i); };
+    const para = S.chunks.filter((c) => c.para === S.chunks[i].para).map((c) => c.i);
+    const many = para.length > 1;
+    const b = [
+      { id: 'simpler', big: 'Simpler', glyph: 'a', label: many ? 'Say this paragraph more simply' : 'Say this sentence more simply', run: () => openAsk(i, para, 'simpler', back) },
+      { id: 'explain', big: 'Explain', glyph: '?', label: many ? 'Explain this paragraph' : 'Explain this sentence', run: () => openAsk(i, para, 'explain', back) },
+      { id: 'rewrite', big: 'Rewrite', glyph: '¶', label: many ? 'Rewrite this paragraph clearly' : 'Rewrite this sentence clearly', run: () => openAsk(i, para, 'rewrite', back) },
+      { id: 'fig', big: 'Draw', glyph: '◇', label: para.length > 1 ? 'Draw this paragraph' : 'Draw this sentence', run: () => openFigure(i, para, back) },
+    ];
+    if (S.full) b.push({ id: 'full-text', big: 'Full text', glyph: '1', wide: true, label: 'Bring back the full text', run: () => { const f = S.full; $('sheet').hidden = true; startSession(f.text, f.title, f.ask, f.source, f.note); } });
+    else b.push({ id: 'shorter', big: 'Shorten', glyph: '½', wide: true, label: 'Shorten the whole text', run: () => openShorten(back) });
+    b.push({ id: 'help-close', label: 'Back to the text', run: back });
+    openSheet('What would help here?', '', b);
+  }
+
+  /* ---------- a figure of a sentence or a paragraph, described by Claude and drawn here ---------- */
+  const figNum = (v) => (Math.abs(v) >= 100 || Number.isInteger(v) ? String(Math.round(v * 10) / 10) : String(Math.round(v * 100) / 100));
+  function figureHTML(f, scope) {
+    const item = (x) => `<li><b>${esc(x.label)}</b>${x.note ? `<span>${esc(x.note)}</span>` : ''}</li>`;
+    let h = '<figure class="fig">';
+    if (f.kind === 'flow') h += `<ol class="fig-flow">${f.items.map(item).join('')}</ol>`;
+    else if (f.kind === 'parts') h += `<div class="fig-whole">${esc(f.whole)}</div><ul class="fig-parts">${f.items.map(item).join('')}</ul>`;
+    else if (f.kind === 'table') h += `<div class="fig-table"><table><thead><tr>${f.columns.map((c) => `<th scope="col">${esc(c)}</th>`).join('')}</tr></thead><tbody>${f.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    else if (f.kind === 'bars') {
+      const max = Math.max(...f.items.map((x) => x.value));
+      h += `<div class="fig-bars">${f.items.map((x) => `<span>${esc(x.label)}</span><span class="track"><span class="bar" style="display:block;width:${((100 * x.value) / max).toFixed(1)}%"></span></span><span class="val">${esc(figNum(x.value))}${f.unit ? (/^[%°]/.test(f.unit) ? '' : ' ') + esc(f.unit) : ''}</span>`).join('')}</div>`;
+    } else if (f.kind === 'diagram') h += `<div class="fig-diagram">${f.svg}</div>`;
+    else h += `<div class="fig-compare">${f.sides.map((sd) => `<div class="fig-side"><h3>${esc(sd.title)}</h3><ul>${sd.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul></div>`).join('')}</div>`;
+    return h + '</figure>';
+  }
+
+  // Pinch to zoom, drag to move, inside the box that holds a figure. Buttons do the same for a mouse or a keyboard.
+  function attachZoom(box, inner) {
+    const Z = { s: 1, x: 0, y: 0 };
+    const pts = new Map();
+    let start = null;
+    let lastTap = 0;
+    let multi = false; // two fingers have been down in this gesture: its end is not a tap
+    const size = () => ({ bw: box.clientWidth, bh: box.clientHeight, cw: inner.offsetWidth * Z.s, ch: inner.offsetHeight * Z.s });
+    const apply = () => {
+      const { bw, bh, cw, ch } = size();
+      Z.x = cw <= bw ? (bw - cw) / 2 : clamp(Z.x, bw - cw, 0);
+      Z.y = ch <= bh ? 0 : clamp(Z.y, bh - ch, 0);
+      inner.style.transform = `translate(${Z.x.toFixed(1)}px, ${Z.y.toFixed(1)}px) scale(${Z.s.toFixed(3)})`;
+      box.dataset.scale = Z.s.toFixed(2);
+      box.dataset.x = Z.x.toFixed(0);
+      box.dataset.y = Z.y.toFixed(0);
+    };
+    const zoomAt = (s, px, py) => {
+      s = clamp(s, 0.5, 8);
+      Z.x = px - (px - Z.x) * (s / Z.s);
+      Z.y = py - (py - Z.y) * (s / Z.s);
+      Z.s = s;
+      apply();
+    };
+    const local = (e) => { const r = box.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const begin = () => {
+      const p = Array.from(pts.values());
+      start = p.length === 2
+        ? { s: Z.s, x: Z.x, y: Z.y, d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1, mx: (p[0].x + p[1].x) / 2, my: (p[0].y + p[1].y) / 2 }
+        : p.length === 1 ? { s: Z.s, x: Z.x, y: Z.y, px: p[0].x, py: p[0].y } : null;
+    };
+    box.addEventListener('pointerdown', (e) => { pts.set(e.pointerId, local(e)); try { box.setPointerCapture(e.pointerId); } catch (err) { /* fine without it */ } if (pts.size > 1) multi = true; begin(); });
+    box.addEventListener('pointermove', (e) => {
+      if (!pts.has(e.pointerId) || !start) return;
+      pts.set(e.pointerId, local(e));
+      const p = Array.from(pts.values());
+      if (p.length === 2 && start.d) {
+        const d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+        const mx = (p[0].x + p[1].x) / 2;
+        const my = (p[0].y + p[1].y) / 2;
+        const s = clamp(start.s * (d / start.d), 0.5, 8);
+        Z.x = mx - (start.mx - start.x) * (s / start.s);
+        Z.y = my - (start.my - start.y) * (s / start.s);
+        Z.s = s;
+        apply();
+      } else if (p.length === 1 && start.px !== undefined) { Z.x = start.x + p[0].x - start.px; Z.y = start.y + p[0].y - start.py; apply(); }
+    });
+    const up = (e) => {
+      if (!pts.has(e.pointerId)) return;
+      const was = pts.size;
+      const p = pts.get(e.pointerId);
+      pts.delete(e.pointerId);
+      if (was === 1 && !multi && start && start.px !== undefined && Math.hypot(p.x - start.px, p.y - start.py) < 6) { // a tap: two in a row put it back
+        const t = Date.now();
+        if (t - lastTap < 350) { Z.s = 1; Z.x = 0; Z.y = 0; apply(); lastTap = 0; } else lastTap = t;
+      }
+      if (!pts.size) multi = false;
+      begin();
+    };
+    box.addEventListener('pointerup', up);
+    box.addEventListener('pointercancel', up);
+    box.addEventListener('wheel', (e) => { e.preventDefault(); const p = local(e); zoomAt(Z.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), p.x, p.y); }, { passive: false });
+    const fit = () => { box.style.height = Math.max(120, Math.min(inner.offsetHeight, Math.round(window.innerHeight * 0.44))) + 'px'; apply(); };
+    fit();
+    return { in: () => zoomAt(Z.s * 1.4, box.clientWidth / 2, box.clientHeight / 2), out: () => zoomAt(Z.s / 1.4, box.clientWidth / 2, box.clientHeight / 2), reset: () => { Z.s = 1; Z.x = 0; Z.y = 0; apply(); }, fit };
+  }
+
+  // The diagram library is large, so it is fetched only when a diagram is first drawn.
+  let mermaidReady = null;
+  let figCount = 0;
+  function loadMermaid() {
+    if (!mermaidReady) {
+      mermaidReady = new Promise((done, fail) => {
+        if (window.mermaid) return done(window.mermaid);
+        const sc = document.createElement('script');
+        sc.src = new URL('mermaid.min.js', document.baseURI).href;
+        sc.onload = () => (window.mermaid ? done(window.mermaid) : fail(new Error('no library')));
+        sc.onerror = () => { mermaidReady = null; fail(new Error('The diagram library did not load.')); };
+        document.head.appendChild(sc);
+      });
+    }
+    return mermaidReady;
+  }
+  async function drawDiagram(code) {
+    const mermaid = await loadMermaid();
+    const css = getComputedStyle(document.querySelector('#sheet .sheet-card') || document.documentElement); // the sheet wears the colours the other way round
+    const v = (n) => css.getPropertyValue(n).trim();
+    mermaid.initialize({
+      startOnLoad: false, securityLevel: 'strict', theme: 'base', fontFamily: v('--font-ui'),
+      themeVariables: { primaryColor: v('--surface'), primaryTextColor: v('--ink'), primaryBorderColor: v('--ink'), lineColor: v('--ink'), secondaryColor: v('--paper'), tertiaryColor: v('--paper'),
+        textColor: v('--ink'), mainBkg: v('--surface'), noteBkgColor: '#FFE14D', noteTextColor: '#15181D', noteBorderColor: '#15181D', actorBkg: v('--surface'), actorBorder: v('--ink'), actorTextColor: v('--ink'),
+        signalColor: v('--ink'), signalTextColor: v('--ink'), labelBoxBkgColor: v('--paper'), labelTextColor: v('--ink'), edgeLabelBackground: v('--surface'), fontSize: '15px' },
+    });
+    const id = 'srfig' + (++figCount);
+    try {
+      await mermaid.parse(code);
+      const out = await mermaid.render(id, code);
+      return out.svg;
+    } finally {
+      for (const junk of document.querySelectorAll('#' + id + ', #d' + id)) if (!junk.closest('#sheet-fig')) junk.remove(); // what a failed drawing leaves behind
+    }
+  }
+
+  // The kinds of figure a reader can ask for. "Best fit" leaves the choice to Claude.
+  // m: the word a Mermaid diagram of this kind starts with. eg: a small example of its syntax, shown to Claude.
+  const FORM = {
+    table: '{"kind":"table","title":"...","columns":["..."],"rows":[["..."]]} Two to four columns, at most eight rows, short cells.',
+    bars: '{"kind":"bars","title":"...","unit":"...","items":[{"label":"...","value":0}]} Numbers for two to eight things on one scale. Values are plain numbers.',
+    flow: '{"kind":"flow","title":"...","items":[{"label":"...","note":"..."}]} Two to six steps, in order, with no branches.',
+    parts: '{"kind":"parts","title":"...","whole":"...","items":[{"label":"...","note":"..."}]} One thing and its two to six parts, kinds or examples.',
+    compare: '{"kind":"compare","title":"...","sides":[{"title":"...","points":["..."]},{"title":"...","points":["..."]}]} Exactly two sides, one to four points each.',
+  };
+  const FIG_KINDS = [
+    { id: 'auto', label: 'Best fit', top: true },
+    { id: 'sequence', label: 'Sequence', top: true, m: 'sequenceDiagram', use: 'who sends or does what to whom, in order', eg: 'sequenceDiagram\n  Reader->>Page: tap Next\n  Page-->>Reader: next sentence' },
+    { id: 'class', label: 'Class', top: true, m: 'classDiagram', use: 'kinds of things, what they hold and how they relate', eg: 'classDiagram\n  class Session {\n    +chunks\n    +record()\n  }\n  Session --> Tracker : uses' },
+    { id: 'flowchart', label: 'Flowchart', top: true, m: 'flowchart TD', use: 'steps with branches or loops', eg: 'flowchart TD\n  A[Start] --> B{Enough data?}\n  B -->|yes| C[Fit the model]\n  B -->|no| A' },
+    { id: 'state', label: 'States', top: true, m: 'stateDiagram-v2', use: 'states and what moves between them', eg: 'stateDiagram-v2\n  [*] --> Reading\n  Reading --> Drifting: attention leaves\n  Drifting --> Reading: notices' },
+    { id: 'table', label: 'Table', top: true, use: 'several things compared on the same points, or a list of values' },
+    { id: 'bars', label: 'Bar chart', top: true, use: 'numbers for a few things on one scale' },
+    { id: 'flow', label: 'Steps', use: 'one thing simply leading to the next' },
+    { id: 'parts', label: 'Parts', use: 'one thing and its parts, kinds or examples' },
+    { id: 'compare', label: 'Two sides', use: 'two things set against each other' },
+    { id: 'er', label: 'Entities', m: 'erDiagram', use: 'records and how they link', eg: 'erDiagram\n  READER ||--o{ NOTE : marks\n  NOTE {\n    string text\n  }' },
+    { id: 'mindmap', label: 'Mind map', m: 'mindmap', use: 'one topic with branches', eg: 'mindmap\n  root((Reading))\n    Pace\n    Notes' },
+    { id: 'timeline', label: 'Timeline', m: 'timeline', use: 'dated events in order', eg: 'timeline\n  title Studies\n  2011 : First lab study\n  2015 : First detector' },
+    { id: 'journey', label: 'Journey', m: 'journey', use: 'the steps someone goes through and how each feels, scored 1 to 5', eg: 'journey\n  title Reading a paper\n  section Start\n    Open the page: 5: Reader\n    Find the method: 2: Reader' },
+    { id: 'gantt', label: 'Gantt', m: 'gantt', use: 'tasks with start dates and lengths', eg: 'gantt\n  title Study plan\n  dateFormat YYYY-MM-DD\n  section Data\n  Collect :a1, 2024-01-01, 30d\n  Analyse :after a1, 20d' },
+    { id: 'pie', label: 'Pie', m: 'pie', use: 'shares of one whole', eg: 'pie title Time on task\n  "On task" : 70\n  "Off task" : 30' },
+    { id: 'line', label: 'Line chart', m: 'xychart-beta', use: 'a number that changes across ordered points', eg: 'xychart-beta\n  title "Recall by week"\n  x-axis [w1, w2, w3]\n  y-axis "Recall" 0 --> 100\n  line [91, 85, 82]' },
+    { id: 'quadrant', label: 'Quadrant', m: 'quadrantChart', use: 'things placed on two scales, each point between 0 and 1', eg: 'quadrantChart\n  title Cost and accuracy\n  x-axis Cheap --> Costly\n  y-axis Rough --> Exact\n  quadrant-1 Costly and exact\n  quadrant-2 Cheap and exact\n  quadrant-3 Cheap and rough\n  quadrant-4 Costly and rough\n  Timing: [0.2, 0.5]\n  Eye tracking: [0.9, 0.9]' },
+    { id: 'radar', label: 'Radar', m: 'radar-beta', use: 'two or three things scored on the same few measures', eg: 'radar-beta\n  axis a["Speed"], b["Cost"], c["Accuracy"]\n  curve x["Timing"]{4, 5, 2}\n  curve y["Eye tracking"]{3, 1, 5}' },
+    { id: 'sankey', label: 'Sankey', m: 'sankey-beta', use: 'amounts flowing from sources to targets, one "source,target,amount" per line after a blank line', eg: 'sankey-beta\n\nReaders,On task,70\nReaders,Off task,30' },
+    { id: 'treemap', label: 'Treemap', m: 'treemap-beta', use: 'a whole split into sized parts', eg: 'treemap-beta\n"Costs"\n    "Staff": 60\n    "Tools": 40' },
+    { id: 'architecture', label: 'Architecture', m: 'architecture-beta', use: 'services, where they sit and what connects them', eg: 'architecture-beta\n  group api(cloud)[API]\n  service db(database)[Database] in api\n  service server(server)[Server] in api\n  db:L -- R:server' },
+    { id: 'block', label: 'Blocks', m: 'block-beta', use: 'named blocks laid out in columns', eg: 'block-beta\n  columns 3\n  a["Page"] b["Model"] c["Store"]' },
+    { id: 'c4', label: 'C4 context', m: 'C4Context', use: 'people and systems and who uses what', eg: 'C4Context\n  title Reader system\n  Person(a, "Reader")\n  System(b, "Page")\n  Rel(a, b, "uses")' },
+    { id: 'git', label: 'Git graph', m: 'gitGraph', use: 'commits, branches and merges', eg: 'gitGraph\n  commit\n  branch dev\n  commit\n  checkout main\n  merge dev' },
+    { id: 'requirement', label: 'Requirements', m: 'requirementDiagram', use: 'requirements and what satisfies them', eg: 'requirementDiagram\n  requirement fast {\n    id: 1\n    text: answers quickly\n    risk: low\n    verifymethod: test\n  }\n  element page {\n    type: app\n  }\n  page - satisfies -> fast' },
+    { id: 'kanban', label: 'Kanban', m: 'kanban', use: 'items sorted into columns', eg: 'kanban\n  Todo\n    [Write tests]\n  Done\n    [Read the paper]' },
+  ];
+
+  // The whole request for a figure, as plain text. This is what the reader sees, can edit, and what is sent.
+  function figurePrompt(chunks, idx, kind) {
+    const from = idx[0];
+    const to = idx[idx.length - 1];
+    const lines = ['Turn the passage below into one small figure for a phone screen. Reply with one JSON object and nothing else.'];
+    if (kind.id === 'auto') {
+      lines.push('Choose the form that makes the passage easiest to understand:',
+        '- {"kind":"diagram","title":"...","code":"..."} a Mermaid diagram. Start the code with the word for the kind that fits: ' + FIG_KINDS.filter((k) => k.m).map((k) => k.m + ' (' + k.use + ')').join('; ') + '.',
+        ...['table', 'bars', 'flow', 'parts', 'compare'].map((id) => '- ' + FORM[id] + ' For ' + FIG_KINDS.find((k) => k.id === id).use + '.'),
+        '- {"kind":"none","why":"..."} when the passage is a single plain statement that a figure would not make clearer.');
+    } else if (kind.m) {
+      lines.push('The reader asked for this kind of figure: ' + kind.label + ', for ' + kind.use + '.',
+        '- {"kind":"diagram","title":"...","code":"..."} where code is a Mermaid diagram that starts with ' + kind.m + '. An example of the syntax:',
+        kind.eg.split('\n').map((l) => '    ' + l).join('\n'),
+        '- {"kind":"none","why":"..."} only if the passage truly cannot be shown this way. Say why in a few words.');
+    } else {
+      lines.push('The reader asked for this kind of figure: ' + kind.label + ', for ' + kind.use + '.',
+        '- ' + FORM[kind.id],
+        '- {"kind":"none","why":"..."} only if the passage truly cannot be shown this way. Say why in a few words.');
+    }
+    lines.push('Rules: keep it small, at most ten boxes or twelve lines of content. A label is at most six words. A title is at most eight words.',
+      'In Mermaid use plain syntax only: no styling, no click lines, no HTML, no comments.',
+      'Use only what the passage says, in its own terms. Do not add facts, steps, numbers or examples.',
+      '',
+      'What came just before, for context only:',
+      chunks.slice(Math.max(0, from - 3), from).map((c) => c.text).join(' ') || '(this is the start of the text)',
+      '',
+      'Passage:',
+      chunks.slice(from, to + 1).map((c) => c.text).join(' '));
+    return lines.join('\n');
+  }
+  async function figureSpec(prompt, signal, retry, tier) {
+    const sample = await sampleFn();
+    if (!sample) throw { code: 'unavailable' };
+    const text = retry ? prompt + '\n\nYour last reply was a Mermaid diagram that could not be drawn (' + String(retry).slice(0, 200) + '). Send it again in correct Mermaid, or choose a simpler form.' : prompt;
+    const res = await sample(text, { modelTier: tier || 'default', signal });
+    claudeUsed = true;
+    const f = C.parseFigure(res && typeof res.text === 'string' ? res.text : '');
+    if (f) f.model = modelOf(res);
+    return f;
+  }
+  // A figure ready to show. A diagram that will not draw is asked for once more, with the reason.
+  async function figureReady(prompt, signal, tier) {
+    let f = await figureSpec(prompt, signal, null, tier);
+    for (let tries = 0; f && f.kind === 'diagram'; tries++) {
+      try { f.svg = await drawDiagram(f.code); return f; } catch (err) {
+        if (tries >= 1 || signal.aborted) throw { message: 'the diagram Claude described could not be drawn' };
+        f = await figureSpec(prompt, signal, (err && err.message) || 'syntax error', tier);
+      }
+    }
+    return f;
+  }
+
+  // Draw: choose what to draw and in which form, see the request and change it if you like, then send it.
+  // It starts on the whole paragraph (the sentence, when it stands alone) and on "Best fit". Nothing is sent until you press Send.
+  function openFigure(at, para, after) {
+    const ctl = new AbortController();
+    const F = { scope: para.length > 1 ? 'paragraph' : 'sentence', kind: 'auto', more: false, prompt: '', done: new Map(), run: 0, zoom: null };
+    S.sheet = { type: 'figure' };
+    openSheet('', '', [{ id: 'fig-close', label: 'Back to the text', run: () => { ctl.abort(); after(); } }]);
+    const live = () => S && S.sheet && S.sheet.type === 'figure' && !ctl.signal.aborted;
+    const kindNow = () => FIG_KINDS.find((k) => k.id === F.kind);
+    const idxNow = () => (F.scope === 'paragraph' ? para : [at]);
+    const paintOpts = () => {
+      const seg = (attr, id, label, on) => `<button class="seg" type="button" data-${attr}="${id}" aria-pressed="${on}">${esc(label)}</button>`;
+      let h = '';
+      if (para.length > 1) h += `<div class="row" role="group" aria-label="What to draw">${seg('scope', 'paragraph', 'The paragraph', F.scope === 'paragraph')}${seg('scope', 'sentence', 'This sentence', F.scope === 'sentence')}</div>`;
+      const shown = FIG_KINDS.filter((k) => F.more || k.top || k.id === F.kind);
+      h += `<div class="row${F.more ? ' wrap' : ''}" role="group" aria-label="Kind of figure">${shown.map((k) => seg('kind', k.id, k.label, F.kind === k.id)).join('')}`
+        + `<button class="seg" type="button" data-more="1" aria-expanded="${F.more}">${F.more ? 'Fewer kinds' : `More kinds (${FIG_KINDS.length - FIG_KINDS.filter((k) => k.top).length})`}</button></div>`;
+      h += tierRowHTML(tierFor('draw', 'default'));
+      $('sheet-opts').innerHTML = h;
+      $('sheet-opts').hidden = false;
+    };
+    const compose = (note) => {
+      F.run++;
+      F.zoom = null;
+      $('sheet-title').textContent = 'Draw ' + (F.scope === 'paragraph' ? 'this paragraph' : 'this sentence');
+      $('sheet-body').hidden = true;
+      $('sheet-fig').hidden = true;
+      $('sheet-fig').innerHTML = '';
+      paintOpts();
+      $('sheet-prompt').innerHTML = `<p class="msg" id="fig-msg" role="status">${esc(note || '')}</p>`
+        + '<label for="fig-prompt">This is what will be sent to Claude. You can change it. The reply has to stay in the JSON forms it names, or the page cannot draw it.</label>'
+        + '<textarea id="fig-prompt" spellcheck="false"></textarea>'
+        + '<div class="actions"><button class="btn cta" type="button" id="fig-send">Send to Claude</button><button class="btn ghost" type="button" id="fig-reset">Reset the prompt</button></div>';
+      $('fig-prompt').value = F.prompt;
+      $('sheet-prompt').hidden = false;
+    };
+    const fresh = () => { F.prompt = figurePrompt(S.chunks, idxNow(), kindNow()); };
+    const showFig = (f) => {
+      const k = kindNow();
+      if (!f) return compose('Claude did not send back something that could be drawn. Change the kind or the prompt and send again.');
+      if (f.kind === 'none') return compose((F.kind === 'auto' ? 'Claude found nothing here that a figure would make clearer.' : 'Claude could not show this as: ' + k.label + '.') + (f.why ? ' ' + f.why : ''));
+      $('sheet-prompt').hidden = true;
+      $('sheet-body').hidden = true;
+      $('sheet-title').textContent = f.title || 'This ' + F.scope + ' as a figure';
+      $('sheet-fig').innerHTML = `<div class="zoombox" id="fig-zoombox"><div class="zoominner" id="fig-zoominner">${figureHTML(f, F.scope)}</div></div>`
+        + '<div class="zoombar"><button type="button" id="z-out" aria-label="Zoom out">−</button><button type="button" id="z-in" aria-label="Zoom in">+</button><button type="button" id="z-reset">Reset</button><button type="button" id="fig-edit">Edit the prompt</button><span>Pinch to zoom, drag to move.</span></div>'
+        + `<p class="by" style="color:var(--muted);font-size:0.84rem;margin:8px 0 0">Claude's reading of this ${F.scope}, drawn here. It can leave things out.${f.model ? ' Answered by ' + esc(f.model) + '.' : ''}</p>`;
+      $('sheet-fig').hidden = false;
+      F.zoom = attachZoom($('fig-zoombox'), $('fig-zoominner'));
+    };
+    const send = () => {
+      const text = $('fig-prompt').value.trim();
+      if (!text) { $('fig-msg').textContent = 'There is nothing to send. Reset the prompt to get it back.'; return; }
+      F.prompt = text;
+      const tier = tierFor('draw', 'default');
+      const key = tier + '\n' + text;
+      if (F.done.has(key)) return showFig(F.done.get(key)); // the same request, to the same class of model, was already answered in this sheet
+      const mine = ++F.run;
+      $('sheet-prompt').hidden = true;
+      $('sheet-body').hidden = false;
+      $('sheet-body').classList.remove('reading');
+      $('sheet-body').textContent = F.kind === 'auto' ? 'Claude is working out the best way to show it.' : 'Claude is drawing it as: ' + kindNow().label + '.';
+      figureReady(text, ctl.signal, tier).then((f) => {
+        if (!live()) return;
+        if (f && f.kind !== 'none') { S.figured.add(at); S.events.push({ type: 'figure', at, n: idxNow().length, kind: f.kind === 'diagram' ? f.type : f.kind }); F.done.set(key, f); }
+        if (mine === F.run) showFig(f);
+      }).catch((err) => { if (live() && mine === F.run) compose(claudeError(err) + ' Change the kind or the prompt and send again.'); });
+    };
+    $('sheet-opts').onclick = (e) => {
+      const b = e.target.closest('.seg');
+      if (!b || !live()) return;
+      if (b.dataset.more) { F.more = !F.more; return paintOpts(); }
+      if (b.dataset.tier) { setTier('draw', b.dataset.tier); return paintOpts(); }
+      if (b.dataset.scope) F.scope = b.dataset.scope; else F.kind = b.dataset.kind;
+      fresh(); // a new choice writes the prompt again
+      compose();
+    };
+    $('sheet-prompt').onclick = (e) => {
+      if (!live()) return;
+      if (e.target.id === 'fig-send') send();
+      else if (e.target.id === 'fig-reset') { fresh(); $('fig-prompt').value = F.prompt; $('fig-msg').textContent = ''; }
+    };
+    $('sheet-fig').onclick = (e) => {
+      if (!live() || !F.zoom) return;
+      if (e.target.id === 'z-in') F.zoom.in(); else if (e.target.id === 'z-out') F.zoom.out(); else if (e.target.id === 'z-reset') F.zoom.reset(); else if (e.target.id === 'fig-edit') compose();
+    };
+    fresh();
+    compose();
+  }
+
+  /* ---------- the whole text at about half the length ---------- */
+  async function shorten(text, onText, signal) {
+    const sample = await sampleFn();
+    if (!sample) throw { code: 'unavailable' };
+    const prompt = [
+      'Rewrite the text below at about half its length, for someone reading one sentence at a time on a phone.',
+      '- Keep the main point, the order of ideas, and every number, name and instruction the reader needs.',
+      '- Cut repetition, asides and extra examples first. Add nothing that is not in the text.',
+      '- One idea per sentence, 8 to 25 words. Short paragraphs with a blank line between them.',
+      '- Keep headings (lines that start with #) where the text has them. Keep fenced code blocks unchanged.',
+      '- No preamble and no closing remark. Output only the shorter text.',
+      '',
+      'Text:',
+      text,
+    ].join('\n');
+    const res = await sample(prompt, { modelTier: 'default', signal, onText: (ev) => { if (ev && typeof ev.text === 'string') onText(ev.text); } });
+    claudeUsed = true;
+    if (res && res.truncated) throw { message: 'the text is too long to shorten in one go' };
+    return res && typeof res.text === 'string' ? res.text.trim() : '';
+  }
+
+  function openShorten(after) {
+    const ctl = new AbortController();
+    const old = S;
+    S.sheet = { type: 'shorten' };
+    const wait = 'Claude is writing a version about half as long.';
+    openSheet('Shortening the whole text', wait, [
+      { id: 'sh-cancel', label: 'Keep the full text', primary: true, run: () => { ctl.abort(); after(); } },
+    ]);
+    const live = () => S === old && S.sheet && S.sheet.type === 'shorten' && !ctl.signal.aborted;
+    shorten(old.text, (t) => { if (live()) $('sheet-body').textContent = wait + ' ' + t.split(/\s+/).filter(Boolean).length + ' words so far.'; }, ctl.signal).then((t) => {
+      if (!live()) return;
+      const before = old.chunks.length;
+      if (!t || C.segment(t).length >= before) { $('sheet-body').textContent = 'Claude did not come back with a shorter version. The full text is still here.'; return; }
+      const full = { text: old.text, title: old.title, ask: old.ask, source: old.source, note: old.note };
+      const r = startSession(t, old.title, old.ask, old.source, '', { full, before });
+      if (r.error !== undefined) { $('sheet-body').textContent = 'Claude did not come back with a shorter version. The full text is still here.'; return; }
+      $('sheet').hidden = true;
+    }).catch((err) => { if (live()) $('sheet-body').textContent = claudeError(err); });
   }
 
   function openExplain(idx, scope, after) {
     const ctl = new AbortController();
     S.sheet = { type: 'explain' };
-    openSheet('Another way to say it', 'Claude is rewording it.', [
+    openSheet(scope === 'explain' ? 'What this is saying' : 'Another way to say it', scope === 'explain' ? 'Claude is explaining it.' : 'Claude is rewording it.', [
       { id: 'ex-close', label: 'Back to the text', primary: true, run: () => { ctl.abort(); after(); } },
     ]);
     const live = () => S && S.sheet && S.sheet.type === 'explain' && !ctl.signal.aborted;
@@ -561,6 +1208,94 @@
       $('sheet-body').classList.remove('reading');
       $('sheet-body').textContent = claudeError(err);
     });
+  }
+
+  // Simpler, Explain, Rewrite: choose the paragraph or the one sentence, see the request and the model it goes to,
+  // change either if you like, then send. Nothing is sent until you press Send.
+  function openAsk(at, para, kind0, after) {
+    const ctl = new AbortController();
+    const many = para.length > 1;
+    const A = { scope: many && loadStore().helpScope !== 'sentence' ? 'paragraph' : 'sentence', kind: kind0, prompt: '', run: 0, done: new Map() };
+    S.sheet = { type: 'ask' };
+    openSheet('', '', [{ id: 'ex-close', label: 'Back to the text', run: () => { ctl.abort(); after(); } }]);
+    const live = () => S && S.sheet && S.sheet.type === 'ask' && !ctl.signal.aborted;
+    const idxNow = () => (A.scope === 'paragraph' ? para : [at]);
+    const tierNow = () => tierFor(A.kind, ASK[A.kind].tier);
+    const seg = (attr, id, label, on) => `<button class="seg" type="button" data-${attr}="${id}" aria-pressed="${on}">${esc(label)}</button>`;
+    const paintOpts = () => {
+      let h = '';
+      if (many) h += `<div class="row" role="group" aria-label="What to rework">${seg('scope', 'paragraph', 'The paragraph', A.scope === 'paragraph')}${seg('scope', 'sentence', 'This sentence', A.scope === 'sentence')}</div>`;
+      h += `<div class="row" role="group" aria-label="What to do with it">${Object.keys(ASK).map((k) => seg('ask', k, ASK[k].label, A.kind === k)).join('')}</div>`;
+      h += tierRowHTML(tierNow());
+      $('sheet-opts').innerHTML = h;
+      $('sheet-opts').hidden = false;
+    };
+    const fresh = () => { A.prompt = helpPrompt(A.kind, S.chunks, idxNow(), A.scope); };
+    const compose = (note) => {
+      A.run++;
+      $('sheet-title').textContent = ASK[A.kind].label + ': ' + (A.scope === 'paragraph' ? 'this paragraph' : 'this sentence');
+      $('sheet-body').hidden = true;
+      $('sheet-fig').hidden = true;
+      $('sheet-fig').innerHTML = '';
+      paintOpts();
+      $('sheet-prompt').innerHTML = `<p class="msg" id="ask-msg" role="status">${esc(note || '')}</p>`
+        + '<label for="ask-prompt">This is what will be sent to Claude. You can change it.</label>'
+        + '<textarea id="ask-prompt" spellcheck="false"></textarea>'
+        + '<div class="actions"><button class="btn cta" type="button" id="ask-send">Send to Claude</button><button class="btn ghost" type="button" id="ask-reset">Reset the prompt</button></div>';
+      $('ask-prompt').value = A.prompt;
+      $('sheet-prompt').hidden = false;
+    };
+    const showAnswer = (r, streaming) => {
+      $('sheet-prompt').hidden = true;
+      $('sheet-title').textContent = ASK[A.kind].title;
+      $('sheet-body').hidden = false;
+      $('sheet-body').classList.add('reading');
+      $('sheet-body').textContent = r.text;
+      if (streaming) return;
+      $('sheet-fig').innerHTML = `<div class="zoombar"><button type="button" id="ask-edit">Edit the prompt</button><span id="ask-model">${r.model ? 'Answered by ' + esc(r.model) + '.' : 'Sent to Claude\'s ' + esc(TIER_WORD[r.tier]) + ' model. This view did not report its name.'}</span></div>`;
+      $('sheet-fig').hidden = false;
+    };
+    const send = () => {
+      const text = $('ask-prompt').value.trim();
+      if (!text) { $('ask-msg').textContent = 'There is nothing to send. Reset the prompt to get it back.'; return; }
+      A.prompt = text;
+      const tier = tierNow();
+      const key = tier + '\n' + text;
+      if (A.done.has(key)) return showAnswer(A.done.get(key)); // the same request, to the same class of model, was already answered here
+      const mine = ++A.run;
+      $('sheet-prompt').hidden = true;
+      $('sheet-fig').hidden = true;
+      $('sheet-title').textContent = ASK[A.kind].title;
+      $('sheet-body').hidden = false;
+      $('sheet-body').classList.remove('reading');
+      $('sheet-body').textContent = ASK[A.kind].wait;
+      S.rephrased.add(at);
+      S.events.push({ type: A.kind === 'simpler' ? 'rephrase' : A.kind, at, n: idxNow().length });
+      askText(text, tier, (t) => { if (live() && mine === A.run && t) showAnswer({ text: t }, true); }, ctl.signal).then((r) => {
+        if (!live()) return;
+        r.tier = tier;
+        if (r.text) A.done.set(key, r);
+        if (mine !== A.run) return;
+        if (!r.text) return compose('Claude sent back nothing. Change the prompt or the model and send again.');
+        showAnswer(r);
+      }).catch((err) => { if (live() && mine === A.run) compose(claudeError(err) + ' Change the prompt or the model and send again.'); });
+    };
+    $('sheet-opts').onclick = (e) => {
+      const b = e.target.closest('.seg');
+      if (!b || !live()) return;
+      if (b.dataset.tier) { setTier(A.kind, b.dataset.tier); return paintOpts(); } // the prompt stays as you left it
+      if (b.dataset.scope) { A.scope = b.dataset.scope; loadStore().helpScope = A.scope; saveStore(); } else A.kind = b.dataset.ask;
+      fresh(); // a new choice writes the prompt again
+      compose();
+    };
+    $('sheet-prompt').onclick = (e) => {
+      if (!live()) return;
+      if (e.target.id === 'ask-send') send();
+      else if (e.target.id === 'ask-reset') { fresh(); $('ask-prompt').value = A.prompt; $('ask-msg').textContent = ''; }
+    };
+    $('sheet-fig').onclick = (e) => { if (live() && e.target.id === 'ask-edit') compose(); };
+    fresh();
+    compose();
   }
 
   /* ---------- swiping: any swipe moves the page by exactly one sentence ---------- */
@@ -617,15 +1352,51 @@
     if (wheelAcc > 30) { wheelLock = true; onNext(); } else if (wheelAcc < -30) { wheelLock = true; onBack(); }
   }, { passive: false });
 
-  $('text').addEventListener('click', (e) => {
+  $('settings').addEventListener('click', (e) => {
     const b = e.target.closest('.seg');
     if (!b || !S) return;
+    if (b.id === 'sound-toggle') {
+      loadStore().sound = !soundOn();
+      saveStore();
+      paintSound();
+      SOUND.next();
+      return;
+    }
     const store = loadStore();
+    if (b.id === 'rate-down' || b.id === 'rate-up') {
+      store.rate = Math.round(clamp(rateNow() + (b.id === 'rate-up' ? 0.1 : -0.1), 0.7, 1.5) * 10) / 10;
+      saveStore(store);
+      paintListen();
+      if (VOICE.on) speakFrom(S.cur); // say the sentence again at the new speed
+      return;
+    }
+    if (b.id === 'size-down' || b.id === 'size-up') {
+      store.size = clamp(applySize() + (b.id === 'size-up' ? 1 : -1), 0, SIZES.length - 1);
+      saveStore(store);
+      applySize();
+      scrollToCurrent();
+      return;
+    }
     store.layout = b.dataset.layout;
     saveStore(store);
     applyLayout(b.dataset.layout);
     scrollToCurrent();
   });
+  const paintSound = () => { $('sound-toggle').setAttribute('aria-pressed', String(soundOn())); $('sound-toggle').textContent = soundOn() ? 'Sound on' : 'Sound off'; };
+  $('aa').addEventListener('click', () => { paintSound(); paintListen(); togglePanel('aa', 'settings'); });
+  $('listen').addEventListener('click', listenToggle);
+  $('voice').addEventListener('change', () => { loadStore().voice = $('voice').value; saveStore(); if (VOICE.on) speakFrom(S.cur); });
+  try { const sy = synthOf(); if (sy && 'onvoiceschanged' in sy) sy.onvoiceschanged = () => paintListen(); } catch (e) { /* the list stays as it is */ }
+  paintListen();
+  $('toc-btn').addEventListener('click', () => togglePanel('toc-btn', 'toc'));
+  $('toc-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-toc]');
+    if (!b || !S || S.done || S.sheet) return;
+    const first = toc[Number(b.dataset.toc)].first;
+    closePanels();
+    if (first > S.maxSeen + 1 || first > S.cur) jumpTo(first); else setCurrent(first);
+  });
+  page.addEventListener('pointerdown', closePanels, true);
 
   /* ---------- asking Claude from inside the page ---------- */
   const BRIEF = [
@@ -667,6 +1438,8 @@
     for (const run of r.d.runs) for (let i = run.from; i <= run.to && rushed.length < 4; i++) rushed.push(i);
     if (rushed.length) parts.push('- went through these without their usual attention, so they may not have landed: ' + rushed.map(text).join('; '));
     if (r.rephrased.length) parts.push('- asked for simpler wording of: ' + r.rephrased.slice(0, 4).map(text).join('; '));
+    if (r.figured.length) parts.push('- asked for a diagram of: ' + r.figured.slice(0, 4).map(text).join('; '));
+    if (r.shortened) parts.push('- asked for the whole text at half the length, and read that version');
     const missed = quiz ? quiz.items.filter((it) => it.given !== null && it.given !== it.answer).map((it) => it.ci) : [];
     if (missed.length) parts.push('- got a check question wrong about: ' + missed.map(text).join('; '));
     if (!parts.length) return '';
@@ -693,29 +1466,63 @@
   }
 
   // Ask Claude to say sentences idx[0]..idx[last] of `chunks` another way. onText receives the text as it grows.
-  async function rephrase(chunks, idx, scope, onText, signal) {
-    const sample = await sampleFn();
-    if (!sample) throw { code: 'unavailable' };
+  // The ways a passage can be reworked. tier: which class of model the page asks for when you have not chosen one.
+  const ASK = {
+    simpler: { label: 'Simpler', title: 'Another way to say it', wait: 'Claude is rewording it.', tier: 'quick' },
+    explain: { label: 'Explain', title: 'What this is saying', wait: 'Claude is explaining it.', tier: 'default' },
+    rewrite: { label: 'Rewrite', title: 'Rewritten', wait: 'Claude is rewriting it.', tier: 'quick' },
+  };
+  const TIERS = [['quick', 'Quick'], ['default', 'Standard'], ['complex', 'Deep']];
+  const tierFor = (what, fallback) => { const t = (loadStore().tiers || {})[what]; return TIERS.some((x) => x[0] === t) ? t : fallback; };
+  const setTier = (what, t) => { const st = loadStore(); st.tiers = Object.assign({}, st.tiers, { [what]: t }); saveStore(st); };
+  const TIER_WORD = { quick: 'fast', default: 'standard', complex: 'most capable' };
+  const TIER_NEXT = { quick: 'default', default: 'complex', complex: 'quick' };
+  // One plain line says where the request goes. "Change" steps through the three, for the rare time it matters.
+  const tierRowHTML = (now) => `<p class="opt-note" id="model-line">Goes to Claude's <b>${TIER_WORD[now]}</b> model. <button class="seg small" type="button" data-tier="${TIER_NEXT[now]}" aria-label="Change the model: now ${TIER_WORD[now]}">Change</button></p>`;
+  // The name of the model that answered, when the platform reports it.
+  const modelOf = (res) => { const m = res && res.modelApplied; const name = typeof m === 'string' ? m : m && typeof m === 'object' ? (m.model || m.name || m.id) : ''; return typeof name === 'string' ? name.slice(0, 60) : ''; };
+
+  // The whole request for a reworking, as plain text: what the reader sees, can edit, and what is sent.
+  // kind: 'simpler' | 'explain' | 'rewrite'. scope 'sentence' asks for the shortest answer.
+  function helpPrompt(kind, chunks, idx, scope) {
     const from = idx[0];
     const to = idx[idx.length - 1];
     const before = chunks.slice(Math.max(0, from - 3), from).map((c) => c.text).join(' ');
     const passage = chunks.slice(from, to + 1).map((c) => c.text).join(' ');
-    const prompt = [
+    const head = kind === 'explain' ? [
+      'A reader does not follow the passage below. Explain what it is saying.',
+      '- Start with its point in one plain sentence.',
+      '- Then explain the terms or the steps a newcomer would trip over, using what the surrounding text gives you.',
+      '- One short everyday example is welcome. Do not add claims the text does not make. If the passage itself is unclear, say so.',
+      scope === 'sentence' ? '- Two to four short sentences. Plain text only: no lists, no bold, no preamble.' : '- Three to six short sentences. Plain text only: no lists, no bold, no preamble.',
+    ] : kind === 'rewrite' ? [
+      'Rewrite the passage below so that it reads clearly. Keep it at the same level: do not simplify the ideas or the terms.',
+      '- Keep every fact, number, name and technical term. Add nothing that is not in the passage.',
+      '- Untangle long sentences, put the main point first, and cut words that carry nothing.',
+      '- About the same length as the original, or shorter.',
+      '- Plain text only: no lists, no bold, no preamble. Output only the rewritten passage.',
+    ] : [
       'A reader lost the thread on the passage below. Say it another way so that it is easier to take in.',
       '- Plainer words and shorter sentences than the original.',
       '- Keep every fact and number. Add nothing that is not in the passage, except one everyday comparison if it truly helps.',
       scope === 'sentence' ? '- At most two sentences.' : '- At most ' + clamp(idx.length + 1, 2, 6) + ' sentences.',
       '- Plain text only: no lists, no bold, no preamble. Output only the rewording.',
-      '',
-      'What came just before, for context only:',
-      before || '(this is the start of the text)',
-      '',
-      'Passage to reword:',
-      passage,
-    ].join('\n');
-    const res = await sample(prompt, { modelTier: 'quick', signal, onText: (ev) => { if (ev && typeof ev.text === 'string') onText(ev.text); } });
+    ];
+    return head.concat(['', 'What came just before, for context only:', before || '(this is the start of the text)', '',
+      kind === 'explain' ? 'Passage to explain:' : kind === 'rewrite' ? 'Passage to rewrite:' : 'Passage to reword:', passage]).join('\n');
+  }
+  // Send a request for text. Resolves to { text, model }.
+  async function askText(prompt, tier, onText, signal) {
+    const sample = await sampleFn();
+    if (!sample) throw { code: 'unavailable' };
+    const res = await sample(prompt, { modelTier: tier, signal, onText: (ev) => { if (ev && typeof ev.text === 'string') onText(ev.text); } });
     claudeUsed = true;
-    return res && typeof res.text === 'string' ? res.text.trim() : '';
+    return { text: res && typeof res.text === 'string' ? res.text.trim() : '', model: modelOf(res) };
+  }
+  // Used where there is no prompt to show: the stretch you drifted through, reworded in one go.
+  async function rephrase(chunks, idx, scope, onText, signal) {
+    const kind = scope === 'explain' ? 'explain' : 'simpler';
+    return (await askText(helpPrompt(kind, chunks, idx, scope), ASK[kind].tier, onText, signal)).text;
   }
 
   function askFailed(job, text) {
@@ -790,6 +1597,9 @@
   let resultData = null;
   function finish() {
     S.done = true;
+    if (S.source === 'paper' && paper && paperPart !== undefined) {
+      if (paperPart === null) paper.data.sections.forEach((_, k) => paper.read.add(k)); else paper.read.add(paperPart);
+    }
     const sum = S.tracker.summary();
     const session = tallyOf(S.events);
     const store = loadStore();
@@ -836,11 +1646,12 @@
     resultData = {
       d: Object.assign({}, sum, { markers }), chunks: S.chunks, session, all: store.tally, sessions: store.sessions,
       title: S.title || fallbackTitle, source: S.source, warmup: S.warmup, notes, stamp,
-      rephrased: Array.from(S.rephrased).sort((a, b) => a - b), secs, predicted, knownPace: S.knownPace, budget: S.budget,
+      rephrased: Array.from(S.rephrased).sort((a, b) => a - b), figured: Array.from(S.figured).sort((a, b) => a - b), shortened: !!S.full, secs, predicted, knownPace: S.knownPace, budget: S.budget,
     };
     quiz = null;
     show('results');
     renderResults();
+    pushLast();
     if (notes.length && claudeOK && claudeUsed) writeNotes(); // Claude has already been allowed on this page: no extra tap
     if (!reduceMotion() && sum.n >= 4) replayTimer = setTimeout(playReplay, 700);
   }
@@ -881,6 +1692,8 @@
     $('res-head').textContent = head;
     $('res-sub').textContent = sub;
     $('follow-form').hidden = source !== 'ask';
+    $('chat-hint').hidden = source !== 'chat';
+    $('res-paper').hidden = !(source === 'paper' && paper);
     $('follow-msg').textContent = '';
 
     const trace = renderTrace($('res-trace'), d, {
@@ -1034,10 +1847,63 @@
       const byId = new Map((loadStore().notes || []).map((n) => [n.id, n]));
       notes.forEach((n, k) => { n.note = arr[k].trim(); const stored = byId.get(n.id); if (stored) stored.note = n.note; });
       saveStore();
+      pushLast();
       done('');
     } catch (err) {
       done(err && err.code ? claudeError(err) : 'The notes came back unreadable, so your marked sentences are kept as written.');
     }
+  }
+
+  /* ---------- the bridge to a chat with Claude: answers come in, the last reading goes out ---------- */
+  function renderInbox() {
+    const box = $('inbox');
+    if (syncState !== 'account') { box.innerHTML = ''; return; }
+    let h = '<h2>From your chat</h2>';
+    if (!inboxItems.length) {
+      box.innerHTML = h + '<p class="note">Nothing waiting. In a chat with Claude, say “send it to the reader” and the answer appears here.</p>';
+      return;
+    }
+    const read = loadStore().inboxRead || [];
+    const mu = (loadStore().pace && Number.isFinite(loadStore().pace.mu)) ? loadStore().pace.mu : D.priorMu;
+    inboxItems.slice().reverse().forEach((it) => {
+      const secs = C.expectedSeconds(C.segment(it.text), mu);
+      const when = it.t ? new Date(it.t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+      h += `<div class="inbox-item"><h3>${esc(it.title || 'From your chat')}</h3><p class="meta">About ${C.fmtClock(secs)} to read${when ? ', sent ' + esc(when) : ''}${read.includes(it.id) ? ', already read' : ''}</p>`
+        + `<div class="actions"><button class="btn cta" type="button" data-inbox-read="${esc(it.id)}">Read</button><button class="btn ghost" type="button" data-inbox-drop="${esc(it.id)}">Remove</button></div></div>`;
+    });
+    box.innerHTML = h;
+  }
+  $('inbox').addEventListener('click', (e) => {
+    const r = e.target.closest('[data-inbox-read]');
+    const d = e.target.closest('[data-inbox-drop]');
+    if (r) {
+      const it = inboxItems.find((x) => String(x.id) === r.dataset.inboxRead);
+      if (!it) return;
+      const m = loadStore();
+      m.inboxRead = (m.inboxRead || []).filter((x) => x !== it.id).concat([it.id]).slice(-40);
+      saveStore();
+      startSession(it.text, it.title || '', true, 'chat');
+    } else if (d && remote) {
+      inboxItems = inboxItems.filter((x) => String(x.id) !== d.dataset.inboxDrop);
+      renderInbox();
+      remote.inbox.set({ items: JSON.parse(JSON.stringify(inboxItems)) }).catch(() => {});
+    }
+  });
+
+  // What the last reading showed, where the chat's Claude can read it.
+  function pushLast() {
+    if (!remote || !resultData) return;
+    const r = resultData;
+    const text = (i) => r.chunks[i].text.slice(0, 300);
+    const rushed = [];
+    for (const run of r.d.runs) for (let i = run.from; i <= run.to && rushed.length < 12; i++) rushed.push(text(i));
+    const missed = quiz ? quiz.items.filter((it) => it.given !== null && it.given !== it.answer).map((it) => text(it.ci)) : [];
+    remote.last.set({
+      title: r.title, source: r.source, at: r.stamp, sentences: r.d.n, followed: r.d.on, offRhythm: r.d.off,
+      predictedSeconds: Math.round(r.predicted), tookSeconds: Math.round(r.secs),
+      marked: r.notes.map((n) => ({ sentence: n.src, note: n.note || '' })),
+      rushed, reworded: r.rephrased.map(text), drawn: r.figured.map(text), shortened: r.shortened, missed,
+    }).catch(() => {});
   }
 
   /* ---------- profile: how you read and what you mark, for you and for Claude ---------- */
@@ -1297,6 +2163,7 @@
     const store = loadStore();
     store.quiz = addTally(store.quiz, s);
     saveStore(store);
+    pushLast();
     const t = store.quiz;
     let h = '<h2>Did it stick?</h2>';
     h += `<p>Sentences you followed: ${s.onRight} of ${s.onTotal} right.${s.offTotal ? ` Sentences flagged off-rhythm: ${s.offRight} of ${s.offTotal} right.` : ''}</p>`;
@@ -1337,7 +2204,7 @@
     for (const x of document.querySelectorAll('.time-row .seg')) x.setAttribute('aria-pressed', String(Number(x.dataset.seconds) === timeBudget));
   });
   $('replay-btn').addEventListener('click', playReplay);
-  $('simpler').addEventListener('click', onSimpler);
+  $('help').addEventListener('click', onHelp);
   $('ask-form').addEventListener('submit', (e) => { e.preventDefault(); askClaude($('ask-text').value, 'home', $('ask-msg'), true); });
   $('follow-form').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -1364,6 +2231,90 @@
   $('res-paste').addEventListener('click', () => { $('paste-msg').textContent = ''; show('paste'); });
   $('res-home').addEventListener('click', () => { show('home'); renderExample(); });
 
+  /* ---------- a PDF: read on this page, turned into sections, opened in the reader ---------- */
+  let pdfLib = null;
+  let paper = null;      // { name, pages, total, data: { title, sections, stats }, read: Set }
+  let paperPart;         // the section being read: an index, or null for the whole paper
+  const MAX_PAGES = 150;
+  async function loadPdfLib() {
+    if (!pdfLib) {
+      pdfLib = await import(new URL('pdf.min.mjs', document.baseURI).href);
+      pdfLib.GlobalWorkerOptions.workerSrc = new URL('pdf.worker.min.mjs', document.baseURI).href;
+    }
+    return pdfLib;
+  }
+  async function openPdf(file) {
+    const msg = $('paste-msg');
+    msg.textContent = 'Opening the PDF.';
+    try {
+      const lib = await loadPdfLib();
+      const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+      const n = Math.min(doc.numPages, MAX_PAGES);
+      const pages = [];
+      for (let i = 1; i <= n; i++) {
+        msg.textContent = `Reading page ${i} of ${n}.`;
+        const pg = await doc.getPage(i);
+        const vp = pg.getViewport({ scale: 1 });
+        const tc = await pg.getTextContent();
+        pages.push({ w: vp.width, h: vp.height, items: tc.items.filter((it) => it.transform && Math.abs(it.transform[1]) < 0.01 && Math.abs(it.transform[2]) < 0.01) // sideways text is a margin stamp
+          .map((it) => ({ s: it.str, x: it.transform[4], y: it.transform[5], h: it.height, w: it.width, eol: it.hasEOL })) });
+      }
+      paper = { name: file.name.replace(/\.pdf$/i, ''), pages, total: doc.numPages, read: new Set(), data: null };
+      if (!buildPaper()) { paper = null; msg.textContent = 'There is no text in this PDF. It is probably a scan, and a scan cannot be read here.'; return; }
+      msg.textContent = '';
+      show('paper');
+    } catch (err) {
+      paper = null;
+      msg.textContent = err && err.name === 'PasswordException' ? 'This PDF is locked with a password, so it cannot be read here.' : 'That file could not be read as a PDF.';
+    }
+  }
+  function buildPaper() {
+    paper.data = C.paperFromPages(paper.pages, { citations: $('paper-cites').checked });
+    if (paper.data.stats.chars < 200 || !paper.data.sections.length) return false;
+    renderPaper();
+    return true;
+  }
+  function renderPaper() {
+    const d = paper.data;
+    const st = d.stats;
+    $('paper-title').textContent = d.title || paper.name;
+    const parts = [`${paper.total} ${plural(paper.total, 'page', 'pages')}.`];
+    if (paper.total > MAX_PAGES) parts.push(`Only the first ${MAX_PAGES} were read.`);
+    if (st.refs) parts.push('The reference list is left out.');
+    if (st.dropped) parts.push(`${st.dropped} ${plural(st.dropped, 'line that looked like an equation or a table row is', 'lines that looked like equations or table rows are')} left out, and [equation] marks a gap inside a sentence.`);
+    if (st.notes) parts.push(`${st.notes} ${plural(st.notes, 'line', 'lines')} of small print, such as footnotes, ${plural(st.notes, 'is', 'are')} left out.`);
+    if (st.cites) parts.push(`${st.cites} citation ${plural(st.cites, 'mark', 'marks')} removed.`);
+    parts.push('Figures are not shown, only their captions. All of this is worked out from the layout, so check anything that matters against the PDF.');
+    $('paper-stats').textContent = parts.join(' ');
+    const store = loadStore();
+    const mu = store.pace && Number.isFinite(store.pace.mu) ? store.pace.mu : D.priorMu;
+    let h = '';
+    let total = 0;
+    d.sections.forEach((sc, k) => {
+      const secs = C.expectedSeconds(C.segment(sc.text), mu);
+      total += secs;
+      h += `<li><button type="button" data-sec="${k}" class="${sc.level === 2 ? 'sub ' : ''}${paper.read.has(k) ? 'is-done' : ''}"><span>${esc(sc.title || 'Untitled part')}</span><span>${paper.read.has(k) ? 'read, ' : ''}${C.fmtClock(secs)}</span></button></li>`;
+    });
+    $('paper-sections').innerHTML = h;
+    $('paper-all').textContent = `Read the whole paper, about ${C.fmtClock(total)}`;
+    $('paper-msg').textContent = '';
+  }
+  function startPaper(k) {
+    const d = paper.data;
+    const text = k === null ? C.paperText(d.sections) : d.sections[k].text;
+    const title = k === null ? (d.title || paper.name) : (d.sections[k].title || d.title || paper.name);
+    paperPart = k;
+    const r = startSession(text, title, $('ask-toggle').checked, 'paper');
+    if (r.error !== undefined) $('paper-msg').textContent = 'There is nothing to read in that part.';
+  }
+  $('pdf-file').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) openPdf(f); });
+  $('pdf-file-home').addEventListener('change', (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) { show('paste'); openPdf(f); } });
+  $('paper-cites').addEventListener('change', () => { if (paper) buildPaper(); });
+  $('paper-all').addEventListener('click', () => startPaper(null));
+  $('paper-sections').addEventListener('click', (e) => { const b = e.target.closest('[data-sec]'); if (b) startPaper(Number(b.dataset.sec)); });
+  $('paper-back').addEventListener('click', () => { $('paste-msg').textContent = ''; show('paste'); });
+  $('res-paper').addEventListener('click', () => { renderPaper(); show('paper'); });
+
   document.addEventListener('keydown', (e) => {
     if (current !== 'reader' || !S || S.done || S.sheet) return;
     if (e.target.closest && e.target.closest('button, a, input, textarea, summary')) return;
@@ -1388,5 +2339,6 @@
 
   renderExample();
   renderProfile();
-  window.__sr = { get session() { return S; }, get result() { return resultData; }, get chat() { return chat; }, get store() { return mem; }, get sync() { return syncState; } };
+  renderInbox();
+  window.__sr = { get session() { return S; }, get result() { return resultData; }, get chat() { return chat; }, get store() { return mem; }, get sync() { return syncState; }, get sounds() { return soundCount; } };
 })();

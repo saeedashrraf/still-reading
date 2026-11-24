@@ -6,7 +6,7 @@
 <title>Still Reading?</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,200..900&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,200..900;1,7..72,200..900&amp;display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&amp;display=swap" rel="stylesheet">
 <style>
 /*__CSS__*/
@@ -17,11 +17,13 @@
 
   <main id="home" class="view scroll">
     <div class="col">
+      <div class="cover">
       <p class="wordmark"><span>Still Reading?</span></p>
       <h1 class="fade-head" aria-label="You reached the end of the page and none of it stayed.">
         <span style="--w:820">You</span> <span style="--w:780">reached</span> <span style="--w:730">the</span> <span style="--w:680">end</span> <span style="--w:630">of</span> <span style="--w:580">the</span> <span style="--w:530">page</span> <span style="--w:470">and</span> <span style="--w:410">none</span> <span style="--w:350">of</span> <span style="--w:290">it</span> <span style="--w:230">stayed.</span>
       </h1>
       <p class="lede">A reader for long text and for Claude's answers. It shows one sentence at a time, notices when your thumb keeps going after your mind has left, and takes you back to where you lost the thread.</p>
+      </div>
       <form class="ask" id="ask-form">
         <label for="ask-text">Ask Claude and read the answer here</label>
         <textarea id="ask-text" rows="2" placeholder="Why does bread go stale faster in the fridge?"></textarea>
@@ -35,11 +37,14 @@
         <button class="btn cta" id="ask-start" type="submit">Ask Claude</button>
       </form>
       <p class="note">This is a separate Claude. It answers from what it already knows, without your chats, your files or the web.</p>
+      <section id="inbox"></section>
       <div class="actions other">
-        <button class="btn ghost" id="start-sample" type="button">Read the 3-minute sample</button>
-        <button class="btn ghost" id="open-paste" type="button">Paste your own text</button>
+        <button class="tile" id="start-sample" type="button" data-glyph="3′"><b>Sample</b><span>Read the 3-minute sample</span></button>
+        <button class="tile" id="open-paste" type="button" data-glyph="¶"><b>Paste</b><span>Paste your own text</span></button>
+        <label class="tile" for="pdf-file-home" data-glyph="↑"><b>PDF</b><span>Upload a PDF</span></label>
+        <input type="file" id="pdf-file-home" accept="application/pdf,.pdf" class="sr-only">
       </div>
-      <p class="note">The sample explains the problem this is built for. Pasted text stays on this page unless you mark notes, tap Simpler or run the check at the end. Those send the passages to Claude.</p>
+      <p class="note">The sample explains the problem this is built for. Pasted text stays on this page unless you mark notes, use Help or run the check at the end. Those send the passages to Claude.</p>
 
       <figure class="tracefig" id="example-fig">
         <figcaption><strong>What you see at the end</strong>One bar per sentence: the time taken, against the usual time for a sentence like it. Above the line is slower than usual, below is faster. <span id="example-count">This reader is simulated.</span></figcaption>
@@ -63,9 +68,10 @@
       <h2>Along the way and at the end</h2>
       <ul>
         <li>Notes. Tap the sentence you are on, or any you have read, to mark it. At the end Claude turns your marks into notes you can copy or save as a file, and your next question builds on them.</li>
-        <li>Simpler. One tap and Claude says the sentence you are on in plainer words. After a lapse it can do the same for the whole stretch you drifted through.</li>
+        <li>Help. One tap and Claude says the sentence you are on in plainer words, draws a small diagram of the sentence or its paragraph, or rewrites the whole text at about half the length. After a lapse it can also reword the whole stretch you drifted through.</li>
         <li>Replay. When you finish, your own reading plays back over the page in about thirteen seconds, rushes and pauses included.</li>
         <li>Did it stick. Three questions written from sentences you read, one from a flagged stretch when there is one. The flags are set before you answer, so this is the real test of them.</li>
+        <li>From your chat. In any chat with Claude, say “send it to the reader”. The answer appears on this page under From your chat, and that Claude can read back what you marked and what you rushed.</li>
         <li>Fits your time. Say you have a minute and Claude writes to your measured pace. Every text also shows how long it should take you, and afterwards how long it did.</li>
         <li>Your profile. Your pace, where you fade and what you mark add up to a short description of how you read. Claude uses it here, and you can copy it into your Claude preferences.</li>
       </ul>
@@ -98,14 +104,36 @@
 
   <main id="paste" class="view scroll" hidden>
     <div class="col">
+      <div class="cover">
       <button class="link" id="paste-back" type="button">Back to start</button>
-      <h1>Paste something you want to read</h1>
-      <p>An article, a chapter, a long email. It needs at least twelve sentences to learn your pace, and works best from a few hundred words up. The text stays on this page unless you mark notes, tap Simpler or run the check at the end, which send the passages to Claude.</p>
+      <h1>Paste text or upload a PDF</h1>
+      </div>
+      <p>An article, a chapter, a long email, a research paper. Pasted text needs at least twelve sentences to learn your pace, and works best from a few hundred words up. What you paste or upload stays on this page unless you mark notes, use Help or run the check at the end, which send the passages to Claude.</p>
       <label for="paste-text" class="sr-only">Text to read</label>
       <textarea id="paste-text" placeholder="Paste text here" spellcheck="false"></textarea>
+      <div class="pdf-row">
+        <label class="btn ghost" for="pdf-file">Upload a PDF</label>
+        <input type="file" id="pdf-file" accept="application/pdf,.pdf" class="sr-only">
+        <span class="note">A research paper or an article, from your device. It is read on this page and is not sent to a server.</span>
+      </div>
       <p class="msg" id="paste-msg" role="status"></p>
       <label class="check" for="ask-toggle"><input type="checkbox" id="ask-toggle" checked> <span>Ask me now and then where my mind is. Without this it still records your pace, but it cannot check itself against you.</span></label>
       <div class="actions"><button class="btn cta" id="paste-start" type="button">Start reading</button></div>
+    </div>
+  </main>
+
+  <main id="paper" class="view scroll" hidden>
+    <div class="col">
+      <div class="cover">
+      <button class="link" id="paper-back" type="button">Upload something else</button>
+      <h1 id="paper-title"></h1>
+      </div>
+      <p class="note" id="paper-stats"></p>
+      <label class="check" for="paper-cites"><input type="checkbox" id="paper-cites" checked> <span>Leave out citation marks such as [12] and (Smith, 2020).</span></label>
+      <p class="msg" id="paper-msg" role="status"></p>
+      <div class="actions"><button class="btn cta" id="paper-all" type="button">Read the whole paper</button></div>
+      <h2>Or one section</h2>
+      <ul class="sections" id="paper-sections"></ul>
     </div>
   </main>
 
@@ -119,23 +147,39 @@
   </main>
 
   <section id="reader" class="view" hidden aria-label="Reader">
-    <header class="topbar">
-      <button class="stop" id="stop" type="button">Stop</button>
-      <div class="progress" id="progress" role="progressbar" aria-label="Sentences read" aria-valuemin="0" aria-valuenow="0" aria-valuemax="1"><span id="progress-fill"></span></div>
-      <span class="noted-chip" id="noted-chip" role="status" hidden></span>
-      <span class="count" id="count"></span>
-    </header>
+    <div class="progress" id="progress" role="progressbar" aria-label="Sentences read" aria-valuemin="0" aria-valuenow="0" aria-valuemax="1"><span id="progress-fill"></span></div>
+    <div class="panel" id="settings" hidden>
+      <div class="set"><span id="size-label">Text size</span><button class="seg" type="button" id="size-down" aria-label="Smaller text">A−</button><button class="seg" type="button" id="size-up" aria-label="Larger text">A+</button></div>
+      <div class="set"><span id="layout-label">Layout</span><button class="seg" type="button" data-layout="flowing" aria-describedby="layout-label">Paragraphs</button><button class="seg" type="button" data-layout="stacked" aria-describedby="layout-label">One sentence per line</button></div>
+      <div class="set" id="voice-set" hidden><label for="voice" id="voice-label">Voice</label><select id="voice"></select><button class="seg" type="button" id="rate-down" aria-label="Read more slowly">Slower</button><span id="rate-now" class="rate">1×</span><button class="seg" type="button" id="rate-up" aria-label="Read faster">Faster</button></div>
+      <p class="set-note" id="voice-none" hidden>Reading aloud is not offered in this view. It works when this page is opened in a browser such as Chrome. Your phone can also read any screen aloud: on Android, Select to Speak under Accessibility; on an iPhone, Speak Screen.</p>
+      <div class="set"><span id="sound-label">Clicks</span><button class="seg" type="button" id="sound-toggle" aria-describedby="sound-label" aria-pressed="true">Sound on</button></div>
+    </div>
+    <nav class="panel" id="toc" aria-label="Contents" hidden><ol id="toc-list"></ol></nav>
     <div class="page scroll" id="page"><article class="col prose" id="text"></article></div>
-    <footer class="bottombar">
-      <button class="btn quiet" id="back" type="button">Back</button>
-      <button class="btn quiet" id="drifted" type="button">I drifted</button>
-      <button class="btn quiet needs-claude" id="simpler" type="button">Simpler</button>
-      <button class="btn cta" id="next" type="button">Next</button>
-    </footer>
+    <!-- the controls are index tabs on the edge of the page, as on a marked-up book: no bars -->
+    <div class="tabs top" id="tabs-top">
+      <button class="tab quiet" id="stop" type="button">Stop</button>
+      <button class="tab quiet" id="toc-btn" type="button" aria-expanded="false" aria-controls="toc" hidden>Contents</button>
+      <button class="tab quiet" id="aa" type="button" aria-expanded="false" aria-controls="settings" aria-label="Text size, layout and sound">Aa</button>
+    </div>
+    <div class="tabs" id="tabs">
+      <button class="tab" id="listen" type="button" aria-pressed="false" hidden><span id="listen-label">Listen</span></button>
+      <button class="tab drift" id="drifted" type="button">I drifted</button>
+      <button class="tab needs-claude" id="help" type="button">Help</button>
+    </div>
+    <div class="nav" id="nav">
+      <button class="navbtn" id="back" type="button">Back</button>
+      <button class="navbtn go" id="next" type="button">Next</button>
+    </div>
+    <div class="place" id="place"><span class="count" id="count"></span><span class="sec" id="where-sec"></span><span class="noted-chip" id="noted-chip" role="status" hidden></span></div>
     <div class="sheet" id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sheet-title">
       <div class="sheet-card"><div class="inner">
         <h2 id="sheet-title"></h2>
         <p id="sheet-body"></p>
+        <div id="sheet-opts" hidden></div>
+        <div id="sheet-prompt" hidden></div>
+        <div id="sheet-fig" hidden></div>
         <div class="sheet-actions" id="sheet-actions"></div>
       </div></div>
     </div>
@@ -143,9 +187,11 @@
 
   <main id="results" class="view scroll" hidden>
     <div class="col">
+      <div class="cover">
       <p class="wordmark"><span>Still Reading?</span></p>
       <h1 id="res-head"></h1>
       <p class="lede" id="res-sub"></p>
+      </div>
       <form class="ask" id="follow-form" hidden>
         <label for="follow-text">Ask a follow-up</label>
         <textarea id="follow-text" rows="2"></textarea>
@@ -161,6 +207,7 @@
           <button class="btn ghost" id="follow-new" type="button">New question</button>
         </div>
       </form>
+      <p class="note" id="chat-hint" hidden>This came from your chat with Claude. Ask your follow-up there: that Claude can see what you marked here and what did not land.</p>
       <section id="res-notes"></section>
       <figure class="tracefig replay" id="res-replay">
         <figcaption><strong>Your reading, replayed</strong>The page as you went through it, sped up. Yellow is where you were. Pink is off-rhythm.</figcaption>
@@ -182,6 +229,7 @@
         <div class="tablewrap"><table class="all-rows" id="res-table"></table></div>
       </details>
       <div class="actions end-actions">
+        <button class="btn cta" id="res-paper" type="button" hidden>Back to the paper's sections</button>
         <button class="btn cta" id="res-paste" type="button">Read another text</button>
         <button class="btn ghost" id="res-home" type="button">Back to start</button>
       </div>

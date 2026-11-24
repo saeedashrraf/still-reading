@@ -74,6 +74,15 @@ function installPlatform(opts) {
       const n = Number((textIn.match(/followed by (\d+) numbered/) || [0, 3])[1]);
       return 'Here you go:\n' + JSON.stringify(Array.from({ length: n }, (_, k) => ({ target: k + 1, question: 'What does target ' + (k + 1) + ' say?', options: ['The right thing', 'A wrong thing', 'Another wrong thing'], answer: 0 })));
     }
+    if (textIn.includes('small figure')) {
+      if (typeof window.__fig === 'function') return window.__fig(textIn);
+      if (window.__fig) return window.__fig;
+      return textIn.includes('Passage:\nBread goes stale faster') && !/Passage:\n[^\n]*\. [A-Z]/.test(textIn)
+        ? '{"kind":"compare","title":"Fridge against counter","sides":[{"title":"In the fridge","points":["Starch sets sooner","Stale in a day"]},{"title":"On the counter","points":["Starch sets slowly"]}]}'
+        : 'Sure:\n{"kind":"flow","title":"How bread goes stale","items":[{"label":"Bread cools","note":"the starch starts to set"},{"label":"Water moves out of the starch"},{"label":"The crumb turns hard"}]}';
+    }
+    if (textIn.includes('about half its length')) return window.__short || 'Bread goes stale faster in the fridge than on the counter. Cold makes the starch set sooner.\n\nFreeze what you will not eat in two days. Toast it straight from the freezer.';
+    if (textIn.includes('Explain what it is saying')) return 'This part says cold bread goes hard sooner. Starch is the main stuff in flour. When it cools it packs tight and squeezes water out.';
     if (textIn.includes('Say it another way')) return 'Cold makes the starch in bread stiffen sooner. That is all this part says.';
     if (textIn.includes('Write a short profile')) return 'This reader marks concrete instructions and numbers, and passes over background. The pattern is fairly clear.\n- Lead with what to do.\n- Give the number.\n- Keep background to one sentence.';
     return opts.answer;
@@ -81,18 +90,24 @@ function installPlatform(opts) {
   const sample = async (input, o) => {
     o = o || {};
     window.__calls.push(input);
+    (window.__tiers = window.__tiers || []).push(o.modelTier);
     if (window.__mode === 'rate') throw { code: 'rate_limited', message: 'slow down' };
     const textIn = typeof input === 'string' ? input : input[input.length - 1].content;
     const out = reply(textIn);
     if (o.onText) o.onText({ text: out.slice(0, 30), delta: out.slice(0, 30) });
     await new Promise((r) => setTimeout(r, 40));
     if (o.onText) o.onText({ text: out, delta: '' });
-    return { text: out, truncated: false };
+    return { text: out, truncated: false, modelApplied: window.__noModel ? undefined : 'claude-stand-in-' + (o.modelTier || 'default') };
   };
+  const listeners = {};
+  const snapOf = (p) => ({ id: p.split('/').pop(), exists: p in window.__db, data: () => (p in window.__db ? Object.freeze(JSON.parse(JSON.stringify(window.__db[p]))) : undefined), metadata: { fromCache: false, hasPendingWrites: false } });
+  const fire = (p) => (listeners[p] || []).forEach((fn) => fn(snapOf(p)));
+  window.__dbSet = (p, d) => { window.__db[p] = JSON.parse(JSON.stringify(d)); fire(p); };
   const doc = (p) => ({
     id: p.split('/').pop(), path: p,
-    get: async () => ({ id: p.split('/').pop(), exists: p in window.__db, data: () => (p in window.__db ? Object.freeze(JSON.parse(JSON.stringify(window.__db[p]))) : undefined), metadata: { fromCache: false, hasPendingWrites: false } }),
-    set: async (d) => { await new Promise((r) => setTimeout(r, 15)); window.__db[p] = JSON.parse(JSON.stringify(d)); },
+    get: async () => snapOf(p),
+    set: async (d) => { await new Promise((r) => setTimeout(r, 15)); window.__dbSet(p, d); },
+    onSnapshot: (next) => { (listeners[p] = listeners[p] || []).push(next); setTimeout(() => next(snapOf(p)), 5); return () => {}; },
   });
   const caps = {
     sample,
@@ -110,7 +125,7 @@ async function newPage(browser, o) {
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error' && !/ERR_FAILED|Failed to load resource/.test(m.text())) note('console: ' + m.text()); });
   page.on('pageerror', (e) => note('pageerror: ' + e.message));
-  await page.addInitScript(() => { window.__t = 1000; window.__srNow = () => window.__t; });
+  await page.addInitScript(() => { window.__t = 1000; window.__srNow = () => window.__t; window.__srSkipTitle = !window.__withTitle; });
   if (o.init) await page.addInitScript(o.init);
   if (o.platform) await page.addInitScript(installPlatform, { seed: o.seed, answer: o.answer });
   await page.goto(file);
@@ -130,7 +145,7 @@ async function scenarioA(browser) {
   await page.click('#ask-start');
   await page.waitForTimeout(200);
   check((await viewOf(page)) === 'home' && /cannot reach Claude/.test(await text(page, '#ask-msg')), 'ask without Claude should explain and stay on the start page');
-  check(!(await page.isVisible('#simpler')), 'Simpler should be hidden when Claude is not reachable');
+  check(!(await page.isVisible('#help')), 'Help should be hidden when Claude is not reachable');
 
   await page.click('#open-paste');
   await page.fill('#paste-text', 'One sentence only. And a second one here.');
@@ -140,7 +155,7 @@ async function scenarioA(browser) {
 
   await page.click('#start-sample');
   await page.waitForTimeout(250);
-  check(await page.evaluate(() => document.getElementById('text').classList.contains('stacked')), 'default layout should be one sentence per line');
+  check(await page.evaluate(() => !document.getElementById('text').classList.contains('stacked') && !!document.querySelector('#text .head h1') && /^Sample text, \d+ sentences$/.test(document.querySelector('#text .kicker').textContent) && document.querySelectorAll('#text p.is-here').length === 1), 'the reader should open as set paragraphs under a title block, with the paragraph you are in marked');
   check(/an average reader about \d:\d\d/.test(await text(page, '#text .hint')), 'first session should predict for an average reader: ' + (await text(page, '#text .hint')).slice(0, 70));
   const loads = await page.evaluate(() => window.__sr.session.chunks.map((c) => c.load));
   const med = C.median(loads);
@@ -180,13 +195,36 @@ async function scenarioA(browser) {
   await shot(page, '02-reader.png');
   await noOverflow(page, 'reader');
 
-  await page.evaluate(() => { document.getElementById('page').scrollTop = 0; });
-  await page.tap('.seg[data-layout="flowing"]');
-  check(!(await page.evaluate(() => document.getElementById('text').classList.contains('stacked'))), 'layout switch to paragraphs failed');
-  await page.waitForTimeout(350);
-  await shot(page, '03-reader-paragraphs.png');
-  await page.evaluate(() => { document.getElementById('page').scrollTop = 0; });
+  // clicks: on by default, one sound per sentence; the switch silences them and is remembered
+  const before = await page.evaluate(() => window.__sr.sounds);
+  await page.tap('#aa');
+  check(before >= 6 && (await text(page, '#sound-toggle')) === 'Sound on' && await page.isVisible('#settings'), 'moving through sentences should click, and Aa should open the settings: ' + before);
+  await shot(page, '02b-settings.png');
+  await noOverflow(page, 'settings panel');
+  await page.tap('#sound-toggle');
+  const offNow = await page.evaluate(() => ({ label: document.getElementById('sound-toggle').textContent, pressed: document.getElementById('sound-toggle').getAttribute('aria-pressed'), n: window.__sr.sounds, saved: window.__sr.store.sound }));
+  await page.tap('.chunk[data-i="1"]');
+  await page.tap('.chunk[data-i="1"]');
+  check(!(await page.isVisible('#settings')), 'touching the text should close the settings');
+  await page.tap('#aa');
+  check(offNow.label === 'Sound off' && offNow.pressed === 'false' && offNow.saved === false && (await page.evaluate(() => window.__sr.sounds)) === offNow.n, 'Sound off should silence the clicks: ' + JSON.stringify(offNow));
+  await page.tap('#sound-toggle');
+  check((await text(page, '#sound-toggle')) === 'Sound on' && (await page.evaluate(() => window.__sr.sounds)) === offNow.n + 1, 'Sound on should click once to confirm');
+  check(!(await page.evaluate(() => document.getElementById('text').classList.contains('stacked'))) && (await page.getAttribute('.seg[data-layout="flowing"]', 'aria-pressed')) === 'true', 'paragraphs should be the layout to start with');
   await page.tap('.seg[data-layout="stacked"]');
+  check(await page.evaluate(() => document.getElementById('text').classList.contains('stacked') && window.__sr.store.layout === 'stacked'), 'one sentence per line should still be there to choose');
+  await page.waitForTimeout(350);
+  await shot(page, '03-reader-stacked.png');
+  await page.tap('.seg[data-layout="flowing"]');
+  const sz0 = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#text .chunk')).fontSize));
+  await page.tap('#size-up');
+  const sz1 = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#text .chunk')).fontSize));
+  await page.tap('#size-down'); await page.tap('#size-down');
+  const sz2 = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#text .chunk')).fontSize));
+  check(sz1 > sz0 + 1 && sz2 < sz0 - 0.5 && (await page.evaluate(() => window.__sr.store.size)) === 1, 'A+ and A− should change the text size and remember it: ' + [sz0, sz1, sz2].join(' '));
+  await page.tap('#size-up');
+  await page.tap('#aa');
+  check(!(await page.isVisible('#settings')), 'Aa should close the settings again');
   await page.waitForTimeout(350);
 
   let wentBack = false, shotProbe = false, shotRewind = false, pressedDrift = false, jumped = false, away = false, guard = 0;
@@ -319,7 +357,7 @@ async function scenarioB(browser) {
     heads: document.querySelectorAll('#text h2.sub').length, items: document.querySelectorAll('#text p.li').length, markers: Array.from(document.querySelectorAll('#text .marker')).map((m) => m.textContent).join(''),
     pre: document.querySelectorAll('#text pre.chunk').length, img: document.querySelectorAll('#text img, #text script').length, xss: window.__xss,
   }));
-  check(dom.heads === 2 && dom.items === 3 && dom.pre === 1 && dom.markers === '1.2.3.', 'Markdown answer not laid out as headings, list and code: ' + JSON.stringify(dom));
+  check(dom.heads === 2 && dom.items === 3 && dom.pre === 1 && dom.markers === '123', 'Markdown answer not laid out as headings, list and code: ' + JSON.stringify(dom));
   check(dom.img === 0 && dom.xss === undefined, 'HTML inside an answer must be shown as text, never run');
   await page.waitForTimeout(350);
   await shot(page, '11-answer.png');
@@ -334,10 +372,61 @@ async function scenarioB(browser) {
     if (st.cur === 2 && !simplerDone) {
       simplerDone = true;
       await tick(page, 2500);
+      await page.tap('#help');
+      check((await page.$$eval('#sheet-actions button', (b) => b.map((x) => x.id).join(','))) === 'simpler,explain,rewrite,fig,shorter,help-close', 'Help should offer simpler, explain, rewrite, draw and shorten: ' + (await page.$$eval('#sheet-actions button', (b) => b.map((x) => x.id).join(','))));
+      await shot(page, '18-help.png');
+      await noOverflow(page, 'help menu');
+      // Simpler opens with the request and the model shown; nothing is sent until Send
+      const callsH = await page.evaluate(() => window.__calls.length);
       await page.tap('#simpler');
+      const ask = () => page.evaluate(() => ({ title: document.getElementById('sheet-title').textContent, scope: Array.from(document.querySelectorAll('#sheet-opts [data-scope]')).map((b) => b.textContent + ':' + b.getAttribute('aria-pressed')).join(','), kind: (document.querySelector('#sheet-opts [data-ask][aria-pressed="true"]') || {}).textContent, tier: (document.querySelector('#model-line b') || {}).textContent,
+        prompt: document.getElementById('sheet-prompt').hidden ? null : document.getElementById('ask-prompt').value, body: document.getElementById('sheet-body').hidden ? '' : document.getElementById('sheet-body').textContent, model: (document.getElementById('ask-model') || {}).textContent || '', note: (document.querySelector('#sheet-opts .opt-note') || {}).textContent || '' }));
+      let a1 = await ask();
+      check(a1.title === 'Simpler: this paragraph' && a1.scope === 'The paragraph:true,This sentence:false' && a1.kind === 'Simpler' && a1.tier === 'fast' && /^Goes to Claude's fast model\. Change$/.test(a1.note) && (await page.evaluate(() => window.__calls.length)) === callsH, 'Simpler should open on the paragraph with the model class shown, and send nothing yet: ' + JSON.stringify(a1).slice(0, 260));
+      check(/^A reader lost the thread/.test(a1.prompt) && /Passage to reword:\nFresh bread holds water inside soft starch\. As it cools[^\n]*That change runs fastest[^\n]*$/.test(a1.prompt) && /At most \d sentences/.test(a1.prompt), 'the request for the whole paragraph should be shown: ' + a1.prompt.slice(-200));
+      await shot(page, '12a-ask-composer.png');
+      await noOverflow(page, 'ask composer');
+      // one sentence alone
+      await page.tap('#sheet-opts [data-scope="sentence"]');
+      a1 = await ask();
+      check(a1.title === 'Simpler: this sentence' && /At most two sentences\./.test(a1.prompt) && /Passage to reword:\nAs it cools, the starch slowly packs back into firm crystals and pushes the water out\.$/.test(a1.prompt), 'This sentence should rewrite the request for the one sentence: ' + a1.prompt.slice(-140));
+      await page.tap('#model-line [data-tier]'); await page.tap('#model-line [data-tier]');
+      a1 = await ask();
+      check(a1.tier === 'most capable' && (await page.$$eval('#sheet-opts [data-tier]', (b) => b.length)) === 1 && /Passage to reword:\nAs it cools/.test(a1.prompt), 'choosing a model class should leave the request as it is');
+      await page.tap('#ask-send');
       await page.waitForTimeout(200);
-      check(/Cold makes the starch/.test(await text(page, '#sheet-body')), 'simpler wording did not arrive');
+      a1 = await ask();
+      check(/Cold makes the starch/.test(a1.body) && a1.model === 'Answered by claude-stand-in-complex.' && (await page.evaluate(() => window.__tiers[window.__tiers.length - 1])) === 'complex' && /pushes the water out\.$/.test(await page.evaluate(() => window.__calls[window.__calls.length - 1])), 'Send should send that request to that class of model and say who answered: ' + JSON.stringify(a1).slice(0, 200));
       await shot(page, '12-simpler.png');
+      // rewrite, edited by hand
+      await page.tap('#ask-edit');
+      await page.tap('#sheet-opts [data-ask="rewrite"]');
+      a1 = await ask();
+      check(a1.title === 'Rewrite: this sentence' && a1.tier === 'fast' && /^Rewrite the passage below so that it reads clearly/.test(a1.prompt) && /Passage to rewrite:\nAs it cools/.test(a1.prompt), 'Rewrite should have its own request and its own model class: ' + a1.title + ' ' + a1.tier);
+      await page.fill('#ask-prompt', a1.prompt + '\nKeep it under fifteen words.');
+      await page.evaluate(() => { window.__noModel = true; });
+      await page.tap('#ask-send');
+      await page.waitForTimeout(200);
+      a1 = await ask();
+      check(/Keep it under fifteen words\.$/.test(await page.evaluate(() => window.__calls[window.__calls.length - 1])) && a1.title === 'Rewritten' && /Sent to Claude's fast model\. This view did not report its name\./.test(a1.model), 'an edited request should go as edited, and the page should say so when the model is not named: ' + a1.model);
+      await page.evaluate(() => { window.__noModel = false; });
+      await page.tap('#ask-edit');
+      await page.tap('#ask-reset');
+      check(!/fifteen words/.test((await ask()).prompt), 'Reset should put the written request back');
+      await page.tap('#ex-close');
+      await page.tap('#help');
+      await page.tap('#simpler');
+      check((await ask()).scope === 'The paragraph:false,This sentence:true', 'the choice of sentence or paragraph should be remembered');
+      await page.tap('#sheet-opts [data-scope="paragraph"]');
+      await page.tap('#model-line [data-tier]');
+      await page.tap('#ex-close');
+      await page.tap('#help');
+      check((await text(page, '#simpler span')) === 'Say this paragraph more simply' && (await text(page, '#simpler b')) === 'Simpler' && (await text(page, '#explain span')) === 'Explain this paragraph' && (await text(page, '#rewrite span')) === 'Rewrite this paragraph clearly' && (await text(page, '#fig span')) === 'Draw this paragraph' && (await page.evaluate(() => getComputedStyle(document.querySelector('#sheet .sheet-card')).backgroundColor)) === 'rgb(18, 20, 24)', 'Help should speak of the paragraph');
+      await page.tap('#explain');
+      await page.tap('#ask-send');
+      await page.waitForTimeout(200);
+      check((await text(page, '#sheet-title')) === 'What this is saying' && /Starch is the main stuff in flour/.test(await text(page, '#sheet-body')) && /Passage to explain:\nFresh bread holds water/.test(await page.evaluate(() => window.__calls[window.__calls.length - 1])) && (await page.evaluate(() => window.__tiers[window.__tiers.length - 1])) === 'default', 'Explain should explain the whole paragraph, on the Standard class');
+      await shot(page, '12b-explain.png');
       await tick(page, 9000);
       await page.tap('#ex-close');
       continue;
@@ -451,6 +540,237 @@ async function scenarioB(browser) {
   await second.page.waitForTimeout(200);
   const back = await second.page.evaluate(() => ({ sync: window.__sr.sync, notes: (window.__sr.store.notes || []).length, hist: (window.__sr.store.history || []).length, prof: document.getElementById('profile').textContent }));
   check(back.sync === 'account' && back.notes === 8 && back.hist >= 1 && /marks concrete instructions/.test(back.prof), 'a second device should get notes and profile from the account: ' + JSON.stringify(back).slice(0, 200));
+  // the bridge: an answer sent from a chat arrives live, is read here, and the reading goes back for the chat to see
+  check(/Nothing waiting/.test(await text(second.page, '#inbox')), 'with an account and an empty inbox the page should say how to send something');
+  await second.page.evaluate((t) => window.__dbSet('data/users/u_test/inbox', { items: [{ id: 'm1', t: Date.now(), title: 'Why bread goes stale', text: t }] }), ANSWER);
+  await second.page.waitForTimeout(100);
+  check(/Why bread goes stale/.test(await text(second.page, '#inbox')) && /About \d:\d\d to read/.test(await text(second.page, '#inbox')), 'an answer sent from the chat should appear without a reload: ' + (await text(second.page, '#inbox')).slice(0, 120));
+  await second.page.evaluate(() => { document.getElementById('inbox').scrollIntoView(); });
+  await shot(second.page, '17-from-chat.png');
+  await second.page.tap('[data-inbox-read="m1"]');
+  await second.page.waitForTimeout(250);
+  check((await viewOf(second.page)) === 'reader' && (await text(second.page, '#text h1')) === 'Why bread goes stale', 'Read should open the chat answer in the reader');
+  await second.page.tap('.chunk[data-i="0"]');
+  // figures: a sentence, a paragraph, a refusal, and a reply that cannot be drawn
+  await second.page.tap('#help');
+  await second.page.tap('#fig'); await second.page.tap('#fig-send');
+  await second.page.waitForTimeout(200);
+  check((await second.page.$$eval('#sheet-fig .fig-side', (e) => e.length)) === 2 && (await text(second.page, '#sheet-title')) === 'Fridge against counter' && /Claude's reading of this sentence/.test(await text(second.page, '#sheet-fig')), 'a sentence should come back as a drawn comparison: ' + (await text(second.page, '#sheet')).slice(0, 160));
+  await shot(second.page, '19-figure-compare.png');
+  await noOverflow(second.page, 'figure, comparison');
+  await second.page.tap('#fig-close');
+  for (let k = 0; k < 2; k++) { await tick(second.page, 3200); await second.page.tap('#next'); }
+  await second.page.tap('#help');
+  await second.page.tap('#fig'); await second.page.tap('#fig-send');
+  await second.page.waitForTimeout(200);
+  check((await second.page.$$eval('#sheet-fig .fig-flow li', (e) => e.length)) === 3 && /paragraph/.test(await text(second.page, '#sheet-fig')), 'a paragraph should come back as a drawn sequence');
+  await shot(second.page, '20-figure-flow.png');
+  await second.page.tap('#fig-close');
+  await second.page.evaluate(() => { window.__fig = '{"kind":"parts","title":"What a loaf is","whole":"A loaf","items":[{"label":"Crust","note":"dry and browned"},{"label":"Crumb","note":"soft and holds the water"},{"label":"<img src=x onerror=window.__pwned=1>"}]}'; });
+  await second.page.tap('#help');
+  await second.page.tap('#fig'); await second.page.tap('#fig-send');
+  await second.page.waitForTimeout(200);
+  check((await second.page.$$eval('#sheet-fig .fig-parts li', (e) => e.length)) === 3 && (await second.page.$$eval('#sheet-fig img', (e) => e.length)) === 0 && !(await second.page.evaluate(() => window.__pwned)), 'markup inside a figure label must be shown as text, never run');
+  await shot(second.page, '21-figure-parts.png');
+  await second.page.tap('#fig-close');
+  // Draw opens on the whole paragraph with the request shown; nothing is sent until Send. Kinds and the sentence alone can be chosen.
+  await second.page.evaluate(() => { window.__fig = (p) => (/asked for this kind of figure: Table/.test(p) ? JSON.stringify({ kind: 'table', title: 'As a table', columns: ['Step', 'What happens'], rows: [['1', 'Bread cools'], ['2', 'Starch sets']] })
+    : /asked for this kind of figure: Bar chart/.test(p) ? '{"kind":"none","why":"There are no numbers in it."}'
+      : /MY OWN WORDS/.test(p) ? JSON.stringify({ kind: 'flow', title: 'Edited', items: [{ label: 'One' }, { label: 'Two' }] })
+        : JSON.stringify({ kind: 'flow', title: /Passage:\n[^\n]*\. [A-Z]/.test(p) ? 'The paragraph' : 'One sentence', items: [{ label: 'Bread cools' }, { label: 'Starch sets' }] })); });
+  const callsA = await second.page.evaluate(() => window.__calls.length);
+  await second.page.tap('#help'); await second.page.tap('#fig');
+  await second.page.waitForTimeout(150);
+  const opts = () => second.page.evaluate(() => ({ title: document.getElementById('sheet-title').textContent, scope: Array.from(document.querySelectorAll('#sheet-opts [data-scope]')).map((b) => b.textContent + ':' + b.getAttribute('aria-pressed')).join(','), kinds: Array.from(document.querySelectorAll('#sheet-opts [data-kind]')).map((b) => b.textContent).join(','), on: (document.querySelector('#sheet-opts [data-kind][aria-pressed="true"]') || {}).textContent, more: (document.querySelector('#sheet-opts [data-more]') || {}).textContent,
+    prompt: document.getElementById('sheet-prompt').hidden ? null : document.getElementById('fig-prompt').value, msg: (document.getElementById('fig-msg') || {}).textContent || '', fig: !document.getElementById('sheet-fig').hidden, cap: document.getElementById('sheet-fig').textContent }));
+  let o1 = await opts();
+  check((await second.page.$$eval('#sheet-opts [data-tier]', (b) => b.length)) === 1 && (await text(second.page, '#model-line')) === "Goes to Claude's standard model. Change", 'Draw should say in one line which model it will go to');
+  check(o1.title === 'Draw this paragraph' && o1.scope === 'The paragraph:true,This sentence:false' && o1.kinds === 'Best fit,Sequence,Class,Flowchart,States,Table,Bar chart' && o1.on === 'Best fit' && /More kinds \(20\)/.test(o1.more), 'Draw should open on the whole paragraph and Best fit, with the common kinds and more behind a button: ' + JSON.stringify(o1).slice(0, 300));
+  check(o1.prompt && /^Turn the passage below into one small figure/.test(o1.prompt) && /Passage:\nFresh bread holds water inside soft starch\. As it cools/.test(o1.prompt) && /sequenceDiagram \(who sends/.test(o1.prompt) && !o1.fig && (await second.page.evaluate(() => window.__calls.length)) === callsA, 'the request should be shown in full, and nothing sent yet');
+  await shot(second.page, '27-figure-options.png');
+  await noOverflow(second.page, 'figure composer');
+  await second.page.tap('#sheet-opts [data-more]');
+  o1 = await opts();
+  check(o1.kinds.split(',').length === 27 && /Gantt/.test(o1.kinds) && /Line chart/.test(o1.kinds) && /Architecture/.test(o1.kinds) && /Two sides/.test(o1.kinds) && o1.more === 'Fewer kinds', 'More kinds should list them all: ' + o1.kinds);
+  await shot(second.page, '28-figure-more-kinds.png');
+  await noOverflow(second.page, 'figure composer, all kinds');
+  await second.page.tap('#sheet-opts [data-kind="gantt"]');
+  o1 = await opts();
+  check(o1.on === 'Gantt' && /asked for this kind of figure: Gantt, for tasks with start dates and lengths/.test(o1.prompt) && /starts with gantt\. An example of the syntax:\n    gantt\n      title Study plan/.test(o1.prompt) && !/sequenceDiagram/.test(o1.prompt), 'choosing a kind should rewrite the request for that kind alone, with an example of its syntax');
+  await second.page.tap('#sheet-opts [data-more]');
+  check(/Gantt/.test((await opts()).kinds) && (await opts()).kinds.split(',').length === 8, 'with the list folded, the chosen kind should stay in view');
+  await second.page.tap('#sheet-opts [data-kind="auto"]');
+  await second.page.tap('#fig-send');
+  await second.page.waitForTimeout(250);
+  o1 = await opts();
+  check(/Answered by claude-stand-in-default\./.test(o1.cap), 'a figure should say which model answered: ' + o1.cap.slice(-80));
+  check(o1.fig && o1.title === 'The paragraph' && o1.prompt === null && /of this paragraph/.test(o1.cap) && (await second.page.evaluate(() => window.__calls.length)) === callsA + 1, 'Send should send it and show the figure: ' + JSON.stringify(o1).slice(0, 200));
+  // edit the request
+  await second.page.tap('#fig-edit');
+  o1 = await opts();
+  check(o1.prompt && /^Turn the passage/.test(o1.prompt) && !o1.fig, 'Edit the prompt should bring the request back');
+  await second.page.fill('#fig-prompt', (o1.prompt + '\nMY OWN WORDS: use two boxes only.'));
+  await second.page.tap('#fig-send');
+  await second.page.waitForTimeout(250);
+  check((await opts()).title === 'Edited' && /MY OWN WORDS: use two boxes only\.$/.test(await second.page.evaluate(() => window.__calls[window.__calls.length - 1])), 'an edited request should be sent as edited');
+  await second.page.tap('#fig-edit');
+  await second.page.tap('#fig-reset');
+  check(!/MY OWN WORDS/.test((await opts()).prompt), 'Reset should put the written request back');
+  await second.page.fill('#fig-prompt', '   ');
+  await second.page.tap('#fig-send');
+  check(/nothing to send/.test((await opts()).msg), 'an empty request should not be sent');
+  await second.page.tap('#fig-reset');
+  // a kind, the sentence alone, a kind that does not fit, and no second asking for the same request
+  await second.page.tap('#sheet-opts [data-kind="table"]');
+  await second.page.tap('#fig-send');
+  await second.page.waitForTimeout(250);
+  check((await opts()).title === 'As a table' && (await second.page.$$eval('#sheet-fig table tbody tr', (r) => r.length)) === 2, 'choosing Table should ask for a table and draw it');
+  await second.page.tap('#fig-edit');
+  await second.page.tap('#sheet-opts [data-scope="sentence"]');
+  o1 = await opts();
+  check(o1.title === 'Draw this sentence' && o1.on === 'Table' && /Passage:\nAs it cools, the starch slowly packs back into firm crystals and pushes the water out\.$/.test(o1.prompt), 'This sentence should rewrite the request for the one sentence, keeping the kind: ' + o1.prompt.slice(-120));
+  await second.page.tap('#sheet-opts [data-kind="bars"]');
+  await second.page.tap('#fig-send');
+  await second.page.waitForTimeout(250);
+  o1 = await opts();
+  check(/Claude could not show this as: Bar chart\. There are no numbers in it\./.test(o1.msg) && o1.prompt && !o1.fig, 'a kind that does not suit should be refused in words, with the request still there to change: ' + o1.msg);
+  const callsB = await second.page.evaluate(() => window.__calls.length);
+  await second.page.tap('#sheet-opts [data-scope="paragraph"]');
+  await second.page.tap('#sheet-opts [data-kind="table"]');
+  await second.page.tap('#fig-send');
+  await second.page.waitForTimeout(200);
+  check((await opts()).title === 'As a table' && (await second.page.evaluate(() => window.__calls.length)) === callsB, 'the same request should not be sent twice in one sheet');
+  // pinch to zoom, drag to move, and the buttons
+  const zb = () => second.page.evaluate(() => { const b = document.getElementById('fig-zoombox'); const r = b.getBoundingClientRect(); return { s: Number(b.dataset.scale), x: Number(b.dataset.x), y: Number(b.dataset.y), cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width }; });
+  let z = await zb();
+  check(z.s === 1, 'a figure should start at its normal size');
+  const cdp2 = await second.page.context().newCDPSession(second.page);
+  const touch = (type, pts) => cdp2.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p[0], y: p[1], id: i })) });
+  await touch('touchStart', [[z.cx - 20, z.cy], [z.cx + 20, z.cy]]);
+  for (const d of [30, 45, 60]) await touch('touchMove', [[z.cx - d, z.cy], [z.cx + d, z.cy]]);
+  await touch('touchEnd', []);
+  let z2 = await zb();
+  check(z2.s > 2.5 && z2.s <= 3.1, 'spreading two fingers should zoom in: ' + JSON.stringify(z2));
+  await shot(second.page, '29-figure-zoomed.png');
+  await noOverflow(second.page, 'figure, zoomed in');
+  await touch('touchStart', [[z.cx, z.cy]]);
+  for (const d of [20, 40, 60]) await touch('touchMove', [[z.cx + d, z.cy]]);
+  await touch('touchEnd', []);
+  const z3 = await zb();
+  check(z3.x > z2.x + 30 && z3.s === z2.s, 'one finger should move the figure when it is zoomed in: ' + z2.x + ' -> ' + z3.x);
+  await touch('touchStart', [[z.cx - 60, z.cy], [z.cx + 60, z.cy]]);
+  for (const d of [40, 20, 8]) await touch('touchMove', [[z.cx - d, z.cy], [z.cx + d, z.cy]]);
+  await touch('touchEnd', []);
+  check((await zb()).s < 0.7 && (await zb()).s >= 0.5, 'pinching should zoom out, and not below half size: ' + (await zb()).s);
+  await second.page.tap('#z-reset');
+  check((await zb()).s === 1 && (await zb()).y === 0, 'Reset should put it back');
+  await second.page.tap('#z-in'); await second.page.tap('#z-in');
+  check(Math.abs((await zb()).s - 1.96) < 0.02, 'the + button should zoom in');
+  await second.page.tap('#z-out');
+  check(Math.abs((await zb()).s - 1.4) < 0.02, 'the − button should zoom out');
+  await second.page.tap('#fig-close');
+  // software diagrams, tables and charts
+  const fig = async (spec) => { await second.page.evaluate((s) => { window.__fig = s; }, typeof spec === 'string' ? spec : JSON.stringify(spec)); await second.page.tap('#help'); await second.page.tap('#fig'); await second.page.tap('#fig-send'); };
+  await fig({ kind: 'diagram', title: 'Who asks whom', code: 'sequenceDiagram\n  participant Reader\n  participant Page\n  participant Claude\n  Reader->>Page: tap Help\n  Page->>Claude: send the sentence\n  Claude-->>Page: a figure\n  Page-->>Reader: draw it' });
+  await second.page.waitForFunction(() => !!document.querySelector('#sheet-fig svg'), null, { timeout: 20000 }).catch(() => {});
+  let dg = await second.page.evaluate(() => { const s = document.querySelector('#sheet-fig svg'); return s ? { text: s.textContent, w: s.getBoundingClientRect().width, box: document.getElementById('sheet-fig').getBoundingClientRect().width, title: document.getElementById('sheet-title').textContent, scripts: s.querySelectorAll('script, foreignObject a').length } : null; });
+  check(dg && /Reader/.test(dg.text) && /send the sentence/.test(dg.text) && dg.w <= dg.box + 1 && dg.title === 'Who asks whom' && dg.scripts === 0, 'a sequence diagram should be drawn to fit the screen: ' + JSON.stringify(dg).slice(0, 200));
+  await shot(second.page, '23-figure-sequence.png');
+  await noOverflow(second.page, 'figure, sequence diagram');
+  await second.page.tap('#z-in');
+  check(await second.page.evaluate(() => Number(document.getElementById('fig-zoombox').dataset.scale) > 1.3 && document.getElementById('fig-zoombox').getBoundingClientRect().width <= document.getElementById('sheet-fig').clientWidth), 'a diagram should zoom inside its box without widening the page');
+  await noOverflow(second.page, 'figure, enlarged diagram');
+  await second.page.tap('#fig-close');
+  await fig({ kind: 'diagram', title: 'What a reading holds', code: 'classDiagram\n  class Session {\n    +chunks\n    +record()\n  }\n  class Tracker {\n    +flagNow()\n  }\n  Session --> Tracker : uses' });
+  await second.page.waitForFunction(() => !!document.querySelector('#sheet-fig svg'), null, { timeout: 20000 }).catch(() => {});
+  check(/Session/.test(await text(second.page, '#sheet-fig svg')) && /flagNow/.test(await text(second.page, '#sheet-fig svg')), 'a class diagram should be drawn');
+  await shot(second.page, '24-figure-class.png');
+  await second.page.tap('#fig-close');
+  await fig({ kind: 'table', title: 'Day and night', columns: ['Shift', 'Recall', 'Sleep'], rows: [['Day', '91%', '7.1 h'], ['Night', '82%', '5.6 h'], ['<b>x</b>', '', '']] });
+  await second.page.waitForTimeout(200);
+  check(await second.page.evaluate(() => { const t = document.querySelector('#sheet-fig table'); return !!t && t.querySelectorAll('th').length === 3 && t.querySelectorAll('tbody tr').length === 3 && t.querySelectorAll('b').length === 0 && /<b>x<\/b>/.test(t.textContent); }), 'a table should be drawn, with any markup in it shown as text');
+  await shot(second.page, '25-figure-table.png');
+  await noOverflow(second.page, 'figure, table');
+  await second.page.tap('#fig-close');
+  await fig({ kind: 'bars', title: 'Recall after each shift', unit: '%', items: [{ label: 'Day shift', value: 91 }, { label: 'Night shift', value: 82 }, { label: 'Short sleep', value: 45.5 }] });
+  await second.page.waitForTimeout(200);
+  const bars = await second.page.evaluate(() => Array.from(document.querySelectorAll('#sheet-fig .fig-bars .bar')).map((b) => Math.round(100 * b.getBoundingClientRect().width / b.parentElement.getBoundingClientRect().width)));
+  check(bars.length === 3 && bars[0] === 100 && bars[1] === 90 && bars[2] === 50 && /91%/.test(await text(second.page, '#sheet-fig')) && /45\.5%/.test(await text(second.page, '#sheet-fig')), 'a bar chart should be drawn to scale, with its values: ' + bars.join(','));
+  await shot(second.page, '26-figure-bars.png');
+  await second.page.tap('#fig-close');
+  // a diagram that will not draw is asked for once more; if it still will not, the page says so
+  await second.page.evaluate(() => { window.__figCalls = 0; window.__fig = (p) => { window.__figCalls++; return JSON.stringify({ kind: 'diagram', title: 'Second try', code: /could not be drawn/.test(p) ? 'flowchart TD\n  A[Bread cools] --> B[Starch sets]' : 'flowchart TD\n  A[[[ --> ???' }); }; });
+  await second.page.tap('#help'); await second.page.tap('#fig'); await second.page.tap('#fig-send');
+  await second.page.waitForFunction(() => !!document.querySelector('#sheet-fig svg'), null, { timeout: 20000 }).catch(() => {});
+  check((await second.page.evaluate(() => window.__figCalls)) === 2 && /Starch sets/.test(await text(second.page, '#sheet-fig svg')), 'a diagram with a mistake in it should be asked for again and then drawn');
+  await second.page.tap('#fig-close');
+  await second.page.evaluate(() => { window.__figCalls = 0; window.__fig = () => { window.__figCalls++; return JSON.stringify({ kind: 'diagram', code: 'flowchart TD\n  A[[[ --> ???' }); }; });
+  await second.page.tap('#help'); await second.page.tap('#fig'); await second.page.tap('#fig-send');
+  await second.page.waitForFunction(() => /could not be drawn/.test(document.getElementById('sheet-prompt').textContent), null, { timeout: 20000 }).catch(() => {});
+  check((await second.page.evaluate(() => window.__figCalls)) === 2 && /could not be drawn/.test(await text(second.page, '#fig-msg')) && !(await second.page.isVisible('#sheet-fig')) && (await second.page.evaluate(() => document.querySelectorAll('body > [id^="dsrfig"], body > svg').length)) === 0, 'after two failures it should stop and say so, leaving nothing behind on the page');
+  await second.page.tap('#fig-close');
+  await second.page.evaluate(() => { window.__fig = '{"kind":"none","why":"It states one plain fact."}'; });
+  await second.page.tap('#help');
+  await second.page.tap('#fig'); await second.page.tap('#fig-send');
+  await second.page.waitForTimeout(200);
+  check(/nothing here that a figure would make clearer\. It states one plain fact\./.test(await text(second.page, '#fig-msg')) && !(await second.page.isVisible('#sheet-fig')), 'when a picture would not help, the page should say so');
+  await second.page.tap('#fig-close');
+  await second.page.evaluate(() => { window.__fig = 'I would draw a circle.'; });
+  await second.page.tap('#help');
+  await second.page.tap('#fig'); await second.page.tap('#fig-send');
+  await second.page.waitForTimeout(200);
+  check(/could be drawn/.test(await text(second.page, '#fig-msg')), 'a reply that is not a figure should be refused in plain words');
+  await second.page.tap('#fig-close');
+  await second.page.evaluate(() => { window.__fig = null; });
+  for (let i = 0; i < 40 && (await viewOf(second.page)) === 'reader'; i++) { await tick(second.page, 3200); await second.page.tap('#next'); if (await second.page.isVisible('#sheet')) await second.page.tap('#ans-on'); }
+  await second.page.waitForTimeout(300);
+  const br = await second.page.evaluate(() => ({ hint: !document.getElementById('chat-hint').hidden, follow: !document.getElementById('follow-form').hidden, last: window.__db['data/users/u_test/last'] }));
+  check(br.hint && !br.follow, 'a chat answer should point the follow-up back to the chat');
+  check(br.last && br.last.title === 'Why bread goes stale' && br.last.source === 'chat' && br.last.marked.length === 1 && /^Bread goes stale faster/.test(br.last.marked[0].sentence) && br.last.sentences === 12 && Array.isArray(br.last.rushed), 'the reading should be written where the chat can see it: ' + JSON.stringify(br.last).slice(0, 200));
+  check(br.last.drawn.length === 2 && /^Bread goes stale faster/.test(br.last.drawn[0]) && br.last.shortened === false, 'the record should say what was drawn: ' + JSON.stringify(br.last.drawn));
+  await second.page.evaluate(() => { const r = document.getElementById('results'); r.scrollTop = r.scrollHeight; });
+  await second.page.tap('#res-home');
+  check(/already read/.test(await text(second.page, '#inbox')), 'a read item should say so');
+  await second.page.evaluate(() => { document.getElementById('inbox').scrollIntoView(); });
+  await second.page.tap('[data-inbox-drop="m1"]');
+  await second.page.waitForTimeout(100);
+  check((await second.page.evaluate(() => window.__db['data/users/u_test/inbox'].items.length)) === 0 && /Nothing waiting/.test(await text(second.page, '#inbox')), 'Remove should clear the item');
+  // shorten the whole text, then bring the full text back
+  await second.page.evaluate((t) => window.__dbSet('data/users/u_test/inbox', { items: [{ id: 'm2', t: Date.now(), title: 'Why bread goes stale', text: '# Why bread goes stale\n\n' + t }] }), ANSWER);
+  await second.page.waitForTimeout(100);
+  await second.page.evaluate(() => { document.getElementById('inbox').scrollIntoView(); });
+  await second.page.tap('[data-inbox-read="m2"]');
+  await second.page.waitForTimeout(250);
+  check((await second.page.$$eval('#text h2.sub', (e) => e.filter((x) => x.textContent === 'Why bread goes stale').length)) === 0 && (await sess(second.page)).n === 12, 'a heading that repeats the title should not be shown twice');
+  await second.page.tap('#next');
+  await second.page.tap('#help');
+  await second.page.evaluate(() => { window.__short = Array.from({ length: 14 }, (_, k) => 'Bread goes stale for reason number ' + (k + 1) + ', which is a long and separate reason.').join(' '); });
+  await second.page.tap('#shorter');
+  await second.page.waitForTimeout(250);
+  check(/did not come back with a shorter version/.test(await text(second.page, '#sheet-body')) && (await sess(second.page)).n === 12, 'a version that is not shorter must be refused and the full text kept');
+  await second.page.tap('#sh-cancel');
+  check((await sess(second.page)).cur === 1, 'keeping the full text should leave you where you were');
+  await second.page.evaluate(() => { window.__short = null; });
+  await second.page.tap('#help');
+  await second.page.tap('#shorter');
+  await second.page.waitForTimeout(250);
+  const sh = await sess(second.page);
+  check(sh.n === 4 && sh.cur === 0 && !(await second.page.isVisible('#sheet')) && /Claude shortened this from 12 sentences to 4\./.test(await text(second.page, '#text .hint')), 'the shorter version should replace the text and say so: ' + JSON.stringify(sh) + (await text(second.page, '#text .hint')).slice(-140));
+  await shot(second.page, '22-shortened.png');
+  await second.page.tap('#help');
+  check((await second.page.$$eval('#sheet-actions button', (b) => b.map((x) => x.id).join(','))).includes('full-text') && !(await second.page.$('#shorter')), 'a shortened text should offer the full text, not another shortening');
+  await second.page.tap('#full-text');
+  await second.page.waitForTimeout(150);
+  check((await sess(second.page)).n === 12 && !(await second.page.isVisible('#sheet')) && !/shortened/.test(await text(second.page, '#text .hint')), 'the full text should come back');
+  await second.page.tap('#help');
+  await second.page.tap('#shorter');
+  await second.page.waitForTimeout(250);
+  for (let i = 0; i < 12 && (await viewOf(second.page)) === 'reader'; i++) { await tick(second.page, 3000); await second.page.tap('#next'); if (await second.page.isVisible('#sheet')) await second.page.tap('#ans-on'); }
+  await second.page.waitForTimeout(300);
+  check((await viewOf(second.page)) === 'results' && (await second.page.evaluate(() => window.__db['data/users/u_test/last'].shortened)) === true, 'a shortened text should finish like any other and be recorded as shortened');
+  await second.page.evaluate(() => { const r = document.getElementById('results'); r.scrollTop = r.scrollHeight; });
+  await second.page.tap('#res-home');
+  await second.page.evaluate(() => window.__dbSet('data/users/u_test/inbox', { items: [] }));
   // deleting is a two-step act and clears the account copy too
   await second.page.evaluate(() => { document.getElementById('wipe-ask').scrollIntoView(); });
   await second.page.tap('#wipe-ask');
@@ -478,8 +798,10 @@ async function scenarioC(browser) {
     await page.click('#start-sample');
     await page.waitForTimeout(300);
     await noOverflow(page, '320px reader');
-    const bar = await page.evaluate(() => Array.from(document.querySelectorAll('.bottombar .btn')).map((b) => { const r = b.getBoundingClientRect(); return { id: b.id, l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height) }; }));
-    check(bar.length === 4 && bar.every((b) => b.l >= 0 && b.r <= 320 && b.h >= 44 && b.w >= 44), '320px: all four reader buttons should fit and be big enough to tap: ' + JSON.stringify(bar));
+    const bar = await page.evaluate(() => Array.from(document.querySelectorAll('#reader .tab, #reader .navbtn')).filter((b) => !b.hidden && getComputedStyle(b).display !== 'none').map((b) => { const r = b.getBoundingClientRect(); return { id: b.id, l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), w: Math.round(r.width), h: Math.round(r.height) }; }));
+    const clash = bar.some((x, i) => bar.some((y, j) => j > i && x.t < y.b && y.t < x.b && x.l < y.r && y.l < x.r));
+    const nav = bar.filter((b) => b.id === 'next' || b.id === 'back');
+    check(bar.length >= 6 && !clash && bar.every((b) => b.l >= 0 && b.r <= 320 && b.t >= 0 && b.b <= 568 && b.h >= 44 && b.w >= 36) && nav.length === 2 && nav.every((b) => b.t > 568 - 70 && b.h <= 48) && (await page.evaluate(() => !document.querySelector('.topbar') && !document.querySelector('.bottombar'))), '320px: every control should be on screen, big enough to tap and clear of the others, with Next and Back small at the bottom: ' + JSON.stringify(bar));
     await shot(page, '20-small-reader.png');
     for (let i = 0; i < 10; i++) { await tick(page, 3000 + 150 * i); await page.click('#next'); if (await page.isVisible('#sheet')) await page.click('#ans-on'); }
     await page.click('#stop');
@@ -635,10 +957,163 @@ async function scenarioD(browser) {
   console.log(`  contrast, light: text ${contrast(light.ink, light.paper).toFixed(1)}:1, secondary ${contrast(light.muted, light.paper).toFixed(1)}:1; dark: text ${contrast(dark.ink, dark.paper).toFixed(1)}:1, secondary ${contrast(dark.muted, dark.paper).toFixed(1)}:1`);
 }
 
+// E: reading aloud, with Claude's voice, with the device's own voice, and with no voice at all
+async function scenarioE(browser) {
+  console.log('E: reading aloud');
+  const TEXT = 'Bread goes stale faster in the fridge than on the counter. Cold makes the starch set sooner. That is the whole reason.\n\n## What to do\n\nFreeze what you will not eat in two days. Toast it straight from the freezer. It comes back almost fresh.';
+  const open = async (init) => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.addInitScript(() => { window.__t = 0; window.__srNow = () => window.__t; window.__srSkipTitle = !window.__withTitle; });
+    await page.addInitScript(init);
+    await page.goto(file);
+    await page.waitForTimeout(150);
+    await page.tap('#open-paste');
+    await page.fill('#paste-text', TEXT + '\n\n' + Array.from({ length: 8 }, (_, i) => `Closing sentence number ${i + 1} is here to make the text long enough to start.`).join(' '));
+    await page.tap('#paste-start');
+    await page.waitForTimeout(200);
+    return { ctx, page, errors };
+  };
+  const st = (page) => page.evaluate(() => ({ cur: window.__sr.session ? window.__sr.session.cur : -1, maxSeen: window.__sr.session ? window.__sr.session.maxSeen : -1, label: document.getElementById('listen').textContent, hidden: document.getElementById('listen').hidden, pressed: document.getElementById('listen').getAttribute('aria-pressed') }));
+
+  // Claude's voice: a paragraph at a time, the highlight following each sentence
+  let { ctx, page, errors } = await open(() => {
+    Object.defineProperty(window, 'speechSynthesis', { value: undefined, configurable: true });
+    window.__tts = { calls: [], stops: 0, line: null, hold: false };
+    const tts = {
+      onLine: (fn) => { window.__tts.line = fn; },
+      onState: () => {},
+      stop: () => { window.__tts.stops++; window.__tts.gen = (window.__tts.gen || 0) + 1; },
+      speak: (lines, o) => new Promise((done, fail) => {
+        const gen = (window.__tts.gen = (window.__tts.gen || 0) + 1);
+        window.__tts.calls.push({ lines: lines.map((l) => l.text), ids: lines.map((l) => l.id), voice: lines[0].voice, rate: o && o.rate });
+        let k = 0;
+        const step = () => {
+          if (gen !== window.__tts.gen) return fail({ code: 'stopped' });
+          if (window.__tts.hold) return setTimeout(step, 30);
+          if (k >= lines.length) return done();
+          if (window.__tts.line) window.__tts.line({ line: k, id: lines[k].id });
+          k++;
+          setTimeout(step, 60);
+        };
+        setTimeout(step, 20);
+      }),
+    };
+    window.claude = { use: (name) => new Promise((r) => setTimeout(() => r(name === 'tts' ? tts : null), 20)) };
+  });
+  let s = await st(page);
+  check(!s.hidden && s.label === 'Listen' && s.pressed === 'false', 'with a voice on hand the reader should offer Listen: ' + JSON.stringify(s));
+  await noOverflow(page, 'reader with Listen');
+  await page.evaluate(() => { window.__tts.hold = true; });
+  await page.tap('#listen');
+  await page.waitForTimeout(120);
+  s = await st(page);
+  let calls = await page.evaluate(() => window.__tts.calls);
+  check(s.label === 'Pause' && s.pressed === 'true' && calls.length === 1 && calls[0].lines.length === 2 && calls[0].ids.join() === '0,1' && calls[0].lines[0] === 'Bread goes stale faster in the fridge than on the counter.' && calls[0].voice === 'buttery' && calls[0].rate === 1, 'Listen should hand the paragraph to the voice, one line per sentence: ' + JSON.stringify(calls[0]));
+  await shot(page, '60-listening.png');
+  await page.evaluate(() => { window.__tts.hold = false; });
+  await page.waitForTimeout(330);
+  s = await st(page);
+  calls = await page.evaluate(() => window.__tts.calls);
+  check(s.cur >= 2 && calls.length >= 2 && calls[1].lines[0] === 'What to do' && calls[1].ids[0] === 'lead0' && calls[1].lines[1] === 'Freeze what you will not eat in two days.' && !(await page.isVisible('#sheet')), 'the highlight should follow the voice into the next paragraph, with no question asked: ' + JSON.stringify(s));
+  await page.tap('#listen');
+  const paused = await st(page);
+  await page.waitForTimeout(300);
+  check(paused.label === 'Listen' && (await st(page)).cur === paused.cur && (await page.evaluate(() => window.__tts.stops)) >= 1, 'Pause should stop the voice where it is');
+  const kinds = await page.evaluate(() => window.__sr.session.tracker.obs.filter(Boolean).map((o) => o.kind));
+  check(kinds.length >= 3 && kinds.every((k) => k === 'aside'), 'sentences that were listened to should not be timed: ' + kinds.join(','));
+  // voice and speed
+  await page.tap('#aa');
+  check((await page.$$eval('#voice option', (o) => o.map((x) => x.textContent).join('|'))) === 'Claude, buttery|Claude, airy|Claude, glassy|Claude, rounded' && (await page.evaluate(() => document.getElementById('voice-none').hidden)), 'the settings should list the voices');
+  await shot(page, '61-voice-settings.png');
+  await noOverflow(page, 'voice settings');
+  await page.selectOption('#voice', 'c:glassy');
+  await page.tap('#rate-up'); await page.tap('#rate-up');
+  check((await page.evaluate(() => document.getElementById('rate-now').textContent)) === '1.2×', 'Faster should raise the speed');
+  await page.tap('#aa');
+  await page.evaluate(() => { window.__tts.hold = true; });
+  await page.tap('#listen');
+  await page.waitForTimeout(150);
+  calls = await page.evaluate(() => window.__tts.calls);
+  check(calls[calls.length - 1].voice === 'glassy' && calls[calls.length - 1].rate === 1.2, 'the chosen voice and speed should be used: ' + JSON.stringify(calls[calls.length - 1]).slice(0, 120));
+  // touching a sentence moves the voice there; Help stops it
+  await page.evaluate(() => { window.__tts.hold = true; });
+  const target = (await st(page)).cur + 1;
+  const want = await page.evaluate((k) => window.__sr.session.chunks[k].text, target);
+  await page.tap(`.chunk[data-i="${target}"]`);
+  await page.waitForTimeout(120);
+  calls = await page.evaluate(() => window.__tts.calls);
+  check(calls[calls.length - 1].lines[0] === want && (await st(page)).label === 'Pause' && (await st(page)).cur === target, 'tapping a sentence while listening should read from there: ' + calls[calls.length - 1].lines[0]);
+  await page.tap('#stop');
+  check((await st(page)).label === 'Listen' || (await viewOf(page)) !== 'reader', 'leaving the reader should stop the voice');
+  check(errors.length === 0, 'page errors (Claude voice): ' + errors.join(' | '));
+  await ctx.close();
+
+  // the device's own voice, one sentence at a time, to the end of the text
+  ({ ctx, page, errors } = await open(() => {
+    window.__said = [];
+    window.__srUtterance = function (text) { this.text = text; this.rate = 1; };
+    window.__srSpeech = { getVoices: () => [{ name: 'Anna', lang: 'en-GB' }, { name: 'Hans', lang: 'de-DE' }], cancel: () => { window.__srSpeech.live = null; }, speak: (u) => { window.__said.push(u.text + '@' + u.rate + (u.voice ? '/' + u.voice.name : '')); window.__srSpeech.live = u; setTimeout(() => { if (window.__srSpeech.live === u && u.onend) u.onend(); }, 25); } };
+  }));
+  await page.tap('#aa');
+  check(/This device, its usual voice\|Anna/.test(await page.$$eval('#voice option', (o) => o.map((x) => x.textContent).join('|'))), "without Claude's voice the device's voices should be offered");
+  await page.selectOption('#voice', 'd:Anna');
+  await page.tap('#aa');
+  await page.tap('#listen');
+  await page.waitForFunction(() => !document.getElementById('results').hidden, null, { timeout: 15000 }).catch(() => {});
+  const said = await page.evaluate(() => window.__said);
+  const nSent = await page.evaluate(() => window.__sr.result ? window.__sr.result.chunks.length : -1);
+  check((await viewOf(page)) === 'results' && said.length === nSent + 1 && said.some((x) => x.startsWith('What to do@')) && said[0] === 'Bread goes stale faster in the fridge than on the counter.@1/Anna' && /Closing sentence number 8/.test(said[said.length - 1]), "the device's voice should read every sentence to the end, and then the reading is finished: " + said.length);
+  check(/not timed/.test(await text(page, '#res-sub')), 'a text that was listened to should be reported as not timed: ' + (await text(page, '#res-sub')).slice(0, 160));
+  check(errors.length === 0, 'page errors (device voice): ' + errors.join(' | '));
+  await ctx.close();
+
+  // the title is the first thing read: highlighted first, spoken first
+  ({ ctx, page, errors } = await open(() => {
+    window.__srSkipTitle = false;
+    window.__said = [];
+    window.__srUtterance = function (text) { this.text = text; this.rate = 1; };
+    window.__srSpeech = { hold: true, getVoices: () => [], cancel: () => { window.__srSpeech.live = null; }, speak: (u) => { window.__said.push(u.text); window.__srSpeech.live = u; const end = () => { if (window.__srSpeech.live !== u) return; if (window.__srSpeech.hold) return setTimeout(end, 30); if (u.onend) u.onend(); }; setTimeout(end, 25); } };
+  }));
+  await page.tap('#stop');
+  await page.click('#start-sample');
+  await page.waitForTimeout(250);
+  const ti = () => page.evaluate(() => ({ h1: document.querySelector('#text h1').classList.contains('is-current'), cur: document.querySelectorAll('#text .chunk.is-current').length, here: document.querySelectorAll('#text .is-here').length, count: document.getElementById('count').textContent + ', ' + document.getElementById('where-sec').textContent, back: document.getElementById('back').disabled, maxSeen: window.__sr.session.maxSeen, first: (document.querySelector('#text .chunk.is-current') || {}).textContent || '' }));
+  let t1 = await ti();
+  check(t1.h1 && t1.cur === 0 && t1.here === 0 && /^Title, then \d+ sentences$/.test(t1.count) && t1.back, 'a text with a title should open with the title highlighted, before any sentence: ' + JSON.stringify(t1));
+  await shot(page, '62-title-first.png');
+  await page.tap('#next');
+  t1 = await ti();
+  check(!t1.h1 && t1.cur === 1 && /^1 of \d+, /.test(t1.count) && t1.maxSeen === -1 && !t1.back, 'Next should move from the title to the first sentence, with nothing recorded yet: ' + JSON.stringify(t1));
+  await page.tap('#back');
+  t1 = await ti();
+  check(t1.h1 && t1.cur === 0, 'Back from the first sentence should return to the title');
+  await page.tap('#listen');
+  await page.waitForTimeout(150);
+  check((await page.evaluate(() => window.__said[0])) === 'The page you read without reading' && (await ti()).h1, 'Listen should say the title first, while it is highlighted: ' + (await page.evaluate(() => window.__said[0])));
+  await page.evaluate(() => { window.__srSpeech.hold = false; });
+  await page.waitForTimeout(200);
+  await page.evaluate(() => { window.__srSpeech.hold = true; });
+  t1 = await ti();
+  check(!t1.h1 && t1.cur === 1 && (await page.evaluate(() => window.__said.length)) >= 2, 'and then go on into the text');
+  await page.tap('#listen');
+  check(errors.length === 0, 'page errors (title): ' + errors.join(' | '));
+  await ctx.close();
+
+  // no voice in this view: no button, and the settings say what the phone itself can do
+  ({ ctx, page, errors } = await open(() => { Object.defineProperty(window, 'speechSynthesis', { value: undefined, configurable: true }); }));
+  check((await st(page)).hidden, 'without any voice there should be no Listen button');
+  await page.tap('#aa');
+  check(await page.evaluate(() => !document.getElementById('voice-none').hidden && document.getElementById('voice-set').hidden && /Select to Speak/.test(document.getElementById('voice-none').textContent)), "the settings should say that this view has no voice, and point to the phone's own");
+  await ctx.close();
+}
+
 (async () => {
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const only = process.argv[2];
-  for (const [k, fn] of [['A', scenarioA], ['B', scenarioB], ['C', scenarioC], ['D', scenarioD]]) if (!only || only.includes(k)) await fn(browser);
+  for (const [k, fn] of [['A', scenarioA], ['B', scenarioB], ['C', scenarioC], ['D', scenarioD], ['E', scenarioE]]) if (!only || only.includes(k)) await fn(browser);
   await browser.close();
   console.log(`\n${checks} checks, ${problems.length} problem(s)`);
   process.exit(problems.length ? 1 : 0);
