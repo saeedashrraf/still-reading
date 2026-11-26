@@ -112,25 +112,17 @@ const plainAscii = (out, name) => {
   write('dist/still-reading-feed.user.js', plainAscii(head + '\n' + asciiSafe(feed), 'feed'));
 }
 
-// The article reader does not open PDFs, so the part of the core that reads papers is left out.
-// PAPER_NAMES: the paper functions in the core's lists of exports, however those lists are wrapped.
-const PAPER_NAMES = /\s+paperFromPages,\s+paperText,\s+stripCitations,/g;
-function withoutPaper(core) {
-  const from = core.indexOf('   * A research paper from the text of a PDF.');
-  const to = core.indexOf('  // A figure arrives from Claude as JSON.');
-  const start = core.lastIndexOf('  /* ---', from);
-  if (from < 0 || to < from || start < 0 || (core.match(PAPER_NAMES) || []).length !== 2) {
-    throw new Error('the paper section of src/core/index.js has moved');
-  }
-  return (core.slice(0, start) + core.slice(to)).replace(PAPER_NAMES, '');
-}
+// The article reader does not open PDFs, so the part of the core that reads papers is left out: src/core/paper.js
+// (and citations.js, which only it imports) is swapped for src/core/paper-stub.js, which has the same names, empty.
+let paperSwapped = false;
 const noPaperPlugin = {
   name: 'core-without-paper',
   setup(b) {
-    b.onLoad({ filter: /[\\/]src[\\/]core[\\/]index\.js$/ }, (args) => ({
-      contents: withoutPaper(fs.readFileSync(args.path, 'utf8')),
-      loader: 'js',
-    }));
+    b.onResolve({ filter: /^\.\/paper\.js$/ }, (args) => {
+      if (!/[\\/]src[\\/]core$/.test(args.resolveDir)) return undefined;
+      paperSwapped = true;
+      return { path: path.join(root, 'src', 'core', 'paper-stub.js') };
+    });
   },
 };
 
@@ -201,6 +193,7 @@ function compact(body) {
   ]);
   // Plain ASCII only, and compact: about the size of the versions that installed without trouble.
   let body = asciiSafe(await bundle('src/article/main.js', [noPaperPlugin]));
+  if (!paperSwapped) throw new Error('the article build no longer imports src/core/paper.js: the paper code is in it');
   if (!process.env.SR_READABLE) body = compact(body);
   const out = head + '\n' + body.replace(/\s+$/, '') + '\n// end of Still Reading? for articles ' + version + '\n';
   write('dist/still-reading-article.user.js', plainAscii(out, 'article'));
