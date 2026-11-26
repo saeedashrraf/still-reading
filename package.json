@@ -8,6 +8,7 @@
     "build": "node build/build.mjs",
     "test": "node build/build.mjs && node scripts/test-all.js",
     "test:core": "node test/core/run.js",
+    "test:reader": "node test/reader/run.js",
     "test:app": "node test/app/run.js",
     "test:pdf": "node test/app/pdf/run.js",
     "test:article": "node test/article/run.js",

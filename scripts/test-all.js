@@ -6,6 +6,7 @@ const { spawn } = require('node:child_process');
 const root = path.join(__dirname, '..');
 const SUITES = [
   ['core', 'test/core/run.js'],
+  ['reader', 'test/reader/run.js'],
   ['app', 'test/app/run.js'],
   ['pdf', 'test/app/pdf/run.js'],
   ['article', 'test/article/run.js'],

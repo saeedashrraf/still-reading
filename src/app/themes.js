@@ -2,30 +2,15 @@
  * (or the device's light or dark setting). Used by main.js at start-up and by the settings panel. */
 import { $ } from './util.js';
 import { loadStore } from './store.js';
+import { ACCENTS, accentName, findTheme, themeTable } from '../reader/themes.js';
 
-/* colour: six themes and six accents, chosen under Aa. Pink and blue are never offered: they mean "off pace" and "marked". */
-const THEMES = [
-  // name, label, page colour, ink colour, dark?
-  ['paper', 'Paper', '#F4F5F7', '#15181D', false],
-  ['cream', 'Cream', '#F3EDE2', '#2B241B', false],
-  ['sage', 'Sage', '#E9EFEA', '#1C2A21', false],
-  ['mist', 'Mist', '#EAEFF6', '#17202C', false],
-  ['graphite', 'Graphite', '#121418', '#ECEEF1', true],
-  ['night', 'Night', '#050506', '#DDE1E7', true],
-];
-const ACCENTS = [
-  ['ink', 'Ink', '#15181D'],
-  ['sun', 'Sun', '#FFD93D'],
-  ['apricot', 'Apricot', '#EE8546'],
-  ['fern', 'Fern', '#2E8F5E'],
-  ['mint', 'Mint', '#43CFA0'],
-  ['lilac', 'Lilac', '#7B5CF0'],
-];
-const chosenTheme = () => THEMES.find((t) => t[0] === loadStore().theme) || null;
+// the theme and accent tables are shared with the article reader; Paper is a shade greyer here
+const THEMES = themeTable('#F4F5F7');
+const chosenTheme = () => findTheme(THEMES, loadStore().theme);
 const devicePrefersDark = () => !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
 /** The theme in use: the one chosen, or Paper or Graphite after the device's light or dark setting. */
 const themeNow = () => (chosenTheme() || [devicePrefersDark() ? 'graphite' : 'paper'])[0];
-const accentNow = () => (ACCENTS.find((a) => a[0] === loadStore().accent) || ACCENTS[0])[0];
+const accentNow = () => accentName(loadStore().accent);
 export function buildSwatches() {
   $('theme-swatches').innerHTML = THEMES.map(
     ([k, name, bg, ink]) =>
