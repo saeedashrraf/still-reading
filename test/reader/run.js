@@ -7,6 +7,6 @@ const { counts } = require('../helpers/core-test.js');
 runSuite({
   dir: __dirname,
   label: 'reader',
-  files: ['themes', 'settings', 'thread', 'session'],
+  files: ['themes', 'settings', 'thread', 'session', 'highlight'],
   total: () => `\n${counts.passed} fixture tests passed\n`,
 });
