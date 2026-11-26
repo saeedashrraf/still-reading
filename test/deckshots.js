@@ -2,7 +2,7 @@
  * A simulated reader with a known pace asks for a one-minute answer; Claude is a stand-in. */
 'use strict';
 const path = require('node:path');
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require('../build/tools.js').playwright();
 const C = require('../src/core.js');
 const file = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
 const shots = path.join(__dirname, '..', 'shots');

@@ -7,7 +7,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require('../build/tools.js').playwright();
 const C = require('../src/core.js');
 const Sample = require('../src/sample.js');
 const file = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');

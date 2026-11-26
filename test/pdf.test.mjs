@@ -8,7 +8,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 const require = createRequire(import.meta.url);
 const C = require('../src/core.js');
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require('../build/tools.js').playwright();
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pdf = (n) => path.join(here, 'fixtures', 'paper', n);
 let checks = 0, problems = 0;

@@ -2,6 +2,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
+const { toolDir } = require('./build/tools.js');
 const src = (f) => fs.readFileSync(path.join(__dirname, 'src', f), 'utf8');
 let html = src('index.template.html');
 const put = (marker, body) => {
@@ -16,7 +17,7 @@ put('/*__APP__*/', src('app.js'));
 fs.mkdirSync(path.join(__dirname, 'dist'), { recursive: true });
 fs.writeFileSync(path.join(__dirname, 'dist', 'index.html'), html);
 // the PDF library is loaded only when someone opens a PDF, from files beside the page
-for (const f of ['pdf.min.mjs', 'pdf.worker.min.mjs']) fs.copyFileSync(path.join('/opt/npm-tools/node_modules/pdfjs-dist/build', f), path.join(__dirname, 'dist', f));
+for (const f of ['pdf.min.mjs', 'pdf.worker.min.mjs']) fs.copyFileSync(path.join(toolDir('pdfjs-dist'), 'build', f), path.join(__dirname, 'dist', f));
 // and the diagram library only when a diagram is first drawn
-fs.copyFileSync('/opt/npm-tools/node_modules/mermaid/dist/mermaid.min.js', path.join(__dirname, 'dist', 'mermaid.min.js'));
+fs.copyFileSync(path.join(toolDir('mermaid'), 'dist', 'mermaid.min.js'), path.join(__dirname, 'dist', 'mermaid.min.js'));
 console.log('built dist/index.html', (html.length / 1024).toFixed(1) + ' KB');

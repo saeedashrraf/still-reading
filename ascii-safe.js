@@ -2,7 +2,7 @@
 // Why: the source has characters that are invisible or easy to damage on the way to a userscript manager (a soft hyphen
 // as the whole of a regular expression, zero-width spaces, curly quotes). If a download, a copy and paste or a manager
 // drops or re-encodes one of them, the script no longer parses. Written as \uXXXX they survive anything.
-const acorn = (() => { for (const p of ['acorn', '/opt/npm-tools/node_modules/acorn', '/opt/node-tools/node_modules/acorn']) { try { return require(p); } catch (e) { /* try the next */ } } throw new Error('ascii-safe needs the acorn package'); })();
+const acorn = require('./build/tools.js').acorn(); // throws, naming where it looked, if acorn is missing
 
 const PLAIN = { '—': '-', '–': '-', '−': '-', '‘': "'", '’': "'", '“': '"', '”': '"', '…': '...', '·': '-', '×': 'x', '¶': 'par.', '→': '->', ' ': ' ', '≤': '<=', '≥': '>=' };
 const hex4 = (n) => '\\u' + n.toString(16).toUpperCase().padStart(4, '0');

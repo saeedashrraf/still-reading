@@ -36,12 +36,12 @@ let core = fs.readFileSync(path.join(__dirname, 'extension', 'core.js'), 'utf8')
 }
 // Plain ASCII only, and compact: about the size of the versions that installed without trouble, in lines no longer than theirs.
 let body = asciiSafe(core + '\n' + fs.readFileSync(path.join(__dirname, 'extension', 'article.js'), 'utf8'));
-const esbuild = (() => { for (const p of ['esbuild', '/opt/npm-tools/node_modules/esbuild']) { try { return require(p); } catch (e) { /* try the next */ } } return null; })();
+const esbuild = (() => { try { return require('./build/tools.js').esbuild(); } catch (e) { return null; } })();
 if (esbuild && !process.env.SR_READABLE) {
   // Shorter names and no comments, but still one statement to a line: no very long lines, and no text carried across lines.
   body = esbuild.transformSync(body, { minifySyntax: true, minifyIdentifiers: true, charset: 'ascii', legalComments: 'none', target: 'es2018' }).code;
   // Then drop the indentation, except inside a template (the page's styles), where spaces are part of the text.
-  const acorn = require('/opt/npm-tools/node_modules/acorn');
+  const acorn = require('./build/tools.js').acorn();
   const inTemplate = [];
   for (const t of acorn.tokenizer(body, { ecmaVersion: 'latest' })) if (t.type.label === 'template' || t.type.label === 'string') inTemplate.push([t.start, t.end]);
   let at = 0, k = 0, lines = [];

@@ -1,7 +1,7 @@
 // Checks for the X and Facebook feed reader, run against stand-in pages. It has not been run against the real sites.
 const path = require('path');
 const fs = require('fs');
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require('../build/tools.js').playwright();
 const dir = path.join(__dirname, '..', 'extension');
 const http = require('http');
 // the stand-in pages are served from a local address, so that the X stand-in can change its address like the real site

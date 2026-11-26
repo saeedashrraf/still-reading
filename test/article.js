@@ -1,6 +1,6 @@
 // Checks for the article reader, run against a stand-in news page. It has not been run against real news sites.
 const path = require('path'); const fs = require('fs'); const http = require('http');
-const { chromium } = require('/opt/npm-tools/node_modules/playwright');
+const { chromium } = require('../build/tools.js').playwright();
 const dir = process.env.SR_DIR || path.join(__dirname, '..', 'extension'); // SR_DIR: run every check against another build, such as the bundled userscript
 let checks = 0, problems = 0;
 const check = (ok, msg) => { checks++; if (!ok) { problems++; console.log('  PROBLEM: ' + msg); } };
