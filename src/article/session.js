@@ -1,6 +1,7 @@
 /* A reading: moving the current sentence (setCur), timing the one you leave (record), a step forward or back, a
  * jump to a tapped sentence or a heading, and cutting the article again when the step size changes. The session
  * object itself is state.S, made by build() in view.js. */
+import { samePlaces } from '../reader/session.js';
 import { togglePanel } from './settings-panel.js';
 import { ask, finish } from './sheets.js';
 import { click } from './sound.js';
@@ -75,28 +76,14 @@ export function jumpTo(i) {
 /** A change of step size (or of layout, which also sets it) takes effect at once: the article is cut again and you stay
  *  at the same words. Sentences already passed are not timed again, so their dots are plain grey from here. */
 export function recut() {
-  const old = state.S,
-    startOf = (cs, i) => {
-      let w = 0;
-      for (let k = 0; k < i; k++) w += cs[k].words;
-      return w;
-    };
-  const at = old.cur < 0 ? -1 : startOf(old.chunks, old.cur);
-  const marked = [...old.marks].map((i) => startOf(old.chunks, i));
+  const old = state.S;
   if (state.speaking) listenStop();
   state.S = build(state.art);
-  const find = (w) => {
-    let sum = 0;
-    for (const c of state.S.chunks) {
-      sum += c.words;
-      if (sum > w) return c.i;
-    }
-    return state.S.chunks.length - 1;
-  };
+  const placed = samePlaces(old.chunks, state.S.chunks, old.cur, old.marks);
   for (const k of ['began', 'asked', 'drifted', 'answered', 'sent', 'voiceWords', 'hue'])
     if (old[k] !== undefined) state.S[k] = old[k];
-  for (const w of marked) state.S.marks.add(find(w));
-  state.S.cur = at < 0 ? -1 : find(at);
+  for (const i of placed.marks) state.S.marks.add(i);
+  state.S.cur = placed.cur;
   state.S.lastAsk = state.S.cur;
   state.S.t0 = now();
   for (let k = 0; k < state.S.cur; k++) {

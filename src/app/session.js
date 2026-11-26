@@ -14,6 +14,7 @@ import { VOICE, speakFrom } from './voice.js';
 import { openProbe, shouldAsk } from './probes.js';
 import { paintHl } from './settings-panel.js';
 import { finish } from './results/finish.js';
+import { samePlaces } from '../reader/session.js';
 
 /* ---------- a reading session ---------- */
 
@@ -92,29 +93,14 @@ export function recutIfNeeded() {
     $('parts-note').hidden = false;
     return false;
   }
-  const startOf = (cs, i) => {
-    let w = 0;
-    for (let k = 0; k < i; k++) w += cs[k].words;
-    return w;
-  };
-  const at = startOf(app.S.chunks, app.S.cur),
-    marked = [...app.S.notes].map((i) => startOf(app.S.chunks, i)),
-    onTitle = !!app.S.onTitle && app.S.cur === 0;
+  const onTitle = !!app.S.onTitle && app.S.cur === 0;
   const parsed = C.parse(app.S.text, cutOptions());
-  const find = (w) => {
-    let sum = 0;
-    for (const c of parsed.chunks) {
-      sum += c.words;
-      if (sum > w) return c.i;
-    }
-    return parsed.chunks.length - 1;
-  };
-  const cur = find(at);
+  const { cur, marks } = samePlaces(app.S.chunks, parsed.chunks, app.S.cur, app.S.notes);
   app.S.chunks = parsed.chunks;
   app.S.blocks = parsed.blocks;
   app.S.cutKey = JSON.stringify(cutOptions());
   app.S.tracker = new C.Tracker(app.S.chunks, app.S.tracker.o);
-  app.S.notes = new Set(marked.map(find));
+  app.S.notes = new Set(marks);
   app.S.rereads = new Array(app.S.chunks.length).fill(0);
   app.S.rephrased = new Set();
   app.S.untimed = new Set();
