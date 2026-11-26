@@ -5,7 +5,8 @@ const C = require('../src/core.js');
 const Sample = require('../src/sample.js');
 
 function auc(scores, labels) {
-  const pos = [], neg = [];
+  const pos = [],
+    neg = [];
   scores.forEach((s, i) => (labels[i] ? pos : neg).push(s));
   if (!pos.length || !neg.length) return NaN;
   let wins = 0;
@@ -33,9 +34,19 @@ function syntheticText(kind, n, rng) {
 function runScenario(label, cfg, trackerOpts) {
   const { textKind, wpm, sigma, offPace, drift = true, readers = 300, n = 60, overhead = C.DEFAULTS.overhead } = cfg;
   const o = Object.assign({}, C.DEFAULTS, trackerOpts);
-  const allF = [], allS = [], allL = [];
-  let episodes = 0, caught = 0, delaySum = 0, flagsOnTask = 0, onSteps = 0, asked = 0, askedRight = 0;
-  let rw = 0, rwCovers = 0, rwOver = 0;
+  const allF = [],
+    allS = [],
+    allL = [];
+  let episodes = 0,
+    caught = 0,
+    delaySum = 0,
+    flagsOnTask = 0,
+    onSteps = 0,
+    asked = 0,
+    askedRight = 0;
+  let rw = 0,
+    rwCovers = 0,
+    rwOver = 0;
   for (let r = 0; r < readers; r++) {
     const rng = C.mulberry32(1000 + r * 7919);
     const chunks = textKind === 'sample' ? C.segment(Sample.text) : syntheticText(textKind, n, rng);
@@ -51,18 +62,27 @@ function runScenario(label, cfg, trackerOpts) {
       filt.push(p === null ? 0 : p);
       flag.push(tr.flagNow());
       if (flag[i] && i - lastAsk >= 6) {
-        lastAsk = i; asked++;
+        lastAsk = i;
+        asked++;
         if (off[i] || off[i - 1]) {
           askedRight++;
           let start = off[i] ? i : i - 1;
           while (start > 0 && off[start - 1]) start--;
           const target = tr.rewindTarget(i);
-          if (target !== null) { rw++; if (target <= start) rwCovers++; rwOver += Math.max(0, start - target); }
+          if (target !== null) {
+            rw++;
+            if (target <= start) rwCovers++;
+            rwOver += Math.max(0, start - target);
+          }
         }
       }
     });
     const s = tr.summary();
-    for (let i = 6; i < chunks.length; i++) { allF.push(filt[i]); allS.push(s.pOff[i]); allL.push(off[i]); }
+    for (let i = 6; i < chunks.length; i++) {
+      allF.push(filt[i]);
+      allS.push(s.pOff[i]);
+      allL.push(off[i]);
+    }
     let a = -1;
     for (let i = 0; i <= chunks.length; i++) {
       const isOff = i < chunks.length && off[i];
@@ -71,13 +91,24 @@ function runScenario(label, cfg, trackerOpts) {
         if (i - a >= 3) {
           episodes++;
           let hit = -1;
-          for (let j = a; j <= Math.min(i, chunks.length - 1); j++) if (flag[j]) { hit = j; break; }
-          if (hit >= 0) { caught++; delaySum += hit - a + 1; }
+          for (let j = a; j <= Math.min(i, chunks.length - 1); j++)
+            if (flag[j]) {
+              hit = j;
+              break;
+            }
+          if (hit >= 0) {
+            caught++;
+            delaySum += hit - a + 1;
+          }
         }
         a = -1;
       }
     }
-    for (let i = 6; i < chunks.length; i++) if (!off[i] && !off[i - 1]) { onSteps++; if (flag[i]) flagsOnTask++; }
+    for (let i = 6; i < chunks.length; i++)
+      if (!off[i] && !off[i - 1]) {
+        onSteps++;
+        if (flag[i]) flagsOnTask++;
+      }
   }
   return {
     scenario: label,

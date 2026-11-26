@@ -159,7 +159,8 @@ for (; (u = s.exec(d)) !== null; ) {
 const f = d.slice(a, u.index);
 if (u[1] === ".") {
 const C = (f.match(/([\p{L}.]+)$/u) || ["", ""])[1].toLowerCase();
-if (ie.has(C) || /^\p{L}$/u.test(C) || /\d$/.test(f) && /^\s+\d/.test(d.slice(u.index + 1)) && f.length - f.lastIndexOf(" ") <= 3) continue;
+if (ie.has(C) || /^\p{L}$/u.test(C) || /\d$/.test(f) && /^\s+\d/.test(d.slice(u.index + 1)) && f.length - f.lastIndexOf(" ") <= 3)
+continue;
 }
 const l = u.index + u[0].length;
 r.push(d.slice(a, l).trim()), a = l;
@@ -186,7 +187,13 @@ const J = (d) => Oe(d).length, ot = /\s+(?=(?:and|or|but|nor|so|yet|that|which|w
 function ve(d, r) {
 if (J(d) <= r) return [d];
 const s = d.length / 2, a = Math.min(3, Math.floor(r / 2));
-for (const u of [/[;:\u2014\u2013]\s+/g, /,\s+(?=(?:and|but|or|which|because|while|although|so|und|aber|oder|weil|dass)\b)/gi, /,\s+/g, ot, /\s+/g]) {
+for (const u of [
+/[;:\u2014\u2013]\s+/g,
+/,\s+(?=(?:and|but|or|which|because|while|although|so|und|aber|oder|weil|dass)\b)/gi,
+/,\s+/g,
+ot,
+/\s+/g
+]) {
 const c = [];
 let f;
 for (u.lastIndex = 0; (f = u.exec(d)) !== null; )
@@ -194,7 +201,8 @@ c.push(f.index + f[0].length), f[0].length === 0 && u.lastIndex++;
 c.sort((l, C) => Math.abs(l - s) - Math.abs(C - s));
 for (const l of c) {
 const C = d.slice(0, l).trim(), v = d.slice(l).trim();
-if (J(C) >= a && J(v) >= a) return [...ve(C, r), ...ve(v, r)];
+if (J(C) >= a && J(v) >= a)
+return [...ve(C, r), ...ve(v, r)];
 }
 }
 return [d];
@@ -238,12 +246,29 @@ return a.forEach((c, f) => {
 if (c.chunks = [], c.type !== "h") {
 if (c.type === "code" || c.type === "table") {
 const l = ye(c.text);
-u.push({ i: u.length, para: f, text: c.text, words: l.words, load: Math.max(l.load, 1), kind: "block" }), c.chunks.push(u.length - 1);
+u.push({
+i: u.length,
+para: f,
+text: c.text,
+words: l.words,
+load: Math.max(l.load, 1),
+kind: "block"
+}), c.chunks.push(u.length - 1);
 return;
 }
 for (const l of at(Ne(c.text), s)) {
 const C = l.t, v = ye(C);
-v.words && (u.push({ i: u.length, para: f, text: C, words: v.words, load: v.load, kind: "text", sent: f + "." + l.sid, part: l.k, parts: l.n }), c.chunks.push(u.length - 1));
+v.words && (u.push({
+i: u.length,
+para: f,
+text: C,
+words: v.words,
+load: v.load,
+kind: "text",
+sent: f + "." + l.sid,
+part: l.k,
+parts: l.n
+}), c.chunks.push(u.length - 1));
 }
 }
 }), { blocks: a.filter((c) => c.type === "h" || c.chunks.length), chunks: u };
@@ -474,7 +499,10 @@ ready: this.ready
 }
 }
 function Be(d, r) {
-const s = Object.assign({ wpm: 250, sigma: 0.22, offPace: 0.6, offSigma: 0.3, overhead: fe.overhead, seed: 1 }, r), a = ze(s.seed), u = () => {
+const s = Object.assign(
+{ wpm: 250, sigma: 0.22, offPace: 0.6, offSigma: 0.3, overhead: fe.overhead, seed: 1 },
+r
+), a = ze(s.seed), u = () => {
 let v = 0;
 for (; v === 0; ) v = a();
 return Math.sqrt(-2 * Math.log(v)) * Math.cos(2 * Math.PI * a());
@@ -508,7 +536,12 @@ const r = ["- " + (d.note || d.src)];
 return d.note && r.push("  > " + d.src), r;
 }
 function ne(d, r, s) {
-const a = ["# Notes: " + (d || "Reading"), "", g(r) + ", " + s.length + (s.length === 1 ? " note" : " notes"), ""];
+const a = [
+"# Notes: " + (d || "Reading"),
+"",
+g(r) + ", " + s.length + (s.length === 1 ? " note" : " notes"),
+""
+];
 for (const u of s) a.push(...me(u));
 return a.join(`
 `) + `
@@ -537,11 +570,17 @@ s.push(`${a} ${a === 1 ? "text" : "texts"} read here, ${u("timed")} timed senten
 const c = d.map((S) => S.wpm).filter((S) => Number.isFinite(S) && S > 0);
 c.length && s.push(`You read at about ${Math.round(Q(c) / 5) * 5} words a minute.`);
 const f = d.map((S) => S.firstOff).filter((S) => S != null);
-f.length >= 3 && s.push(`When your pace broke away from a text, it first did so about ${Math.round(100 * Q(f))}% of the way in (from ${f.length} texts).`);
+f.length >= 3 && s.push(
+`When your pace broke away from a text, it first did so about ${Math.round(100 * Q(f))}% of the way in (from ${f.length} texts).`
+);
 const l = u("notes"), C = u("oc");
-l >= 5 && C >= 5 ? s.push(`The sentences you mark average ${Math.round(u("nw") / l)} words. The ones you pass over average ${Math.round(u("ow") / C)}.`) : l && s.push(`${l} ${l === 1 ? "sentence" : "sentences"} marked so far.`);
+l >= 5 && C >= 5 ? s.push(
+`The sentences you mark average ${Math.round(u("nw") / l)} words. The ones you pass over average ${Math.round(u("ow") / C)}.`
+) : l && s.push(`${l} ${l === 1 ? "sentence" : "sentences"} marked so far.`);
 const v = u("rephrased");
-return v && s.push(`You asked for simpler wording ${v} ${v === 1 ? "time" : "times"}.`), r && r.onTotal && s.push(`Memory checks: ${r.onRight} of ${r.onTotal} right on sentences you followed${r.offTotal ? `, ${r.offRight} of ${r.offTotal} on flagged ones` : ""}.`), s;
+return v && s.push(`You asked for simpler wording ${v} ${v === 1 ? "time" : "times"}.`), r && r.onTotal && s.push(
+`Memory checks: ${r.onRight} of ${r.onTotal} right on sentences you followed${r.offTotal ? `, ${r.offRight} of ${r.offTotal} on flagged ones` : ""}.`
+), s;
 }
 function re(d) {
 if (typeof d != "string") return null;
@@ -557,7 +596,9 @@ if (!a || typeof a != "object") return null;
 const u = (f, l) => typeof f == "string" ? f.replace(/\s+/g, " ").trim().slice(0, l) : "", c = u(a.title, 80);
 if (a.kind === "none") return { kind: "none", why: u(a.why, 200) };
 if (a.kind === "flow" || a.kind === "parts") {
-const f = (Array.isArray(a.items) ? a.items : []).map((C) => typeof C == "string" ? { label: u(C, 60), note: "" } : C && typeof C == "object" ? { label: u(C.label, 60), note: u(C.note, 110) } : null).filter((C) => C && C.label).slice(0, 6);
+const f = (Array.isArray(a.items) ? a.items : []).map(
+(C) => typeof C == "string" ? { label: u(C, 60), note: "" } : C && typeof C == "object" ? { label: u(C.label, 60), note: u(C.note, 110) } : null
+).filter((C) => C && C.label).slice(0, 6);
 if (f.length < 2) return null;
 if (a.kind === "flow") return { kind: "flow", title: c, items: f };
 const l = u(a.whole, 60) || c;
@@ -566,20 +607,31 @@ return l ? { kind: "parts", title: c, whole: l, items: f } : null;
 if (a.kind === "diagram") {
 const f = String(typeof a.code == "string" ? a.code : "").replace(/\r/g, "").split(`
 `).filter((C) => !/^\s*%%/.test(C) && !/^\s*(click|href|link|style|classDef|linkStyle)\b/i.test(C)).join(`
-`).trim().slice(0, 4e3), l = /^(sequenceDiagram|classDiagram|flowchart\s+(TD|TB|BT|LR|RL)|graph\s+(TD|TB|BT|LR|RL)|stateDiagram(-v2)?|erDiagram|mindmap|timeline|journey|gantt|pie|quadrantChart|xychart-beta|gitGraph|requirementDiagram|C4(Context|Container|Component)|sankey-beta|architecture-beta|block-beta|kanban|radar-beta|treemap-beta)(?![\w-])/.exec(f);
+`).trim().slice(0, 4e3), l = /^(sequenceDiagram|classDiagram|flowchart\s+(TD|TB|BT|LR|RL)|graph\s+(TD|TB|BT|LR|RL)|stateDiagram(-v2)?|erDiagram|mindmap|timeline|journey|gantt|pie|quadrantChart|xychart-beta|gitGraph|requirementDiagram|C4(Context|Container|Component)|sankey-beta|architecture-beta|block-beta|kanban|radar-beta|treemap-beta)(?![\w-])/.exec(
+f
+);
 return !l || f.split(`
-`).length < 2 || /<\s*(script|img|iframe|a\b|svg|foreignObject)|javascript:|\bon(click|load|error|mouse\w+|focus)\s*=/i.test(f) ? null : { kind: "diagram", title: c, code: f, type: l[1].split(/\s|-/)[0] };
+`).length < 2 || /<\s*(script|img|iframe|a\b|svg|foreignObject)|javascript:|\bon(click|load|error|mouse\w+|focus)\s*=/i.test(
+f
+) ? null : { kind: "diagram", title: c, code: f, type: l[1].split(/\s|-/)[0] };
 }
 if (a.kind === "table") {
 const f = (Array.isArray(a.columns) ? a.columns : []).map((C) => u(String(C), 40)).filter(Boolean).slice(0, 5), l = (Array.isArray(a.rows) ? a.rows : []).filter((C) => Array.isArray(C)).map((C) => f.map((v, S) => u(C[S] === void 0 || C[S] === null ? "" : String(C[S]), 90))).filter((C) => C.some(Boolean)).slice(0, 8);
 return f.length >= 2 && l.length >= 1 ? { kind: "table", title: c, columns: f, rows: l } : null;
 }
 if (a.kind === "bars") {
-const f = (Array.isArray(a.items) ? a.items : []).map((l) => l && typeof l == "object" ? { label: u(l.label, 40), value: typeof l.value == "number" ? l.value : Number.NaN } : null).filter((l) => l && l.label && Number.isFinite(l.value) && l.value >= 0).slice(0, 8);
+const f = (Array.isArray(a.items) ? a.items : []).map(
+(l) => l && typeof l == "object" ? { label: u(l.label, 40), value: typeof l.value == "number" ? l.value : Number.NaN } : null
+).filter((l) => l && l.label && Number.isFinite(l.value) && l.value >= 0).slice(0, 8);
 return f.length >= 2 && f.some((l) => l.value > 0) ? { kind: "bars", title: c, unit: u(a.unit, 16), items: f } : null;
 }
 if (a.kind === "compare") {
-const f = (Array.isArray(a.sides) ? a.sides : []).map((l) => l && typeof l == "object" ? { title: u(l.title, 40), points: (Array.isArray(l.points) ? l.points : []).map((C) => u(C, 90)).filter(Boolean).slice(0, 4) } : null).filter((l) => l && l.title && l.points.length);
+const f = (Array.isArray(a.sides) ? a.sides : []).map(
+(l) => l && typeof l == "object" ? {
+title: u(l.title, 40),
+points: (Array.isArray(l.points) ? l.points : []).map((C) => u(C, 90)).filter(Boolean).slice(0, 4)
+} : null
+).filter((l) => l && l.title && l.points.length);
 return f.length === 2 ? { kind: "compare", title: c, sides: f } : null;
 }
 return null;
@@ -642,7 +694,11 @@ function Ke() {
 return new Promise((e) => {
 try {
 if (H) return H.get(le, (n) => e(n && n[le] || ""));
-if (_ && _.getValue) return Promise.resolve(_.getValue(le, "")).then((n) => e(n || ""), () => e(Ne));
+if (_ && _.getValue)
+return Promise.resolve(_.getValue(le, "")).then(
+(n) => e(n || ""),
+() => e(Ne)
+);
 } catch (n) {
 }
 e(Ne);
@@ -658,7 +714,12 @@ H ? e ? H.set({ [le]: e }) : H.remove(le) : _ && _.setValue && _.setValue(le, e 
 const J = "https://api.anthropic.com/v1/messages";
 function ot(e, n) {
 if (typeof window.__srClaude == "function") return Promise.resolve(window.__srClaude(e, n));
-const o = { "content-type": "application/json", "x-api-key": n, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" };
+const o = {
+"content-type": "application/json",
+"x-api-key": n,
+"anthropic-version": "2023-06-01",
+"anthropic-dangerous-direct-browser-access": "true"
+};
 return H && typeof chrome != "undefined" && chrome.runtime && chrome.runtime.sendMessage ? new Promise((i) => {
 try {
 chrome.runtime.sendMessage({ type: "sr-claude", key: n, body: e }, (h) => i(h || { status: 0, text: "" }));
@@ -698,7 +759,10 @@ return ue = h, { text: F, model: h };
 }
 const E = p && p.error && p.error.type;
 if (!(y.status === 404 || E === "not_found_error"))
-throw { code: y.status === 401 ? "key" : y.status === 429 || y.status === 529 ? "busy" : y.status === 0 ? "net" : "api", message: p && p.error && p.error.message };
+throw {
+code: y.status === 401 ? "key" : y.status === 429 || y.status === 529 ? "busy" : y.status === 0 ? "net" : "api",
+message: p && p.error && p.error.message
+};
 }
 throw { code: "model" };
 }
@@ -716,8 +780,19 @@ return !1;
 let o = 0;
 for (const i of e.querySelectorAll("a")) o += U(i.textContent).length;
 return n.length ? o / n.length : 0;
-}, He = /^(advertisement|skip advertisement|supported by|share full article|share this article|continue reading.*|sign up.*|subscribe.*|listen to this article.*|listen \u00B7 .*|read \d+ comments?|\d+ min(ute)? read|credit\W.*|image|video|related|more on .{0,40}|see more on.*|site index|site information navigation)$/i, Ye = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEMPLATE: 1, SVG: 1, svg: 1, SELECT: 1, TEXTAREA: 1, INPUT: 1,
-AUDIO: 1, CANVAS: 1 }, he = /^https?:\/\/(?:[\w-]+\.)*(?:youtube\.com\/embed\/|youtube-nocookie\.com\/embed\/|player\.vimeo\.com\/video\/|dailymotion\.com\/embed\/|players\.brightcove\.net\/|cdn\.jwplayer\.com\/players\/|content\.jwplatform\.com\/players\/|streamable\.com\/e\/|embed\.ted\.com\/|rumble\.com\/embed\/|player\.twitch\.tv\/)/i, ze = (e) => {
+}, He = /^(advertisement|skip advertisement|supported by|share full article|share this article|continue reading.*|sign up.*|subscribe.*|listen to this article.*|listen \u00B7 .*|read \d+ comments?|\d+ min(ute)? read|credit\W.*|image|video|related|more on .{0,40}|see more on.*|site index|site information navigation)$/i, Ye = {
+SCRIPT: 1,
+STYLE: 1,
+NOSCRIPT: 1,
+TEMPLATE: 1,
+SVG: 1,
+svg: 1,
+SELECT: 1,
+TEXTAREA: 1,
+INPUT: 1,
+AUDIO: 1,
+CANVAS: 1
+}, he = /^https?:\/\/(?:[\w-]+\.)*(?:youtube\.com\/embed\/|youtube-nocookie\.com\/embed\/|player\.vimeo\.com\/video\/|dailymotion\.com\/embed\/|players\.brightcove\.net\/|cdn\.jwplayer\.com\/players\/|content\.jwplatform\.com\/players\/|streamable\.com\/e\/|embed\.ted\.com\/|rumble\.com\/embed\/|player\.twitch\.tv\/)/i, ze = (e) => {
 const n = e.getAttribute("src") || e.getAttribute("data-src") || "";
 try {
 return new URL(n, location.href).href;
@@ -756,7 +831,15 @@ E.push(N), fe(N) && (F = !0);
 };
 if (b(i), !F && fe(i) && i.tagName !== "BODY") {
 for (const w of E) Fe(w) && n.push({ el: w, img: !0 });
-n.push({ el: i, text: U(i.tagName === "PRE" && i.innerText || i.textContent), size: parseFloat(y.fontSize) || 16, bold: (parseInt(y.fontWeight, 10) || 400) >= 600, li: y.display === "list-item" || i.tagName === "LI", quote: p, pre: i.tagName === "PRE" });
+n.push({
+el: i,
+text: U(i.tagName === "PRE" && i.innerText || i.textContent),
+size: parseFloat(y.fontSize) || 16,
+bold: (parseInt(y.fontWeight, 10) || 400) >= 600,
+li: y.display === "list-item" || i.tagName === "LI",
+quote: p,
+pre: i.tagName === "PRE"
+});
 return;
 }
 for (const w of E) o(w, p);
@@ -821,7 +904,8 @@ if (w.has(Te)) return;
 w.add(Te), b.push({ type: "frame", src: Te, text: We, title: U(B.title) });
 return;
 }
-if (B.clientWidth && B.clientWidth < 160 || B.muted && B.autoplay && B.loop && !B.controls && !B.poster && B.clientWidth < 240) return;
+if (B.clientWidth && B.clientWidth < 160 || B.muted && B.autoplay && B.loop && !B.controls && !B.poster && B.clientWidth < 240)
+return;
 const Ve = B.querySelector("source[src]"), yt = qe(B.currentSrc || B.getAttribute("src") || (Ve ? Ve.getAttribute("src") : "") || ""), Pt = yt || "video:" + b.length;
 if (w.has(Pt)) return;
 w.add(Pt), b.push({ type: "video", src: yt, poster: B.poster ? qe(B.poster) : "", text: We, from: B });
@@ -854,7 +938,14 @@ return;
 }); b.length && b[b.length - 1].type === "h"; ) b.pop();
 N = N || Be('meta[property="og:title"]') || U(document.title).replace(/\s+[|\u2013\u2014-]\s+[^|\u2013\u2014-]{2,40}$/, "") || location.hostname.replace(/^www\./, "");
 const I = b.filter((x) => x.type === "p" || x.type === "quote" || x.type === "li"), j = I.reduce((x, m) => x + Ge(m.text), 0);
-return { title: N, by: Be('meta[name="author"]'), site: Be('meta[property="og:site_name"]') || location.hostname.replace(/^www\./, ""), blocks: b, paras: I.length, words: j };
+return {
+title: N,
+by: Be('meta[name="author"]'),
+site: Be('meta[property="og:site_name"]') || location.hostname.replace(/^www\./, ""),
+blocks: b,
+paras: I.length,
+words: j
+};
 }
 const Je = (e) => !!e && e.paras >= 4 && e.words >= 220, Re = `
 :host{all:initial}
@@ -889,7 +980,8 @@ const Je = (e) => !!e && e.paras >= 4 && e.words >= 220, Re = `
 .root[data-focus="1"]:not([data-layout="thread"]) .para:not(.is-lit),.root[data-focus="1"]:not([data-layout="thread"]) .col h2,.root[data-focus="1"]:not([data-layout="thread"]) .col h3,.root[data-focus="1"]:not([data-layout="thread"]) figure{opacity:.3;transition:opacity .35s}
 .th-fill,.th-dot{display:none}
 @keyframes thcard{from{opacity:.35;transform:translateY(-8px)}}
-` + String.raw`
+` + // the thread's rules, written with "&" for its selector prefix
+String.raw`
 /* ---------- the thread layout: the article as a line of sentences. Read and coming sentences are one-line rows with a
    dot on the line; the one you are on opens as a card; the next is shown in full. Sections are numbered stops. ---------- */
 &{--serif:Georgia,"Iowan Old Style","Times New Roman",serif;--card-radius:18px;--card-shadow:0 16px 34px -18px var(--shadow);--card-in:thcard .28s cubic-bezier(.2,.8,.2,1)}
@@ -1091,9 +1183,17 @@ s.setAttribute("aria-label", "Text size, layout and sound"), s.setAttribute("ari
 const a = g("div", "panel");
 a.hidden = !0;
 const u = g("div", "tabs top"), c = D("tab", "Contents", () => qt());
-u.append(D("tab ink", "Close", () => $e()), c, s);
+u.append(
+D("tab ink", "Close", () => $e()),
+c,
+s
+);
 const f = g("div", "tabs mid"), l = D("tab ink", "Listen", () => zt());
-f.append(l, D("tab pink", "I drifted", () => Wt()), D("tab ink", "Help", () => Jt()));
+f.append(
+l,
+D("tab pink", "I drifted", () => Wt()),
+D("tab ink", "Help", () => Jt())
+);
 const C = g("div", "nav"), v = D("nb", "Back", () => je(-1)), S = D("nb cta", "Next", () => je(1));
 C.append(v, S), z.append($, Qe, u, f, d, C, a, r), me.append(ne, z);
 let O = null, L = !0, M = 0;
@@ -1153,19 +1253,70 @@ continue;
 const N = g("div", "para " + w.type), I = o.length, j = [];
 if (w.type === "pre") {
 const x = ie.measure(w.text), m = g("span", "chunk p0", w.text);
-n.push({ i: n.length, para: I, text: w.text, words: x.words, load: Math.max(x.load, 1), kind: "block", el: m, where: [I + 1, 1, 1] }), j.push(n.length - 1), N.appendChild(m);
+n.push({
+i: n.length,
+para: I,
+text: w.text,
+words: x.words,
+load: Math.max(x.load, 1),
+kind: "block",
+el: m,
+where: [I + 1, 1, 1]
+}), j.push(n.length - 1), N.appendChild(m);
 } else {
-const x = ie.parse(w.text.replace(/^[#>|`\-*\d.\s]+(?=\S)/, (m) => /^[#>|`\-*]/.test(m) ? "" : m), Ce()).chunks;
+const x = ie.parse(
+w.text.replace(/^[#>|`\-*\d.\s]+(?=\S)/, (m) => /^[#>|`\-*]/.test(m) ? "" : m),
+Ce()
+).chunks;
 x.forEach((m, T) => {
 const W = g("span", T ? "chunk" : "chunk p0", m.text);
-n.push({ i: n.length, para: I, text: m.text, words: m.words, load: m.load, kind: "text", el: W, sent: I + "." + m.sent, part: m.part, parts: m.parts, where: [I + 1, T + 1, x.length] }), j.push(n.length - 1), N.append(W, document.createTextNode(" "));
+n.push({
+i: n.length,
+para: I,
+text: m.text,
+words: m.words,
+load: m.load,
+kind: "text",
+el: W,
+sent: I + "." + m.sent,
+part: m.part,
+parts: m.parts,
+where: [I + 1, T + 1, x.length]
+}), j.push(n.length - 1), N.append(W, document.createTextNode(" "));
 });
 }
 j.length && (!o.length && w.type === "p" && N.classList.add("first"), o.push({ el: N, chunks: j, text: w.text }), re.appendChild(N));
 }
-const E = g("p", "end", "End of the article. Laid out by Still Reading? from the page you opened; check the original if something looks missing."), F = g("div", "th-fill"), b = g("div", "th-dot");
-return F.setAttribute("aria-hidden", "true"), b.setAttribute("aria-hidden", "true"), re.append(E, F, b), n.forEach((w) => w.el.addEventListener("click", () => At(w.i))), { a: e, h1: p, chunks: n, paras: o, heads: i.filter((w) => w.at < n.length), cutKey: JSON.stringify(Ce()), th: { fill: F, dot: b, next: null, group: [] }, wordsFrom: null, painted: -2, paintKey: "", voiceWords: !1, hue: -1, marks: /* @__PURE__ */ new Set(),
-drifted: 0, tracker: new ie.Tracker(n), cur: -1, t0: K(), began: K(), asked: 0, lastAsk: -99, timed: /* @__PURE__ */ new Set(), away: !1, done: !1 };
+const E = g(
+"p",
+"end",
+"End of the article. Laid out by Still Reading? from the page you opened; check the original if something looks missing."
+), F = g("div", "th-fill"), b = g("div", "th-dot");
+return F.setAttribute("aria-hidden", "true"), b.setAttribute("aria-hidden", "true"), re.append(E, F, b), n.forEach((w) => w.el.addEventListener("click", () => At(w.i))), {
+a: e,
+h1: p,
+chunks: n,
+paras: o,
+heads: i.filter((w) => w.at < n.length),
+cutKey: JSON.stringify(Ce()),
+th: { fill: F, dot: b, next: null, group: [] },
+wordsFrom: null,
+painted: -2,
+paintKey: "",
+voiceWords: !1,
+hue: -1,
+marks: /* @__PURE__ */ new Set(),
+drifted: 0,
+tracker: new ie.Tracker(n),
+cur: -1,
+t0: K(),
+began: K(),
+asked: 0,
+lastAsk: -99,
+timed: /* @__PURE__ */ new Set(),
+away: !1,
+done: !1
+};
 }
 function X() {
 t.h1.classList.toggle("is-current", t.cur < 0);
@@ -1209,7 +1360,11 @@ t.paras.forEach((p, E) => p.el.classList.toggle("is-lit", E === i));
 const h = t.cur < 0, y = t.chunks.length;
 d.textContent = Z() ? (h ? "Title " : t.cur + 1 + " / " + y + " ") + $t() : h ? "Title \xB7 " + y + " sentences" : t.cur + 1 + " of " + y, _t(), Qe.style.height = (t.cur < 0 ? 0 : (t.cur + 1) / t.chunks.length * 100) + "%", v.disabled = t.cur < 0, S.textContent = t.cur >= t.chunks.length - 1 ? "Finish" : "Next";
 }
-const Z = () => z.dataset.layout === "thread", Xe = () => !Z() || A.parts === !1 ? "whole" : A.parts === "fine" ? "fine" : "parts", Ce = () => ({ whole: { maxWords: 45 }, parts: { maxWords: 28 }, fine: { maxWords: k(), minWords: Math.max(1, Math.min(3, k() >> 1)), fine: !0 } })[Xe()], k = () => Number.isInteger(A.words) && A.words >= 3 && A.words <= 12 ? A.words : 6;
+const Z = () => z.dataset.layout === "thread", Xe = () => !Z() || A.parts === !1 ? "whole" : A.parts === "fine" ? "fine" : "parts", Ce = () => ({
+whole: { maxWords: 45 },
+parts: { maxWords: 28 },
+fine: { maxWords: k(), minWords: Math.max(1, Math.min(3, k() >> 1)), fine: !0 }
+})[Xe()], k = () => Number.isInteger(A.words) && A.words >= 3 && A.words <= 12 ? A.words : 6;
 function P(e) {
 const n = t.chunks[e];
 if (!n || !(n.parts > 1)) return null;
@@ -1317,7 +1472,8 @@ function At(e) {
 if (!(!t || !r.hidden || e === t.cur)) {
 if (V && te(), e > t.cur) {
 dt();
-for (let n = t.cur + 1; n < e; n++) t.timed.has(n) || (t.timed.add(n), t.tracker.record(n, 0, "skip"));
+for (let n = t.cur + 1; n < e; n++)
+t.timed.has(n) || (t.timed.add(n), t.tracker.record(n, 0, "skip"));
 }
 R(760), Ee(e);
 }
@@ -1339,7 +1495,11 @@ return n.append(...e), n;
 };
 function Ft(e) {
 const n = t.tracker.rewindTarget(e - 1), o = n === null ? Math.max(0, e - 3) : n;
-oe("Go back to where you lost it?", e - o > 0 ? "Your pace stopped following the text about " + (e - o) + " sentences ago." : "You are at the start of where the pace changed.", [ae(
+oe(
+"Go back to where you lost it?",
+e - o > 0 ? "Your pace stopped following the text about " + (e - o) + " sentences ago." : "You are at the start of where the pace changed.",
+[
+ae(
 (() => {
 const i = D("btn cta", "Take me back", () => {
 q(), Ee(o);
@@ -1350,7 +1510,9 @@ return i.id = "rw-back", i;
 const i = D("btn", "Keep going", () => q());
 return i.id = "rw-stay", i;
 })()
-)]);
+)
+]
+);
 }
 function Wt() {
 !t || t.cur < 0 || (V && te(), t.drifted++, t.lastAsk = t.cur, Ft(t.cur));
@@ -1374,14 +1536,32 @@ function Ct(e) {
 if (e !== t.cur) {
 if (e > t.cur) {
 dt();
-for (let n = Math.max(0, t.cur + 1); n < e; n++) t.timed.has(n) || (t.timed.add(n), t.tracker.record(n, 0, "skip"));
+for (let n = Math.max(0, t.cur + 1); n < e; n++)
+t.timed.has(n) || (t.timed.add(n), t.tracker.record(n, 0, "skip"));
 }
 R(760), Ee(e);
 }
 }
 const xe = () => window.__srSpeech || window.speechSynthesis || null, pt = () => window.__srUtterance || window.SpeechSynthesisUtterance || null, Ze = !!(xe() && pt());
 let V = !1, Ie = 0;
-const Se = "still-reading-article:settings", ut = [13, 14.6, 16.6, 17.9, 19, 20.8, 22.7, 25], A = { name: "", rate: 1, size: 4, layout: window.__srPlain ? "flowing" : "thread", sound: !0, sweep: !1, colours: !0, hlSpeed: 0.7, follow: !0, focus: !1, short: !1, wide: !0, theme: "", accent: "", parts: !0, v: 3 }, Et = (e) => {
+const Se = "still-reading-article:settings", ut = [13, 14.6, 16.6, 17.9, 19, 20.8, 22.7, 25], A = {
+name: "",
+rate: 1,
+size: 4,
+layout: window.__srPlain ? "flowing" : "thread",
+sound: !0,
+sweep: !1,
+colours: !0,
+hlSpeed: 0.7,
+follow: !0,
+focus: !1,
+short: !1,
+wide: !0,
+theme: "",
+accent: "",
+parts: !0,
+v: 3
+}, Et = (e) => {
 !e || typeof e != "object" || (e.v >= 2 || (e.size = (Number.isInteger(e.size) ? e.size : 2) + 2, e.sweep = !1, e.v = 2), e.v >= 3 || (e.layout !== "stacked" && !window.__srPlain && (e.layout = "thread"), e.focus = !1, e.v = 3), Object.assign(A, e));
 }, ht = () => {
 const e = Number(A.hlSpeed);
@@ -1394,20 +1574,30 @@ return e >= 0.3 && e <= 1.5 ? Math.round(e * 10) / 10 : 0.7;
 ["mist", "Mist", "#EAEFF6", "#17202C", !1],
 ["graphite", "Graphite", "#121418", "#ECEEF1", !0],
 ["night", "Night", "#050506", "#DDE1E7", !0]
-], mt = [["ink", "Ink", "#15181D"], ["sun", "Sun", "#FFD93D"], ["apricot", "Apricot", "#EE8546"], ["fern", "Fern", "#2E8F5E"], ["mint", "Mint", "#43CFA0"], ["lilac", "Lilac", "#7B5CF0"]], Vt = () => !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches), bt = () => gt.find((e) => e[0] === A.theme) || gt[Vt() ? 4 : 0], St = () => (mt.find((e) => e[0] === A.accent) || mt[0])[0], Me = () => {
+], mt = [
+["ink", "Ink", "#15181D"],
+["sun", "Sun", "#FFD93D"],
+["apricot", "Apricot", "#EE8546"],
+["fern", "Fern", "#2E8F5E"],
+["mint", "Mint", "#43CFA0"],
+["lilac", "Lilac", "#7B5CF0"]
+], Vt = () => !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches), bt = () => gt.find((e) => e[0] === A.theme) || gt[Vt() ? 4 : 0], St = () => (mt.find((e) => e[0] === A.accent) || mt[0])[0], Me = () => {
 A.size = Math.max(0, Math.min(ut.length - 1, Number.isInteger(A.size) ? A.size : 4)), z.dataset.th = bt()[0], z.dataset.dark = bt()[4] ? "1" : "0", z.dataset.acc = St(), z.dataset.focus = A.focus !== !1 ? "1" : "0", z.dataset.short = A.short === !0 ? "1" : "0", z.dataset.wide = A.wide !== !1 ? "1" : "0", z.style.setProperty("--size", ut[A.size] + "px"), z.dataset.layout = ["thread", "flowing", "stacked"].includes(A.layout) ? A.layout : "thread", L = A.sound !== !1;
 };
 try {
 H ? H.get(Se, (e) => {
 e && e[Se] && Et(e[Se]), Me();
-}) : _ && _.getValue && Promise.resolve(_.getValue(Se, "")).then((e) => {
+}) : _ && _.getValue && Promise.resolve(_.getValue(Se, "")).then(
+(e) => {
 try {
 e && Et(JSON.parse(e));
 } catch (n) {
 }
 Me();
-}, () => {
-});
+},
+() => {
+}
+);
 } catch (e) {
 }
 function Gt() {
@@ -1423,7 +1613,8 @@ for (const E of t.chunks)
 if (p += E.words, p > y) return E.i;
 return t.chunks.length - 1;
 };
-for (const y of ["began", "asked", "drifted", "answered", "sent", "voiceWords", "hue"]) e[y] !== void 0 && (t[y] = e[y]);
+for (const y of ["began", "asked", "drifted", "answered", "sent", "voiceWords", "hue"])
+e[y] !== void 0 && (t[y] = e[y]);
 for (const y of i) t.marks.add(h(y));
 t.cur = o < 0 ? -1 : h(o), t.lastAsk = t.cur, t.t0 = K();
 for (let y = 0; y < t.cur; y++)
@@ -1451,7 +1642,9 @@ e = Array.from(xe().getVoices() || []);
 e = [];
 }
 const n = Dt().slice(0, 2), o = (i) => (i.lang || "").toLowerCase().startsWith(n) ? 0 : 1;
-return e.sort((i, h) => o(i) - o(h) || et(h) - et(i) || String(i.name).localeCompare(String(h.name)));
+return e.sort(
+(i, h) => o(i) - o(h) || et(h) - et(i) || String(i.name).localeCompare(String(h.name))
+);
 }
 const Nt = (e) => {
 const n = A.name ? xt().find((o) => o.name === A.name) : Tt();
@@ -1497,13 +1690,36 @@ return e(p, N);
 };
 a.appendChild(h("Theme", gt, "theme", "th", bt()[0])), a.appendChild(h("Accent", mt, "accent", "acc", St())), a.appendChild(e("Text size", o, i));
 const y = z.dataset.layout;
-if (a.appendChild(e("Layout", ...[["thread", "Thread"], ["flowing", "Paragraphs"], ["stacked", "One sentence per line"]].map(([p, E]) => n("layout-" + p, E, () => {
+if (a.appendChild(
+e(
+"Layout",
+...[
+["thread", "Thread"],
+["flowing", "Paragraphs"],
+["stacked", "One sentence per line"]
+].map(
+([p, E]) => n(
+"layout-" + p,
+E,
+() => {
 A.layout = p;
-}, y === p)))), y === "thread") {
+},
+y === p
+)
+)
+)
+), y === "thread") {
 const p = (E) => () => {
 A.parts = E;
 };
-if (a.appendChild(e("Each step", n("parts-fine", "A few words", p("fine"), A.parts === "fine"), n("parts-split", "Long sentences in parts", p(!0), A.parts !== !1 && A.parts !== "fine"), n("parts-whole", "A whole sentence", p(!1), A.parts === !1))), A.parts === "fine") {
+if (a.appendChild(
+e(
+"Each step",
+n("parts-fine", "A few words", p("fine"), A.parts === "fine"),
+n("parts-split", "Long sentences in parts", p(!0), A.parts !== !1 && A.parts !== "fine"),
+n("parts-whole", "A whole sentence", p(!1), A.parts === !1)
+)
+), A.parts === "fine") {
 const E = k(), F = (I) => () => {
 A.words = Math.max(3, Math.min(12, E + I));
 }, b = n("words-down", "Fewer", F(-1), !1), w = n("words-up", "More", F(1), !1), N = g("span", "rate", String(E));
@@ -1518,7 +1734,8 @@ const m = g("option", "", x);
 m.value = j, A.name === j && (m.selected = !0), p.appendChild(m);
 }, F = Tt();
 E("", F ? "Best on this phone: " + F.name : "The phone's default voice");
-for (const j of xt().slice(0, 150)) E(j.name, j.name + (j.lang ? " \xB7 " + j.lang : "") + (et(j) >= 3 ? " \xB7 natural" : ""));
+for (const j of xt().slice(0, 150))
+E(j.name, j.name + (j.lang ? " \xB7 " + j.lang : "") + (et(j) >= 3 ? " \xB7 natural" : ""));
 p.addEventListener("change", () => {
 V && te(), A.name = p.value, t && (t.voiceWords = !1), wt(), Kt();
 });
@@ -1531,24 +1748,80 @@ A.rate = Math.round(Math.min(1.5, b + 0.1) * 10) / 10;
 });
 N.disabled = b >= 1.5, N.setAttribute("aria-label", "Read faster");
 const I = g("span", "rate", Math.round(b * 10) / 10 + "\xD7");
-I.id = "rate-now", a.appendChild(e("Voice", p, w, I, N)), a.appendChild(g("p", "set-note", "These are the voices this phone and browser offer. Claude's own voices only work inside Claude, so they cannot be used on other websites. For better ones on Android: Settings, then Text-to-speech output, then install voice data for your language."));
-} else a.appendChild(g("p", "set-note", "Reading aloud is not offered in this browser. Your phone can also read any screen aloud: on Android, Select to Speak under Accessibility; on an iPhone, Speak Screen."));
-a.appendChild(e("Reading aids", n("aid-focus", "Focus", () => {
+I.id = "rate-now", a.appendChild(e("Voice", p, w, I, N)), a.appendChild(
+g(
+"p",
+"set-note",
+"These are the voices this phone and browser offer. Claude's own voices only work inside Claude, so they cannot be used on other websites. For better ones on Android: Settings, then Text-to-speech output, then install voice data for your language."
+)
+);
+} else
+a.appendChild(
+g(
+"p",
+"set-note",
+"Reading aloud is not offered in this browser. Your phone can also read any screen aloud: on Android, Select to Speak under Accessibility; on an iPhone, Speak Screen."
+)
+);
+a.appendChild(
+e(
+"Reading aids",
+n(
+"aid-focus",
+"Focus",
+() => {
 A.focus = A.focus === !1;
-}, A.focus !== !1), n("aid-short", "Short lines", () => {
+},
+A.focus !== !1
+),
+n(
+"aid-short",
+"Short lines",
+() => {
 A.short = A.short !== !0;
-}, A.short === !0), n("aid-wide", "Wider spacing", () => {
+},
+A.short === !0
+),
+n(
+"aid-wide",
+"Wider spacing",
+() => {
 A.wide = A.wide === !1;
-}, A.wide !== !1)));
+},
+A.wide !== !1
+)
+)
+);
 {
-const p = [n("hl-sweep", "Word by word", () => {
+const p = [
+n(
+"hl-sweep",
+"Word by word",
+() => {
 A.sweep = A.sweep !== !0;
-}, A.sweep === !0)];
-Z() || p.push(n("hl-colours", "Changing colours", () => {
+},
+A.sweep === !0
+)
+];
+Z() || p.push(
+n(
+"hl-colours",
+"Changing colours",
+() => {
 A.colours = A.colours === !1;
-}, A.colours !== !1)), Ze && p.push(n("hl-voice", "Follow the voice", () => {
+},
+A.colours !== !1
+)
+), Ze && p.push(
+n(
+"hl-voice",
+"Follow the voice",
+() => {
 A.follow = A.follow === !1;
-}, A.follow !== !1)), a.appendChild(e("Highlight", ...p));
+},
+A.follow !== !1
+)
+), a.appendChild(e("Highlight", ...p));
 }
 {
 const p = ht(), E = n("hl-slower", "Slower", () => {
@@ -1562,9 +1835,19 @@ F.disabled = p >= 1.5 || A.sweep !== !0, F.setAttribute("aria-label", "Faster hi
 const b = g("span", "rate", p + "\xD7");
 b.id = "hl-speed", a.appendChild(e("Highlight speed", E, b, F));
 }
-a.appendChild(e("Clicks", n("sound-toggle", A.sound === !1 ? "Sound off" : "Sound on", () => {
+a.appendChild(
+e(
+"Clicks",
+n(
+"sound-toggle",
+A.sound === !1 ? "Sound off" : "Sound on",
+() => {
 A.sound = A.sound === !1;
-}, A.sound !== !1)));
+},
+A.sound !== !1
+)
+)
+);
 }
 function Pe(e) {
 const n = e === void 0 ? a.hidden : e;
@@ -1588,7 +1871,8 @@ const n = pt(), o = new n(e < 0 ? t.a.title : t.chunks[e].text), i = document.do
 i && (o.lang = i), Nt(o);
 const h = ++Ie;
 e >= 0 && (o.onboundary = (y) => {
-if (!V || h !== Ie || !t || A.follow === !1 || y && y.name && y.name !== "word") return;
+if (!V || h !== Ie || !t || A.follow === !1 || y && y.name && y.name !== "word")
+return;
 t.voiceWords || (t.voiceWords = !0, X());
 const p = (Number(y && y.charIndex) || 0) / Math.max(1, t.chunks[e].text.length);
 {
@@ -1626,7 +1910,8 @@ V = !0, t.paintKey = "", X(), Ot(t.cur);
 function Ut() {
 t.asked++, t.lastAsk = t.cur;
 const e = t.cur;
-oe("Just now, where was your mind?", "", [ae(
+oe("Just now, where was your mind?", "", [
+ae(
 (() => {
 const n = D("btn cta", "On the text", () => q());
 return n.id = "ans-on", n;
@@ -1637,14 +1922,35 @@ Ft(e);
 });
 return n.id = "ans-off", n;
 })()
-)]);
+)
+]);
 }
 const De = {
-simpler: ["Simpler", "Say it more simply", "Say the passage below more simply, for a reader who is not a specialist. Keep every fact, number and name. About the same length or shorter. Plain text only."],
-explain: ["Explain", "What is it saying, and why", "Explain the passage below: what it is saying and why it matters, in a short paragraph. Keep to what the passage says. Plain text only."],
-rewrite: ["Rewrite", "Clearer, same level", "Rewrite the passage below so that it reads clearly. Keep every fact, number and name. Put the main point first and untangle long sentences. Plain text only."],
-draw: ["Draw", "A diagram, table or chart", "Draw the passage below as one small figure that makes it easier to understand: a diagram, a table or a chart, whichever fits best. Make it as an artifact. Use only what the passage says."],
-shorter: ["Shorten the article", "The whole thing, in brief", "Shorten the article below to about a quarter of its length. Keep the main claims, the numbers and who said what. Plain paragraphs, no lists."]
+simpler: [
+"Simpler",
+"Say it more simply",
+"Say the passage below more simply, for a reader who is not a specialist. Keep every fact, number and name. About the same length or shorter. Plain text only."
+],
+explain: [
+"Explain",
+"What is it saying, and why",
+"Explain the passage below: what it is saying and why it matters, in a short paragraph. Keep to what the passage says. Plain text only."
+],
+rewrite: [
+"Rewrite",
+"Clearer, same level",
+"Rewrite the passage below so that it reads clearly. Keep every fact, number and name. Put the main point first and untangle long sentences. Plain text only."
+],
+draw: [
+"Draw",
+"A diagram, table or chart",
+"Draw the passage below as one small figure that makes it easier to understand: a diagram, a table or a chart, whichever fits best. Make it as an artifact. Use only what the passage says."
+],
+shorter: [
+"Shorten the article",
+"The whole thing, in brief",
+"Shorten the article below to about a quarter of its length. Keep the main claims, the numbers and who said what. Plain paragraphs, no lists."
+]
 }, Bt = 6e3, Ht = 'Reply with one JSON object and nothing else, in one of these forms: {"kind":"flow","title":"...","items":[{"label":"...","note":"..."}]} for two to six steps in order; {"kind":"parts","title":"...","whole":"...","items":[{"label":"...","note":"..."}]} for a whole and its parts; {"kind":"compare","title":"...","sides":[{"title":"...","points":["..."]},{"title":"...","points":["..."]}]} for two things side by side; {"kind":"none","why":"..."} if a figure would not make it clearer. A label is at most six words.';
 function Yt(e, n) {
 let o;
@@ -1671,7 +1977,11 @@ t.marks.has(t.cur) ? t.marks.delete(t.cur) : t.marks.add(t.cur), X(), q();
 });
 n.id = "help-mark", n.appendChild(g("small", "", "Marked sentences are listed at the end")), e.appendChild(n);
 }
-oe("What would help here?", "Claude can answer here in the reader with an Anthropic API key, or in a new Claude tab signed in as you.", [e, ae(D("btn", "Back to the text", q))]);
+oe(
+"What would help here?",
+"Claude can answer here in the reader with an Anthropic API key, or in a new Claude tab signed in as you.",
+[e, ae(D("btn", "Back to the text", q))]
+);
 }
 function kt(e, n) {
 const o = Yt(e, n), i = [];
@@ -1711,14 +2021,19 @@ return;
 }
 ye(i), e();
 });
-o.id = "key-save", oe("Connect Claude", "Answers inside the reader need an Anthropic API key from your own Anthropic Console account. Use is billed to that account, not to a Claude subscription. The key is kept in " + Oe + " and is sent only to api.anthropic.com.", [n, ae(o, D("btn", "Cancel", q))]), n.focus({ preventScroll: !0 });
+o.id = "key-save", oe(
+"Connect Claude",
+"Answers inside the reader need an Anthropic API key from your own Anthropic Console account. Use is billed to that account, not to a Claude subscription. The key is kept in " + Oe + " and is sent only to api.anthropic.com.",
+[n, ae(o, D("btn", "Cancel", q))]
+), n.focus({ preventScroll: !0 });
 }
 function Xt(e) {
 const n = (i, h, y) => {
 const p = g("div", "box" + (i ? " " + i : ""), h);
 return y && p.appendChild(g("small", "", y)), p;
 }, o = g("div", "fig");
-if (e.kind === "flow") e.items.forEach((i, h) => {
+if (e.kind === "flow")
+e.items.forEach((i, h) => {
 h && o.appendChild(g("div", "arrow", "\u2193")), o.appendChild(n("", h + 1 + ". " + i.label, i.note));
 });
 else if (e.kind === "parts") {
@@ -1740,9 +2055,13 @@ let _e = 0;
 async function Lt(e, n, o) {
 if (!await Ke()) return Qt(() => Lt(e, n, o));
 const i = ++_e, h = () => kt(e, n);
-oe(De[e][0], "Asking Claude\u2026", [ae(D("btn", "Back to the text", () => {
+oe(De[e][0], "Asking Claude\u2026", [
+ae(
+D("btn", "Back to the text", () => {
 _e++, q();
-}))]);
+})
+)
+]);
 const y = e === "draw" ? o.replace(" Make it as an artifact.", "") + `
 
 ` + Ht : o;
@@ -1754,14 +2073,30 @@ const E = [];
 let F = "By Claude (" + p.model + "), from this " + (e === "shorter" ? "article" : n === "sentence" ? "sentence" : "paragraph") + " only. It can be wrong or leave things out.";
 if (e === "draw") {
 const b = ie.parseFigure(p.text);
-b ? b.kind === "none" ? F = "Claude says a figure would not help here" + (b.why ? ": " + b.why : ".") : E.push(Xt(b)) : F = "Claude answered, but not in a form this reader can draw. Try again, or open it in Claude for a full diagram.", b && b.kind !== "none" && (E.unshift(g("p", "", F)), F = ""), oe(b && b.title ? b.title : "Drawn", F, E.concat([ae(D("btn cta", "Back to the text", q), D("btn", "Ask again", h))]));
+b ? b.kind === "none" ? F = "Claude says a figure would not help here" + (b.why ? ": " + b.why : ".") : E.push(Xt(b)) : F = "Claude answered, but not in a form this reader can draw. Try again, or open it in Claude for a full diagram.", b && b.kind !== "none" && (E.unshift(g("p", "", F)), F = ""), oe(
+b && b.title ? b.title : "Drawn",
+F,
+E.concat([ae(D("btn cta", "Back to the text", q), D("btn", "Ask again", h))])
+);
 } else {
-for (const b of p.text.replace(/\r/g, "").replace(/^\s{0,3}#{1,6}\s+/gm, "").replace(/(\*\*|__)(.+?)\1/g, "$2").split(/\n{2,}/)) b.trim() && E.push(g("p", "ans", b.trim()));
-oe({ simpler: "Said more simply", explain: "What this is saying", rewrite: "Rewritten", shorter: "The article, shortened" }[e], F, E.concat([ae(D("btn cta", "Back to the text", q), D("btn", "Ask again", h))]));
+for (const b of p.text.replace(/\r/g, "").replace(/^\s{0,3}#{1,6}\s+/gm, "").replace(/(\*\*|__)(.+?)\1/g, "$2").split(/\n{2,}/))
+b.trim() && E.push(g("p", "ans", b.trim()));
+oe(
+{
+simpler: "Said more simply",
+explain: "What this is saying",
+rewrite: "Rewritten",
+shorter: "The article, shortened"
+}[e],
+F,
+E.concat([ae(D("btn cta", "Back to the text", q), D("btn", "Ask again", h))])
+);
 }
 } catch (p) {
 if (i !== _e || !t) return;
-p && p.code === "key" && ye(""), oe("That did not work", at(p), [ae(D("btn cta", "Try again", h), D("btn", "Back to the text", q))]);
+p && p.code === "key" && ye(""), oe("That did not work", at(p), [
+ae(D("btn cta", "Try again", h), D("btn", "Back to the text", q))
+]);
 }
 }
 function Zt() {
@@ -1774,7 +2109,14 @@ y + " " + t.chunks.length + " sentences in " + Math.floor(h / 60) + ":" + String
 const p = [];
 if (n.length) {
 const F = g("div", "strip");
-F.setAttribute("aria-label", "Sentence by sentence: white on pace, pink off pace, grey not timed"), n.forEach((b) => F.appendChild(g("i", b === "on" ? "on" : b === "off" ? "off" : ""))), p.push(F, g("p", "", "One mark a sentence: white followed the text, pink did not, grey was not timed (heard, skipped or a break)."));
+F.setAttribute("aria-label", "Sentence by sentence: white on pace, pink off pace, grey not timed"), n.forEach((b) => F.appendChild(g("i", b === "on" ? "on" : b === "off" ? "off" : ""))), p.push(
+F,
+g(
+"p",
+"",
+"One mark a sentence: white followed the text, pink did not, grey was not timed (heard, skipped or a break)."
+)
+);
 }
 const E = [...t.marks].sort((F, b) => F - b).map((F) => t.chunks[F].text);
 if (E.length) {
@@ -1785,26 +2127,41 @@ navigator.clipboard.writeText(t.a.title + `
 ` + location.href + `
 
 ` + E.map((b) => "- " + b).join(`
-`)).then(() => {
+`)).then(
+() => {
 F.textContent = "Copied";
-}, () => {
+},
+() => {
 F.textContent = "Could not copy here";
-});
+}
+);
 } catch (b) {
 F.textContent = "Could not copy here";
 }
 });
 F.id = "copy-marks", p.push(F);
 }
-return p.push(ae(D("btn cta", "Back to the article page", () => $e()), D("btn", "Stay in the reader", q))), p;
+return p.push(
+ae(
+D("btn cta", "Back to the article page", () => $e()),
+D("btn", "Stay in the reader", q)
+)
+), p;
 })()
 );
 }
 let G = null;
 function en() {
 const e = document.querySelector('meta[name="viewport"]');
-G = { overflow: document.documentElement.style.overflow, display: document.body.style.display, x: window.scrollX, y: window.scrollY, vp: e, content: e ? e.getAttribute("content") : null, made: null }, document.documentElement.style.overflow = "hidden", document.body.style.display = "none", e ? e.setAttribute("content", "width=device-width, initial-scale=1") : (G.made = g("meta"), G.made.name = "viewport",
-G.made.content = "width=device-width, initial-scale=1", (document.head || document.documentElement).appendChild(G.made));
+G = {
+overflow: document.documentElement.style.overflow,
+display: document.body.style.display,
+x: window.scrollX,
+y: window.scrollY,
+vp: e,
+content: e ? e.getAttribute("content") : null,
+made: null
+}, document.documentElement.style.overflow = "hidden", document.body.style.display = "none", e ? e.setAttribute("content", "width=device-width, initial-scale=1") : (G.made = g("meta"), G.made.name = "viewport", G.made.content = "width=device-width, initial-scale=1", (document.head || document.documentElement).appendChild(G.made));
 }
 function tn() {
 G && (document.documentElement.style.overflow = G.overflow, document.body.style.display = G.display, G.vp ? G.vp.setAttribute("content", G.content || "") : G.made && (G.made.content = "width=980", G.made.remove()), window.scrollTo(G.x, G.y), G = null);
@@ -1851,7 +2208,30 @@ step: je,
 jump: At,
 listenToggle: zt,
 voice: () => A,
-state: () => t ? { open: !z.hidden, cur: t.cur, n: t.chunks.length, paras: t.paras.length, asked: t.asked, sheet: !r.hidden, done: t.done, clicks: M, sound: L, hue: t.hue, layout: z.dataset.layout, theme: z.dataset.th, accent: z.dataset.acc, grp: t.th.group.length, settings: Object.assign({}, A), sent: t.sent || 0, title: t.a.title, speaking: V, marks: t.marks.size, heads: t.heads.length, drifted: t.drifted, answered: t.answered || 0 } : { open: !1, offered: !ne.hidden, clicks: M }
+state: () => t ? {
+open: !z.hidden,
+cur: t.cur,
+n: t.chunks.length,
+paras: t.paras.length,
+asked: t.asked,
+sheet: !r.hidden,
+done: t.done,
+clicks: M,
+sound: L,
+hue: t.hue,
+layout: z.dataset.layout,
+theme: z.dataset.th,
+accent: z.dataset.acc,
+grp: t.th.group.length,
+settings: Object.assign({}, A),
+sent: t.sent || 0,
+title: t.a.title,
+speaking: V,
+marks: t.marks.size,
+heads: t.heads.length,
+drifted: t.drifted,
+answered: t.answered || 0
+} : { open: !1, offered: !ne.hidden, clicks: M }
 };
 })();
 // end of Still Reading? for articles 0.24.0

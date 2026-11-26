@@ -20,16 +20,32 @@ I cannot check current medical advice from here, so ask a doctor before using sl
 
 (async () => {
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, colorScheme: 'light' });
+  const ctx = await browser.newContext({
+    viewport: { width: 390, height: 780 },
+    deviceScaleFactor: 2,
+    hasTouch: true,
+    isMobile: true,
+    colorScheme: 'light',
+  });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
   const page = await ctx.newPage();
   const mu = Math.log(60 / 250);
-  await page.addInitScript((arg) => {
-    window.__t = 1000; window.__srNow = () => window.__t;
-    localStorage.setItem('still-reading:v1', JSON.stringify({ rev: 1, sessions: 6, pace: { mu: arg.mu, sigma: 0.24 } }));
-    const sample = async (input, o) => { if (o && o.onText) o.onText({ text: arg.answer }); return { text: arg.answer, truncated: false }; };
-    window.claude = { use: (name) => Promise.resolve(name === 'sample' ? sample : null) };
-  }, { mu, answer: ANSWER });
+  await page.addInitScript(
+    (arg) => {
+      window.__t = 1000;
+      window.__srNow = () => window.__t;
+      localStorage.setItem(
+        'still-reading:v1',
+        JSON.stringify({ rev: 1, sessions: 6, pace: { mu: arg.mu, sigma: 0.24 } }),
+      );
+      const sample = async (input, o) => {
+        if (o && o.onText) o.onText({ text: arg.answer });
+        return { text: arg.answer, truncated: false };
+      };
+      window.claude = { use: (name) => Promise.resolve(name === 'sample' ? sample : null) };
+    },
+    { mu, answer: ANSWER },
+  );
   await page.goto(file);
   await page.waitForTimeout(300);
   await page.fill('#ask-text', 'Why do we get jet lag?');
@@ -37,13 +53,23 @@ I cannot check current medical advice from here, so ask a doctor before using sl
   await page.screenshot({ path: path.join(shots, '30-fit-ask.png') });
   await page.click('#ask-start');
   await page.waitForTimeout(500);
-  const info = await page.evaluate(() => ({ brief: window.__sr.session ? null : null, loads: window.__sr.session.chunks.map((c) => c.load), words: window.__sr.session.chunks.reduce((a, c) => a + c.words, 0), hint: document.querySelector('#text .hint').textContent.slice(0, 60) }));
+  const info = await page.evaluate(() => ({
+    brief: window.__sr.session ? null : null,
+    loads: window.__sr.session.chunks.map((c) => c.load),
+    words: window.__sr.session.chunks.reduce((a, c) => a + c.words, 0),
+    hint: document.querySelector('#text .hint').textContent.slice(0, 60),
+  }));
   console.log(info.words, 'words;', info.hint);
   await page.screenshot({ path: path.join(shots, '31-fit-reader.png') });
   const rng = C.mulberry32(11);
   const gauss = () => Math.sqrt(-2 * Math.log(rng() || 1e-9)) * Math.cos(2 * Math.PI * rng());
   for (let i = 0; i < info.loads.length; i++) {
-    await page.evaluate((ms) => { window.__t += ms; }, 350 + 1000 * Math.exp(mu + Math.log(info.loads[i]) + 0.16 * gauss()));
+    await page.evaluate(
+      (ms) => {
+        window.__t += ms;
+      },
+      350 + 1000 * Math.exp(mu + Math.log(info.loads[i]) + 0.16 * gauss()),
+    );
     await page.click('#next');
     if (await page.isVisible('#sheet')) await page.click('#ans-on');
   }

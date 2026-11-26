@@ -12,7 +12,13 @@ const MAX_LINE = 120;
 const MAX_FILE = 300;
 const LAYERS = ['core', 'reader', 'app', 'article', 'feed'];
 // which layers each layer may import from (its own folder is always allowed)
-const ALLOWED = { core: [], reader: ['core'], app: ['core', 'reader'], article: ['core', 'reader'], feed: ['core', 'reader'] };
+const ALLOWED = {
+  core: [],
+  reader: ['core'],
+  app: ['core', 'reader'],
+  article: ['core', 'reader'],
+  feed: ['core', 'reader'],
+};
 const showAll = process.argv.includes('--all');
 
 function files(dir) {
@@ -33,7 +39,8 @@ function layerOf(rel) {
 
 function importsOf(text) {
   const out = [];
-  const re = /\b(?:import|export)\s[^'"`;]*?\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(?\s*['"]([^'"]+)['"]|\brequire\s*\(\s*['"]([^'"]+)['"]/g;
+  const re =
+    /\b(?:import|export)\s[^'"`;]*?\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(?\s*['"]([^'"]+)['"]|\brequire\s*\(\s*['"]([^'"]+)['"]/g;
   for (const m of text.matchAll(re)) out.push(m[1] || m[2] || m[3]);
   return out;
 }

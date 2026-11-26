@@ -11,7 +11,20 @@ export async function pagesOf(file) {
     const pg = await doc.getPage(n);
     const vp = pg.getViewport({ scale: 1 });
     const tc = await pg.getTextContent();
-    pages.push({ w: vp.width, h: vp.height, items: tc.items.filter((it) => Math.abs(it.transform[1]) < 0.01 && Math.abs(it.transform[2]) < 0.01).map((it) => ({ s: it.str, x: it.transform[4], y: it.transform[5], h: it.height, w: it.width, eol: it.hasEOL })) });
+    pages.push({
+      w: vp.width,
+      h: vp.height,
+      items: tc.items
+        .filter((it) => Math.abs(it.transform[1]) < 0.01 && Math.abs(it.transform[2]) < 0.01)
+        .map((it) => ({
+          s: it.str,
+          x: it.transform[4],
+          y: it.transform[5],
+          h: it.height,
+          w: it.width,
+          eol: it.hasEOL,
+        })),
+    });
   }
   return pages;
 }

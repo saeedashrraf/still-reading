@@ -38,7 +38,8 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sr-bundle-'));
 try {
   fs.copyFileSync(script, path.join(dir, 'article.js'));
   fs.writeFileSync(path.join(dir, 'core.js'), '');
-  for (const f of ['manifest.json', 'background.js']) fs.copyFileSync(path.join(root, 'extension', f), path.join(dir, f));
+  for (const f of ['manifest.json', 'background.js'])
+    fs.copyFileSync(path.join(root, 'extension', f), path.join(dir, f));
   fs.cpSync(path.join(root, 'extension', 'icons'), path.join(dir, 'icons'), { recursive: true });
   const run = spawnSync(process.execPath, [path.join(root, 'test', 'article.js')], {
     env: { ...process.env, SR_DIR: dir },
