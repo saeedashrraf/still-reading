@@ -1,14 +1,14 @@
 // Checks for the article reader, run against a stand-in news page. It has not been run against real news sites.
 const path = require('path'); const fs = require('fs'); const http = require('http');
 const { chromium } = require('/opt/npm-tools/node_modules/playwright');
-const dir = path.join(__dirname, '..', 'extension');
+const dir = process.env.SR_DIR || path.join(__dirname, '..', 'extension'); // SR_DIR: run every check against another build, such as the bundled userscript
 let checks = 0, problems = 0;
 const check = (ok, msg) => { checks++; if (!ok) { problems++; console.log('  PROBLEM: ' + msg); } };
 const server = http.createServer((req, res) => {
   if (req.url.startsWith('/pic/')) { res.setHeader('content-type', 'image/svg+xml'); return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"><rect width="800" height="450" fill="#89a"/></svg>'); }
   res.setHeader('content-type', 'text/html');
   if (req.url.startsWith('/strict')) res.setHeader('content-security-policy', "default-src 'self'; style-src 'self'; script-src 'self' 'unsafe-inline'; require-trusted-types-for 'script'");
-  res.end(fs.readFileSync(path.join(__dirname, 'fixtures', req.url.startsWith('/shop') ? 'shop.html' : req.url.startsWith('/arch') ? 'arch.html' : req.url.startsWith('/long') ? 'long.html' : 'news.html')));
+  res.end(fs.readFileSync(path.join(__dirname, 'fixtures', req.url.startsWith('/shop') ? 'shop.html' : req.url.startsWith('/arch') ? 'arch.html' : req.url.startsWith('/long') ? 'long.html' : req.url.startsWith('/video') ? 'video.html' : 'news.html')));
 });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -344,7 +344,7 @@ const server = http.createServer((req, res) => {
     check(/^Sentence 3 /.test(a1.hd) && a1.card && a1.row && a1.dot === 12 && a1.readDot === 'rgb(180, 185, 194)' && /^3 \/ \d+ · \d+ min left$/.test(a1.place) && a1.ahead === 'true,true', 'the sentence you are on should be a card with its header, read sentences quiet rows with grey dots, sections ahead greyed: ' + JSON.stringify(a1));
     await sh(page, (r) => [...r.querySelectorAll('.tab')].find((b) => b.textContent === 'Aa').click());
     const p0 = await sh(page, (r) => ({ rows: [...r.querySelectorAll('.panel .set > span:first-child')].map((x) => x.textContent).join(), th: [...r.querySelectorAll('.swt[data-th]')].map((b) => b.dataset.th + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(), acc: [...r.querySelectorAll('.swt[data-acc]')].map((b) => b.dataset.acc + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(), oneRow: new Set([...r.querySelectorAll('.swt[data-th]')].map((b) => Math.round(b.getBoundingClientRect().top))).size, colours: !!r.querySelector('#hl-colours') }));
-    check(/^Theme,Accent,Text size,Layout,Long sentences,/.test(p0.rows) && p0.th === 'paper*,cream,sage,mist,graphite,night' && p0.acc === 'ink*,sun,apricot,fern,mint,lilac' && p0.oneRow === 1 && !p0.colours, 'Aa in the thread should offer themes, accents and long sentences, with no Changing colours: ' + JSON.stringify(p0));
+    check(/^Theme,Accent,Text size,Layout,Each step,/.test(p0.rows) && p0.th === 'paper*,cream,sage,mist,graphite,night' && p0.acc === 'ink*,sun,apricot,fern,mint,lilac' && p0.oneRow === 1 && !p0.colours, 'Aa in the thread should offer themes, accents and long sentences, with no Changing colours: ' + JSON.stringify(p0));
     await sh(page, (r) => r.querySelector('.swt[data-th="night"]').click());
     await sh(page, (r) => r.querySelector('.swt[data-acc="fern"]').click());
     const n0 = await sh(page, (r) => ({ th: r.querySelector('.root').dataset.th, bg: getComputedStyle(r.querySelector('.root')).backgroundColor, dot: getComputedStyle(r.querySelector('.th-dot')).backgroundColor, next: getComputedStyle(r.querySelector('.nb.cta')).backgroundColor, ink: getComputedStyle(r.querySelector('.chunk.is-current')).color }));
@@ -354,8 +354,11 @@ const server = http.createServer((req, res) => {
     await sh(page, (r) => r.querySelector('#aid-focus').click());
     await sh(page, (r) => [...r.querySelectorAll('.tab')].find((b) => b.textContent === 'Aa').click());
     await page.waitForTimeout(400);
-    const fz = await sh(page, (r) => ({ row: getComputedStyle(r.querySelector('.chunk.is-read')).opacity, card: getComputedStyle(r.querySelector('.chunk.is-current')).opacity, border: getComputedStyle(r.querySelector('.chunk.is-current')).borderTopColor }));
-    check(Number(fz.row) < 0.3 && fz.card === '1' && fz.border === 'rgb(21, 24, 29)', 'focus in the thread should fade everything but the card and outline it in the accent: ' + JSON.stringify(fz));
+    const fz = await sh(page, (r) => { const alpha = (c) => { const m = /\/\s*([\d.]+)\s*\)$/.exec(c) || /rgba\([^)]*,\s*([\d.]+)\)/.exec(c); return m ? Number(m[1]) : 1; }; const row = r.querySelector('.chunk.is-read'); return { row: alpha(getComputedStyle(row).color), dot: alpha(getComputedStyle(row, '::before').backgroundColor) * Number(getComputedStyle(row).opacity), line: getComputedStyle(r.querySelector('.th-dot')).opacity, card: getComputedStyle(r.querySelector('.chunk.is-current')).opacity, border: getComputedStyle(r.querySelector('.chunk.is-current')).borderTopColor }; });
+    await page.evaluate(() => window.__srArticle.shadow.querySelector('.tab.pink').click());
+    check(await sh(page, (r) => { const h = r.querySelector('.card h2'); return !!h && getComputedStyle(h).opacity === '1' && getComputedStyle(h).color === 'rgb(245, 246, 247)'; }), 'focus should not fade the heading of a question sheet');
+    await sh(page, (r) => r.querySelector('#rw-stay').click());
+    check(fz.row < 0.4 && fz.dot === 1 && fz.line === '1' && fz.card === '1' && fz.border === 'rgb(21, 24, 29)', 'focus in the thread should fade the text of everything but the card, keep the line and its dots, and outline the card in the accent: ' + JSON.stringify(fz));
     await sh(page, (r) => [...r.querySelectorAll('.tab')].find((b) => b.textContent === 'Aa').click());
     await sh(page, (r) => r.querySelector('#aid-focus').click());
     await sh(page, (r) => r.querySelector('#layout-flowing').click());
@@ -386,6 +389,94 @@ const server = http.createServer((req, res) => {
     await page.evaluate(() => { window.__t += 6000; window.__srArticle.step(1); });
     check(await sh(page, (r) => !r.querySelector('.chunk.grp')), 'leaving the sentence should close it back into rows');
     check(errors.length === 0, 'no errors with long sentences: ' + errors.join(' / '));
+    await ctx.close();
+  }
+  {
+    // a dark phone, and settings saved by the version before the thread
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, colorScheme: 'dark' });
+    const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+    await page.goto(base + '/news');
+    await page.evaluate(() => { window.__t = 0; window.__srNow = () => window.__t; window.__saved = []; window.GM = { getValue: async () => JSON.stringify({ v: 2, layout: 'flowing', focus: true, size: 5, name: '', sweep: false }), setValue: async (k, v) => { window.__saved.push(v); } }; });
+    await page.addScriptTag({ path: path.join(dir, 'core.js') }); await page.addScriptTag({ path: path.join(dir, 'article.js') });
+    await page.waitForTimeout(150);
+    await page.evaluate(() => window.__srArticle.open());
+    await page.waitForTimeout(300);
+    const d0 = await sh(page, (r) => ({ th: r.querySelector('.root').dataset.th, layout: r.querySelector('.root').dataset.layout, focus: r.querySelector('.root').dataset.focus, bg: getComputedStyle(r.querySelector('.root')).backgroundColor, ink: getComputedStyle(r.querySelector('.band h1')).color, card: getComputedStyle(r.querySelector('.band h1')).backgroundColor }));
+    const set0 = await page.evaluate(() => window.__srArticle.state().settings);
+    check(d0.th === 'graphite' && d0.bg === 'rgb(18, 20, 24)' && d0.ink === 'rgb(236, 238, 241)' && d0.card === 'rgb(27, 30, 36)', 'on a dark phone, with no theme chosen, the reader should open in Graphite: ' + JSON.stringify(d0));
+    check(d0.layout === 'thread' && d0.focus === '0' && set0.size === 5 && set0.v === 3, 'settings saved before the thread should move to it once, with focus off and the rest kept: ' + JSON.stringify([d0.layout, d0.focus, set0.size, set0.v]));
+    await sh(page, (r) => [...r.querySelectorAll('.tab')].find((b) => b.textContent === 'Aa').click());
+    await sh(page, (r) => r.querySelector('#layout-flowing').click());
+    check(await page.evaluate(() => { const last = JSON.parse(window.__saved[window.__saved.length - 1] || '{}'); return last.layout === 'flowing' && last.v === 3; }), 'choosing Paragraphs afterwards should be saved, and not be moved back');
+    check(errors.length === 0, 'no errors on a dark phone: ' + errors.join(' / '));
+    await ctx.close();
+  }
+  console.log('G. videos, the paragraph panel, and steps of a few words');
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+    await page.goto(base + '/video');
+    await page.evaluate(() => { window.__t = 0; window.__srNow = () => window.__t; });
+    await page.addScriptTag({ path: path.join(dir, 'core.js') }); await page.addScriptTag({ path: path.join(dir, 'article.js') });
+    const kinds = await page.evaluate(() => window.__srArticle.extract().blocks.filter((b) => b.type === 'video' || b.type === 'frame').map((b) => b.type + ':' + (b.src || '').replace(/^https?:\/\/[^/]+/, '') + ':' + (b.text || b.title || '').slice(0, 12)));
+    check(kinds.join() === 'video:/clip.mp4:The vote, as,frame:/embed/abc123XYZ_0:The bridge i,video::', 'a video file, a video player frame and a streamed video should be found, and other frames left out: ' + kinds.join());
+    await page.evaluate(() => window.__srArticle.open());
+    await page.waitForTimeout(300);
+    const v = await sh(page, (r) => { const vd = r.querySelector('figure.vid video'), fr = r.querySelector('figure.vid iframe'), out = r.querySelector('.vid-out'); return { video: vd && vd.controls && /\/clip\.mp4$/.test(vd.src) && /poster$/.test(vd.poster) && vd.getBoundingClientRect().width > 250, cap: r.querySelector('figure.vid figcaption').textContent, frame: fr && /youtube-nocookie\.com\/embed\/abc123XYZ_0$/.test(fr.src) && Math.abs(fr.getBoundingClientRect().width / fr.getBoundingClientRect().height - 16 / 9) < 0.05, frames: r.querySelectorAll('iframe').length, out: out && /Video/.test(out.textContent) && /stream/.test(out.style.backgroundImage) }; });
+    check(v.video && /^The vote, as broadcast/.test(v.cap) && v.frame && v.frames === 1 && v.out, 'the reader should show the video with its controls, poster and caption, the player frame at 16:9, and a way back to a video it cannot move: ' + JSON.stringify(v));
+    await sh(page, (r) => r.querySelector('.vid-out').click());
+    check(await page.evaluate(() => !window.__srArticle.state().open), 'tapping a video the reader cannot play should close the reader at that video');
+    // the paragraph you are in
+    await page.evaluate(() => window.__srArticle.open());
+    for (let i = 0; i < 3; i++) await page.evaluate(() => { window.__t += 5000; window.__srArticle.step(1); });
+    await page.waitForTimeout(350);
+    const pp = await sh(page, (r) => { const lit = r.querySelector('.para.is-lit'), other = r.querySelector('.para:not(.is-lit)'); const panel = getComputedStyle(lit, '::after'), mate = lit.querySelector('.chunk:not(.is-current)'); return { panel: panel.backgroundColor, none: getComputedStyle(other, '::after').content, page: getComputedStyle(r.querySelector('.root')).backgroundColor, card: getComputedStyle(lit.querySelector('.chunk.is-current')).backgroundColor, mate: mate && getComputedStyle(mate).color, far: getComputedStyle(other.querySelector('.chunk')).color, wider: lit.getBoundingClientRect().width + 18 }; });
+    check(pp.panel !== pp.page && pp.panel !== pp.card && pp.panel !== 'rgba(0, 0, 0, 0)' && pp.none === 'none' && pp.mate && pp.mate !== pp.far, 'the paragraph you are in should sit on its own panel, between the page and the card, with its sentences darker than the rest: ' + JSON.stringify(pp));
+    await page.screenshot({ path: '/home/claude/article-para.jpg', type: 'jpeg', quality: 85 });
+    // steps of a few words
+    await sh(page, (r) => [...r.querySelectorAll('.tab')].find((b) => b.textContent === 'Aa').click());
+    check(await sh(page, (r) => ['parts-fine', 'parts-split', 'parts-whole'].map((id) => r.querySelector('#' + id).getAttribute('aria-pressed')).join() === 'false,true,false'), 'Each step should offer a few words, long sentences in parts (the start) and a whole sentence');
+    const was = await page.evaluate(() => { const A = window.__srArticle; return { n: A.state().n, cur: A.state().cur, text: A.shadow.querySelector('.chunk.is-current').textContent.trim() }; });
+    await sh(page, (r) => r.querySelector('#parts-fine').click());
+    const live = await page.evaluate(() => { const A = window.__srArticle, r = A.shadow; return { n: A.state().n, cur: A.state().cur, text: r.querySelector('.chunk.is-current').textContent.trim(), pressed: r.querySelector('#parts-fine').getAttribute('aria-pressed'), note: !!r.querySelector('#parts-note'), words: r.querySelector('#words-now').textContent, panel: !r.querySelector('.panel').hidden, read: r.querySelectorAll('.chunk.is-read').length }; });
+    check(live.pressed === 'true' && !live.note && live.words === '6' && live.panel && live.n > was.n * 2 && live.cur > was.cur && was.text.startsWith(live.text) && live.read === live.cur, 'choosing A few words should cut the article again at once, keep you at the same words, and show six words with Fewer and More: ' + JSON.stringify([was, live]));
+    await sh(page, (r) => r.querySelector('#words-up').click());
+    await sh(page, (r) => r.querySelector('#words-down').click()); await sh(page, (r) => r.querySelector('#words-down').click());
+    check(await sh(page, (r) => r.querySelector('#words-now').textContent === '5') && await page.evaluate(() => window.__srArticle.state().settings.words === 5), 'Fewer and More should change the number of words, and it should be remembered');
+    const n0 = was.n;
+    await page.evaluate(() => { window.__srArticle.close(); window.__srArticle.open(); });
+    for (let i = 0; i < 2; i++) await page.evaluate(() => { window.__t += 3000; window.__srArticle.step(1); });
+    await page.waitForTimeout(350);
+    const fw = await page.evaluate(() => { const A = window.__srArticle, r = A.shadow; const lens = [...r.querySelectorAll('.chunk')].map((c) => c.textContent.trim().split(/\s+/).length); const g = [...r.querySelectorAll('.chunk.grp')]; return { n: A.state().n, max: Math.max(...lens), parts: g.length, lit: g.filter((e) => e.classList.contains('is-current')).length, litWords: (r.querySelector('.chunk.is-current') || { textContent: '' }).textContent.trim().split(/\s+/).length, hd: g[0] && g[0].dataset.hd, joined: g.map((e) => e.textContent.trim()).join(' ').slice(0, 60) }; });
+    check(fw.n > n0 * 2 && fw.max <= 6 && fw.parts >= 2 && fw.lit === 1 && fw.litWords <= 6 && /part 2 of \d+/.test(fw.hd || ''), 'with A few words set to five, each step should light a phrase of at most five or six words, the sentence staying together as one card: ' + JSON.stringify(fw) + ' was ' + n0);
+    await page.screenshot({ path: '/home/claude/article-fewwords.jpg', type: 'jpeg', quality: 85 });
+    await page.evaluate(() => window.__srArticle.close());
+    const ttl = await page.evaluate(() => { const h = document.createElement('h1'); h.textContent = 'static01.nyt.com is blocked'; document.body.insertBefore(h, document.body.firstChild); return window.__srArticle.extract().title; });
+    check(/^City council votes/.test(ttl), 'a notice left by a blocked resource should not be taken for the headline: ' + ttl);
+    check(errors.length === 0, 'no errors with videos and short steps: ' + errors.join(' / '));
+    await ctx.close();
+  }
+  console.log('F. the bundled userscript, run as a userscript manager runs it');
+  {
+    const file = path.join(__dirname, '..', 'dist', 'still-reading-article.user.js');
+    const code = fs.readFileSync(file, 'utf8');
+    check(!/[^\x09\x0A\x20-\x7E]/.test(code), 'the userscript should be plain ASCII, so nothing on the way to the phone can drop or re-encode a character');
+    check(/^\/\/ ==UserScript==\n/.test(code) && /\n\/\/ @version +\d+\.\d+\.\d+\n/.test(code) && /\n\/\/ ==\/UserScript==\n/.test(code), 'it should open with a userscript header');
+    // what a tool that removes invisible characters or re-encodes the file would leave must still parse
+    let parses = true; try { new Function('GM', code.replace(/[­​﻿ ]/g, '')); new Function('GM', Buffer.from(code, 'utf8').toString('latin1')); } catch (e) { parses = false; }
+    check(parses, 'it should still parse after invisible characters are stripped or the file is read in another encoding');
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+    await page.goto(base + '/news');
+    await page.evaluate((src) => { const store = {}; const GM = { getValue: async (k, d) => (k in store ? store[k] : d), setValue: async (k, v) => { store[k] = v; }, deleteValue: async (k) => { delete store[k]; }, xmlHttpRequest() {} }; new Function('GM', 'GM_xmlhttpRequest', src).call(window, GM, () => {}); }, code);
+    await page.waitForTimeout(1200);
+    const offer = await sh(page, (r) => { const b = [...r.querySelectorAll('button')].find((x) => x.getBoundingClientRect().width > 0 && /^Read/.test(x.textContent)); if (!b) return null; const q = b.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; });
+    check(!!offer, 'the bundled script should offer Read on an article');
+    if (offer) { await page.touchscreen.tap(offer.x, offer.y); await page.waitForTimeout(600); }
+    for (let i = 0; i < 3; i++) { const nx = await sh(page, (r) => { const b = [...r.querySelectorAll('.nb')].find((x) => /Next/.test(x.textContent)); const q = b.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; }); await page.touchscreen.tap(nx.x, nx.y); await page.waitForTimeout(700); }
+    const b0 = await sh(page, (r) => ({ cur: window.__srArticle.state().cur, layout: r.querySelector('.root').dataset.layout, hd: (r.querySelector('.chunk.is-current') || {}).dataset && r.querySelector('.chunk.is-current').dataset.hd, place: r.querySelector('.place').textContent }));
+    check(b0.cur === 2 && b0.layout === 'thread' && /^Sentence 3 {2}· {2}¶\d/.test(b0.hd || '') && /^3 \/ \d+ · \d+ min left$/.test(b0.place), 'tapping Read and Next in the bundled script should read in the thread, with its signs intact: ' + JSON.stringify(b0));
+    check(errors.length === 0, 'no errors from the bundled script: ' + errors.join(' / '));
     await ctx.close();
   }
   await browser.close(); server.close();

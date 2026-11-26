@@ -347,7 +347,7 @@
   function startSession(text, title, ask, source, note, extra) {
     // an answer that opens with its own title as a heading would show the title twice
     if (title) text = text.replace(/^\s*#{1,3}[ \t]*([^\n]+)\n/, (m, t) => (t.trim() === title.trim() ? '' : m));
-    const parsed = C.parse(text, { maxWords: layoutNow() === 'thread' && loadStore().parts !== false ? 28 : 45 }); // the thread shows a long sentence in parts
+    const parsed = C.parse(text, cutOptions());
     const chunks = parsed.chunks;
     const need = source === 'ask' || source === 'chat' || source === 'paper' || extra ? 1 : 12;
     if (extra) note = `Claude shortened this from ${extra.before} sentences to ${chunks.length}. A shorter version leaves things out. Help brings the full text back.`;
@@ -374,6 +374,7 @@
       lastAsk: -99, lastAskFlagged: false, cooldown: 6, nextControl: 0, rng: C.mulberry32(seed), sheet: null,
     };
     S.nextControl = S.warmup + 2 + Math.floor(S.rng() * 6);
+    S.cutKey = JSON.stringify(cutOptions());
     renderText(layoutNow());
     $('noted-chip').hidden = true;
     S.onTitle = !!title && !window.__srSkipTitle; // the title is the first thing read: the first Next moves on to the first sentence
@@ -401,8 +402,8 @@
     const majors = S.blocks.filter((x) => x.type === 'h' && (x.level || 2) < 3).length;
     let major = 0;
     let paraNo = 0;
-    S.where = [];
-    S.suffix = null;
+    S.where = []; // per sentence: [paragraph number, place in the paragraph, sentences in the paragraph]
+    S.wordsFrom = null;
     S.blocks.forEach((b, bi) => {
       if (b.type === 'h') {
         abstract = /^abstract$/i.test(b.text.trim());
@@ -440,13 +441,9 @@
     });
     $('text').innerHTML = h + '<div id="th-fill" aria-hidden="true"></div><div id="th-dot" aria-hidden="true"></div>';
     chunkEls = Array.from($('text').querySelectorAll('.chunk'));
-    sweepEl = null; hueEl = null; nextEl = null; grpEls = [];
-    for (const hd of $('text').querySelectorAll('.sub')) { // the first sentence under each heading, so the thread can grey out the sections to come
-      let n = hd.nextElementSibling;
-      while (n && !n.matches('p, pre')) n = n.nextElementSibling;
-      const c = n ? (n.matches('.chunk') ? n : n.querySelector('.chunk')) : null;
-      hd.dataset.first = c ? c.dataset.i : '-1';
-    }
+    sweepEl = null; hueEl = null;
+    TH.reset();
+    TH.heads = Array.from($('text').querySelectorAll('.sub'), (el) => ({ el, first: toc[Number(el.dataset.h)].first })); // the first sentence under each heading
     toc = toc.filter((e) => e.first >= 0);
     $('toc-btn').hidden = toc.length < 2;
     $('toc-list').innerHTML = toc.map((e, k) => `<li><button type="button" data-toc="${k}" class="${e.level === 3 ? 'l3' : ''}"><span>${inlineHTML(e.text)}</span><span></span></button></li>`).join('');
@@ -462,20 +459,31 @@
     $('reader').dataset.layout = layout;
     for (const b of $('settings').querySelectorAll('[data-layout]')) b.setAttribute('aria-pressed', String(b.dataset.layout === layout));
   }
-  /* reading aids: focus (everything but the lit sentence fades), short lines, slightly wider spacing */
-  const aidOn = (k) => { const v = loadStore()[k]; return k === 'short' || k === 'focus' ? v === true : v !== false; };
+  /* reading aids: focus (everything but where you are fades back), short lines, slightly wider spacing. Wider spacing is the only one on to begin with. */
+  const aidOn = (k) => { const v = loadStore()[k]; return k === 'wide' ? v !== false : v === true; };
   function applyAids() { const r = $('reader'); for (const k of ['focus', 'short', 'wide']) r.dataset[k] = aidOn(k) ? '1' : '0'; }
-  const THEMES = ['paper', 'cream', 'sage', 'mist', 'graphite', 'night'], DARK_THEMES = ['graphite', 'night'];
-  const ACCENTS = ['ink', 'sun', 'apricot', 'fern', 'mint', 'lilac'];
-  const themeNow = () => { const t = loadStore().theme; return THEMES.includes(t) ? t : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'graphite' : 'paper'; };
-  /** The colour theme and accent, chosen under Aa. With no choice made, the page follows the device's light or dark setting. */
+
+  /* colour: six themes and six accents, chosen under Aa. Pink and blue are never offered: they mean "off pace" and "marked". */
+  const THEMES = [ // name, label, page colour, ink colour, dark?
+    ['paper', 'Paper', '#F4F5F7', '#15181D', false], ['cream', 'Cream', '#F3EDE2', '#2B241B', false], ['sage', 'Sage', '#E9EFEA', '#1C2A21', false],
+    ['mist', 'Mist', '#EAEFF6', '#17202C', false], ['graphite', 'Graphite', '#121418', '#ECEEF1', true], ['night', 'Night', '#050506', '#DDE1E7', true],
+  ];
+  const ACCENTS = [['ink', 'Ink', '#15181D'], ['sun', 'Sun', '#FFD93D'], ['apricot', 'Apricot', '#EE8546'], ['fern', 'Fern', '#2E8F5E'], ['mint', 'Mint', '#43CFA0'], ['lilac', 'Lilac', '#7B5CF0']];
+  const chosenTheme = () => THEMES.find((t) => t[0] === loadStore().theme) || null;
+  const devicePrefersDark = () => !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  /** The theme in use: the one chosen, or Paper or Graphite after the device's light or dark setting. */
+  const themeNow = () => (chosenTheme() || [devicePrefersDark() ? 'graphite' : 'paper'])[0];
+  const accentNow = () => (ACCENTS.find((a) => a[0] === loadStore().accent) || ACCENTS[0])[0];
+  function buildSwatches() {
+    $('theme-swatches').innerHTML = THEMES.map(([k, name, bg, ink]) => `<button class="swt" type="button" data-th="${k}" aria-pressed="false" style="--sw:${bg};--sw-ink:${ink}"><i aria-hidden="true">Aa</i><span>${name}</span></button>`).join('');
+    $('accent-swatches').innerHTML = ACCENTS.map(([k, name, c]) => `<button class="swt c" type="button" data-acc="${k}" aria-pressed="false" style="--sw:${c}"><i aria-hidden="true"></i><span>${name}</span></button>`).join('');
+  }
   function applyTheme() {
-    const st = loadStore(), r = document.documentElement;
-    if (THEMES.includes(st.theme)) { r.dataset.theme = DARK_THEMES.includes(st.theme) ? 'dark' : 'light'; r.dataset.th = st.theme; } else { delete r.dataset.theme; delete r.dataset.th; }
-    r.dataset.acc = ACCENTS.includes(st.accent) ? st.accent : 'ink';
-    const t = themeNow();
-    for (const b of document.querySelectorAll('#settings [data-th]')) b.setAttribute('aria-pressed', String(b.dataset.th === t));
-    for (const b of document.querySelectorAll('#settings [data-acc]')) b.setAttribute('aria-pressed', String(b.dataset.acc === r.dataset.acc));
+    const root = document.documentElement, t = chosenTheme();
+    if (t) { root.dataset.theme = t[4] ? 'dark' : 'light'; root.dataset.th = t[0]; } else { delete root.dataset.theme; delete root.dataset.th; }
+    root.dataset.acc = accentNow();
+    for (const b of $('theme-swatches').children) b.setAttribute('aria-pressed', String(b.dataset.th === themeNow()));
+    for (const b of $('accent-swatches').children) b.setAttribute('aria-pressed', String(b.dataset.acc === accentNow()));
   }
   function applySize() {
     const st = loadStore();
@@ -496,10 +504,12 @@
   }
   // Where you are among the headings: shown in the top bar and in Contents.
   function paintWhere(i) {
-    for (const hd of $('text').querySelectorAll('.sub')) hd.classList.toggle('ahead', Number(hd.dataset.first) > i || (!!S.onTitle && i === 0));
     let here = -1;
     toc.forEach((e, k) => { if (e.first <= i) here = k; });
-    $('where-sec').textContent = here >= 0 ? toc[here].text : '';
+    const onTitle = !!S.onTitle && i === 0;
+    $('where-sec').textContent = isThread() ? timeLeft(i, onTitle) : onTitle ? `then ${S.chunks.length} ${plural(S.chunks.length, 'sentence', 'sentences')}` : here >= 0 ? toc[here].text : '';
+    $('count').textContent = onTitle ? 'Title' : isThread() ? `${i + 1} / ${S.chunks.length}` : `${i + 1} of ${S.chunks.length}`;
+    for (const h of TH.heads) h.el.classList.toggle('ahead', onTitle || h.first > i);
     $('toc-list').querySelectorAll('button').forEach((b, k) => {
       const end = k + 1 < toc.length ? toc[k + 1].first : S.chunks.length;
       b.classList.toggle('is-here', k === here);
@@ -513,12 +523,12 @@
     if (!el) return;
     const pr = page.getBoundingClientRect();
     const er = el.getBoundingClientRect();
-    const eb = isThread() && grpEls.length ? grpEls[grpEls.length - 1].getBoundingClientRect().bottom : er.bottom;
     let target = page.scrollTop + (er.top - pr.top) - page.clientHeight * 0.26;
-    if (isThread()) {
-      const y = er.top - pr.top, h = page.clientHeight;
-      if (y >= h * 0.1 && y <= h * 0.52 && eb - pr.top <= h * 0.86) return; // the card moves down the line; the page stays until it nears the bottom
-      target = page.scrollTop + y - h * 0.3;
+    if (isThread()) { // the card moves down the line, and the page only follows when the card nears the bottom (or has left the top)
+      const h = page.clientHeight, top = er.top - pr.top;
+      const bottom = (TH.group.length ? TH.group[TH.group.length - 1].getBoundingClientRect().bottom : er.bottom) - pr.top;
+      if (top >= h * 0.1 && top <= h * 0.52 && bottom <= h * 0.86) return;
+      target = page.scrollTop + top - h * 0.3;
     }
     const topPos = S.cur === 0 && (S.onTitle || !S.title) ? 0 : Math.max(0, target);
     if (typeof page.scrollTo === 'function') page.scrollTo({ top: topPos, behavior: reduceMotion() ? 'auto' : 'smooth' });
@@ -535,78 +545,123 @@
     try { if (S.tracker && S.tracker.ready) { const x = S.tracker.wpm(); if (x > 90 && x < 600) wpm = x; } } catch (e) { /* keep the usual pace */ }
     return 60000 / wpm;
   }
-  /* ---------- the thread layout ---------- */
+  /* ---------- the thread layout ----------
+     The text as a line of sentences. Read and coming sentences are one-line rows with a dot on the line; the sentence you
+     are on opens as a card; the next is shown in full. A long sentence is several steps shown together as one card.
+     All of it is classes on the same elements the page layouts use, so marking, the highlight and the voice work unchanged. */
+  const TH = {
+    next: null,   // the row shown in full after the card
+    group: [],    // the rows making up the card, when the sentence is in parts
+    heads: [],    // { el, first } for each heading
+    reset() { this.next = null; this.group = []; this.heads = []; },
+  };
   const isThread = () => $('text').classList.contains('thread');
-  const layoutNow = () => { const l = loadStore().layout; return l === 'stacked' || l === 'flowing' || l === 'thread' ? l : window.__srPlain ? 'flowing' : 'thread'; }; // __srPlain: tests written for the page layout
-  let nextEl = null, grpEls = [];
-  /** A long sentence is cut where a clause ends, and each part is a step of its own. The card shows all its parts together. */
-  function groupOf(i) {
+  const layoutNow = () => { const l = loadStore().layout; return ['thread', 'flowing', 'stacked'].includes(l) ? l : window.__srPlain ? 'flowing' : 'thread'; }; // __srPlain: tests written for the page layout
+  /** How a text is cut into steps. In the thread: long sentences in parts (the start), whole sentences, or a few words at a time. */
+  const stepSize = () => { const p = loadStore().parts; return layoutNow() !== 'thread' || p === false ? 'whole' : p === 'fine' ? 'fine' : 'parts'; };
+  const cutOptions = () => ({ whole: { maxWords: 45 }, parts: { maxWords: 28 }, fine: { maxWords: fewWords(), minWords: Math.max(1, Math.min(3, fewWords() >> 1)), fine: true } })[stepSize()];
+  const fewWords = () => { const n = loadStore().fewWords; return Number.isInteger(n) && n >= 3 && n <= 12 ? n : 6; }; // "A few words": at most this many in a step
+  /** The first and last step of the sentence that step i is a part of, or null when the sentence is one step. */
+  function partsAround(i) {
     const c = S.chunks[i];
     if (!c || !(c.parts > 1)) return null;
-    let a = i, b = i;
-    while (a > 0 && S.chunks[a - 1].sent === c.sent) a--;
-    while (b < S.chunks.length - 1 && S.chunks[b + 1].sent === c.sent) b++;
-    return a < b ? [a, b] : null;
+    let from = i, to = i;
+    while (from > 0 && S.chunks[from - 1].sent === c.sent) from--;
+    while (to < S.chunks.length - 1 && S.chunks[to + 1].sent === c.sent) to++;
+    return from < to ? [from, to] : null;
   }
-  function headerFor(i) {
+  function cardHeader(i, parts) {
     const c = S.chunks[i];
-    if (!c) return '';
     if (c.kind === 'block') return 'Code or table · not timed';
-    const g = groupOf(i);
-    if (g) return `Sentence ${g[0] + 1}  ·  part ${c.part + 1} of ${c.parts}`;
-    const w = S.where && S.where[i];
-    return !w ? `Sentence ${i + 1}` : w[2] > 1 ? `Sentence ${i + 1}  ·  ¶${w[0]} · ${w[1]} of ${w[2]}` : `Sentence ${i + 1}  ·  ¶${w[0]}`;
+    if (parts) return `Sentence ${parts[0] + 1}  ·  part ${c.part + 1} of ${c.parts}`;
+    const w = S.where[i];
+    return `Sentence ${i + 1}` + (w ? `  ·  ¶${w[0]}` + (w[2] > 1 ? ` · ${w[1]} of ${w[2]}` : '') : '');
   }
-  /** Pink dots where your pace stopped following the text, as the model now sees it. */
+  /** The element the dot sits beside: the title, the first part of a long sentence, or the sentence. */
+  const cardEl = () => (S.onTitle && S.cur === 0 ? $('text').querySelector('.head h1') : TH.group[0] || chunkEls[S.cur]);
+  /** Put the dot beside the card and fill the line down to it. Measured by layout offsets: the card may still be sliding in. */
+  function placeDot() {
+    if (!S || !isThread()) return;
+    const card = cardEl();
+    if (!card) return;
+    let y = card.tagName === 'H1' ? 22 : 12;
+    for (let n = card; n && n !== $('text'); n = n.offsetParent) y += n.offsetTop;
+    y = Math.round(y);
+    $('th-dot').style.top = y + 'px';
+    $('th-fill').style.height = (y + 7) + 'px';
+  }
+  /** The reading record on the line: a pink dot where the pace stopped following the text, as the model sees it now. */
   function paintRecord(i) {
     const T = S.tracker;
     if (!T || !T.ready) return;
-    let s;
-    try { s = T.compute(); } catch (e) { return; }
-    for (let j = Math.max(0, i - 30); j <= Math.min(i, s.N - 1); j++) {
+    let seen;
+    try { seen = T.compute(); } catch (e) { return; }
+    for (let j = Math.max(0, i - 30); j <= Math.min(i, seen.N - 1); j++) { // a new time can change the reading of the sentences just before it
       const ob = T.obs[j];
-      if (chunkEls[j]) chunkEls[j].classList.toggle('is-off', !!ob && ob.kind === 'read' && s.smoothed[j] >= T.o.offAt);
+      if (chunkEls[j]) chunkEls[j].classList.toggle('is-off', !!ob && ob.kind === 'read' && seen.smoothed[j] >= T.o.offAt);
     }
   }
-  /** The dot on the line sits beside the card; the line is filled down to it. */
-  function placeDot(el) {
-    const dot = $('th-dot'), fill = $('th-fill');
-    if (!dot || !el || !isThread()) return;
-    let y = 0; // offsets, not screen positions: the card may still be sliding in
-    for (let n = el; n && n !== $('text'); n = n.offsetParent) y += n.offsetTop;
-    y = Math.round(y + (el.tagName === 'H1' ? 22 : 12));
-    dot.style.top = y + 'px';
-    fill.style.height = (y + 7) + 'px';
-  }
-  const cardEl = () => (S.onTitle && S.cur === 0 ? $('text').querySelector('.head h1') : grpEls.length ? grpEls[0] : chunkEls[S.cur]);
   function paintThread(i, onTitle) {
-    if (nextEl) { nextEl.classList.remove('is-next'); nextEl = null; }
-    for (const e of grpEls) e.classList.remove('grp', 'grp-first', 'grp-last');
-    grpEls = [];
+    if (TH.next) TH.next.classList.remove('is-next');
+    for (const el of TH.group) el.classList.remove('grp', 'grp-first', 'grp-last');
+    TH.next = null; TH.group = [];
     if (!S || !isThread()) return;
-    const g = onTitle ? null : groupOf(i);
-    if (g) {
-      for (let j = g[0]; j <= g[1]; j++) { chunkEls[j].classList.add('grp'); grpEls.push(chunkEls[j]); }
-      chunkEls[g[0]].classList.add('grp-first');
-      chunkEls[g[1]].classList.add('grp-last');
+    const parts = onTitle ? null : partsAround(i);
+    if (parts) {
+      TH.group = chunkEls.slice(parts[0], parts[1] + 1);
+      for (const el of TH.group) el.classList.add('grp');
+      TH.group[0].classList.add('grp-first');
+      TH.group[TH.group.length - 1].classList.add('grp-last');
     }
-    const nx = onTitle ? chunkEls[0] : chunkEls[(g ? g[1] : i) + 1];
-    if (nx) { nx.classList.add('is-next'); nextEl = nx; }
-    if (!onTitle && chunkEls[i]) (g ? chunkEls[g[0]] : chunkEls[i]).dataset.hd = headerFor(i);
+    TH.next = (onTitle ? chunkEls[0] : chunkEls[(parts ? parts[1] : i) + 1]) || null;
+    if (TH.next) TH.next.classList.add('is-next');
+    if (!onTitle && chunkEls[i]) (TH.group[0] || chunkEls[i]).dataset.hd = cardHeader(i, parts);
     paintRecord(i);
-    placeDot(cardEl());
+    placeDot();
   }
+  /** "· 4 min left", from the words still to come and your pace: measured once the tracker has it, the estimate until then. */
   function timeLeft(i, onTitle) {
-    if (!S.suffix) { S.suffix = new Array(S.chunks.length + 1).fill(0); for (let j = S.chunks.length - 1; j >= 0; j--) S.suffix[j] = S.suffix[j + 1] + (S.chunks[j].words || 0); }
-    const words = S.suffix[onTitle ? 0 : Math.max(0, i)];
-    let wpm = S.predicted > 0 ? S.suffix[0] / (S.predicted / 60) : 230;
-    try { if (S.tracker && S.tracker.ready) { const x = S.tracker.wpm(); if (x > 90 && x < 600) wpm = x; } } catch (e) { /* keep the estimate */ }
+    if (!S.wordsFrom) { S.wordsFrom = new Array(S.chunks.length + 1).fill(0); for (let j = S.chunks.length - 1; j >= 0; j--) S.wordsFrom[j] = S.wordsFrom[j + 1] + (S.chunks[j].words || 0); }
+    const words = S.wordsFrom[onTitle ? 0 : Math.max(0, i)];
     if (!words) return '';
-    const m = Math.max(1, Math.round(words / Math.max(60, wpm)));
-    return onTitle ? `· ${m} min read` : `· ${m} min left`;
+    let wpm = S.predicted > 0 ? S.wordsFrom[0] / (S.predicted / 60) : 230;
+    try { if (S.tracker && S.tracker.ready) { const x = S.tracker.wpm(); if (x > 90 && x < 600) wpm = x; } } catch (e) { /* keep the estimate */ }
+    return `· ${Math.max(1, Math.round(words / Math.max(60, wpm)))} min ${onTitle ? 'read' : 'left'}`;
   }
-  function paintSweep(i, onTitle) { paintSweep0(i, onTitle); }
-  function paintSweep0(i, onTitle) {
+  /** A change of step size (or of layout, which also sets it) takes effect at once: the text is cut again and you stay at
+   *  the same words. Sentences already passed are not timed again, so their dots are plain grey from here.
+   *  While a voice is reading, or a sheet is open, it waits for the next text. Returns whether it re-cut. */
+  function recutIfNeeded() {
+    if (!S || S.done || S.cutKey === JSON.stringify(cutOptions())) return false;
+    if (S.sheet || VOICE.on) { $('parts-note').hidden = false; return false; }
+    const startOf = (cs, i) => { let w = 0; for (let k = 0; k < i; k++) w += cs[k].words; return w; };
+    const at = startOf(S.chunks, S.cur), marked = [...S.notes].map((i) => startOf(S.chunks, i)), onTitle = !!S.onTitle && S.cur === 0;
+    const parsed = C.parse(S.text, cutOptions());
+    const find = (w) => { let sum = 0; for (const c of parsed.chunks) { sum += c.words; if (sum > w) return c.i; } return parsed.chunks.length - 1; };
+    const cur = find(at);
+    S.chunks = parsed.chunks; S.blocks = parsed.blocks; S.cutKey = JSON.stringify(cutOptions());
+    S.tracker = new C.Tracker(S.chunks, S.tracker.o);
+    S.notes = new Set(marked.map(find));
+    S.rereads = new Array(S.chunks.length).fill(0); S.rephrased = new Set(); S.untimed = new Set(); S.figured = new Set();
+    S.predicted = C.expectedSeconds(S.chunks, S.predMu);
+    for (let k = 0; k < cur; k++) S.tracker.record(k, 0, S.chunks[k].kind === 'block' ? 'aside' : 'skip');
+    S.maxSeen = cur - 1; S.lastAsk = cur; S.onTitle = onTitle;
+    renderText(layoutNow());
+    for (const j of S.notes) if (chunkEls[j]) chunkEls[j].classList.add('is-noted');
+    setCurrent(onTitle ? 0 : cur);
+    paintHl(); $('parts-note').hidden = true;
+    $('settings').hidden = false; $('aa').setAttribute('aria-expanded', 'true'); // renderText closes the panels; this one is in use
+    return true;
+  }
+  /** After a setting changes how the text is drawn: repaint where you are in the layout now showing. */
+  function repaintHere() {
+    if (!S) return;
+    const onTitle = !!S.onTitle && S.cur === 0;
+    paintSweep(S.cur, onTitle); paintThread(S.cur, onTitle); paintWhere(S.cur); paintHl();
+    scrollToCurrent();
+  }
+
+  function paintSweep(i, onTitle) {
     const st = loadStore();
     const key = S.title + '|' + i + '|' + onTitle;
     if (key !== hueFor) { hueFor = key; hueAt = (hueAt + 1) % HUES.length; }
@@ -664,7 +719,6 @@
     if (was && was !== now) was.classList.remove('is-here');
     if (now) now.classList.add('is-here');
     paintWhere(i);
-    if (onTitle) $('where-sec').textContent = `then ${n} ${plural(n, 'sentence', 'sentences')}`; // not in any section yet
     paintThread(i, onTitle);
     scrollToCurrent();
     const done = Math.max(S.maxSeen + 1, 0);
@@ -672,8 +726,6 @@
     $('progress-fill').style.setProperty('--p', ((100 * done) / n).toFixed(1) + '%');
     $('progress').setAttribute('aria-valuemax', String(n));
     $('progress').setAttribute('aria-valuenow', String(done));
-    $('count').textContent = onTitle ? 'Title' : isThread() ? `${i + 1} / ${n}` : `${i + 1} of ${n}`;
-    if (isThread()) $('where-sec').textContent = timeLeft(i, onTitle);
     $('back').disabled = i === 0 && (onTitle || !S.title);
     $('next').textContent = i === n - 1 ? 'Finish' : 'Next';
     S.enter = clock();
@@ -1521,11 +1573,10 @@
   }, { passive: false });
 
   $('settings').addEventListener('click', (e) => {
-    const sw = e.target.closest('.swt');
-    if (sw) {
+    const swatch = e.target.closest('.swt');
+    if (swatch) {
       const st = loadStore();
-      if (sw.dataset.th) st.theme = sw.dataset.th;
-      if (sw.dataset.acc) st.accent = sw.dataset.acc;
+      if (swatch.dataset.th) st.theme = swatch.dataset.th; else st.accent = swatch.dataset.acc;
       saveStore(st);
       applyTheme();
       return;
@@ -1547,18 +1598,25 @@
       paintSweep(S.cur, !!S.onTitle && S.cur === 0);
       return;
     }
-    if (b.id === 'parts-split' || b.id === 'parts-whole') {
-      store.parts = b.id === 'parts-split';
-      saveStore(store);
-      paintHl();
-      $('parts-note').hidden = false; // the text is cut into steps when it opens
-      return;
-    }
     if (b.id === 'aid-focus' || b.id === 'aid-short' || b.id === 'aid-wide') {
       const k = b.id.slice(4);
       store[k] = !aidOn(k);
       saveStore(store);
-      applyAids(); paintHl(); placeDot(isThread() ? cardEl() : null); scrollToCurrent();
+      applyAids(); paintHl(); placeDot(); scrollToCurrent(); // focus enlarges the card a little
+      return;
+    }
+    if (b.id === 'words-down' || b.id === 'words-up') {
+      store.fewWords = clamp(fewWords() + (b.id === 'words-up' ? 1 : -1), 3, 12);
+      saveStore(store);
+      paintHl();
+      recutIfNeeded();
+      return;
+    }
+    if (b.id === 'parts-split' || b.id === 'parts-whole' || b.id === 'parts-fine') {
+      store.parts = b.id === 'parts-fine' ? 'fine' : b.id === 'parts-split';
+      saveStore(store);
+      paintHl();
+      recutIfNeeded();
       return;
     }
     if (b.id === 'hl-sweep' || b.id === 'hl-colours' || b.id === 'hl-voice') {
@@ -1580,21 +1638,17 @@
       store.size2 = clamp(applySize() + (b.id === 'size-up' ? 1 : -1), 0, SIZES.length - 1);
       saveStore(store);
       applySize();
-      placeDot(isThread() ? cardEl() : null);
+      placeDot();
       scrollToCurrent();
       return;
     }
     store.layout = b.dataset.layout;
     saveStore(store);
     applyLayout(b.dataset.layout);
-    { const onT = !!S.onTitle && S.cur === 0; paintSweep(S.cur, onT); paintThread(S.cur, onT); paintWhere(S.cur); }
-    $('count').textContent = S.onTitle && S.cur === 0 ? 'Title' : isThread() ? `${S.cur + 1} / ${S.chunks.length}` : `${S.cur + 1} of ${S.chunks.length}`;
-    if (isThread()) $('where-sec').textContent = timeLeft(S.cur, !!S.onTitle && S.cur === 0);
-    paintHl();
-    scrollToCurrent();
+    if (!recutIfNeeded()) repaintHere();
   });
   const paintSound = () => { $('sound-toggle').setAttribute('aria-pressed', String(soundOn())); $('sound-toggle').textContent = soundOn() ? 'Sound on' : 'Sound off'; };
-  const paintHl = () => { const st = loadStore(); $('parts-set').hidden = !isThread(); $('hl-colours').hidden = isThread(); $('parts-split').setAttribute('aria-pressed', String(st.parts !== false)); $('parts-whole').setAttribute('aria-pressed', String(st.parts === false)); $('hl-sweep').setAttribute('aria-pressed', String(st.sweep2 === true)); $('hl-voice').setAttribute('aria-pressed', String(st.follow !== false)); $('hl-voice').hidden = $('voice-set').hidden; for (const k of ['focus', 'short', 'wide']) $('aid-' + k).setAttribute('aria-pressed', String(aidOn(k))); $('hl-colours').setAttribute('aria-pressed', String(st.colours !== false)); const v = hlSpeed(); $('hl-speed').textContent = v + '×'; $('hl-slower').disabled = v <= 0.3 || st.sweep2 !== true; $('hl-faster').disabled = v >= 1.5 || st.sweep2 !== true; };
+  const paintHl = () => { const st = loadStore(); $('parts-set').hidden = !isThread(); $('parts-split').setAttribute('aria-pressed', String(st.parts !== false && st.parts !== 'fine')); $('parts-whole').setAttribute('aria-pressed', String(st.parts === false)); $('parts-fine').setAttribute('aria-pressed', String(st.parts === 'fine')); $('words-set').hidden = !isThread() || st.parts !== 'fine'; $('words-now').textContent = String(fewWords()); $('words-down').disabled = fewWords() <= 3; $('words-up').disabled = fewWords() >= 12; $('hl-colours').hidden = isThread(); /* in the thread the accent marks your place */ $('hl-sweep').setAttribute('aria-pressed', String(st.sweep2 === true)); $('hl-voice').setAttribute('aria-pressed', String(st.follow !== false)); $('hl-voice').hidden = $('voice-set').hidden; for (const k of ['focus', 'short', 'wide']) $('aid-' + k).setAttribute('aria-pressed', String(aidOn(k))); $('hl-colours').setAttribute('aria-pressed', String(st.colours !== false)); const v = hlSpeed(); $('hl-speed').textContent = v + '×'; $('hl-slower').disabled = v <= 0.3 || st.sweep2 !== true; $('hl-faster').disabled = v >= 1.5 || st.sweep2 !== true; };
   $('aa').addEventListener('click', () => { paintSound(); paintHl(); paintListen(); togglePanel('aa', 'settings'); });
   $('listen').addEventListener('click', listenToggle);
   $('voice').addEventListener('change', () => { loadStore().voice = $('voice').value; saveStore(); if (VOICE.on) speakFrom(S.cur); });
@@ -2545,13 +2599,14 @@
     resizeTimer = setTimeout(() => {
       if (current === 'home') renderExample();
       else if (current === 'results' && resultData) renderResults();
-      else if (current === 'reader' && S && !S.done) { placeDot(isThread() ? cardEl() : null); scrollToCurrent(); }
+      else if (current === 'reader' && S && !S.done) { placeDot(); scrollToCurrent(); }
     }, 150);
   });
 
   renderExample();
   renderProfile();
   renderInbox();
+  buildSwatches();
   applyTheme();
   window.__sr = { get session() { return S; }, get result() { return resultData; }, get chat() { return chat; }, get store() { return mem; }, get sync() { return syncState; }, get sounds() { return soundCount; } };
 })();

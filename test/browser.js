@@ -186,7 +186,7 @@ async function scenarioT(browser) {
   await page.waitForTimeout(200);
   const sw = await page.evaluate(() => ({ th: [...document.querySelectorAll('#settings [data-th]')].map((b) => b.dataset.th + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(), acc: [...document.querySelectorAll('#settings [data-acc]')].map((b) => b.dataset.acc + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(), size: (() => { const i = document.querySelector('#settings [data-acc="sun"] i').getBoundingClientRect(); return [Math.round(i.width), Math.round(i.height)]; })(), oneRow: new Set([...document.querySelectorAll('#settings [data-th]')].map((b) => Math.round(b.getBoundingClientRect().top))).size, rows: [...document.querySelectorAll('#settings .set')].filter((s) => !s.hidden).map((s) => s.firstElementChild.textContent).join() }));
   check(sw.th === 'paper*,cream,sage,mist,graphite,night' && sw.acc === 'ink*,sun,apricot,fern,mint,lilac' && sw.size.join() === '28,28' && sw.oneRow === 1, 'Aa should offer six themes and six accents, each in one row, with Paper and Ink chosen: ' + JSON.stringify(sw));
-  check(/^Theme,Accent,Text size,Layout,Long sentences,Reading aids,Highlight/.test(sw.rows) && !/Changing colours/.test(await text(page, '#settings')) || /^Theme,Accent,Text size,Layout,Long sentences,Reading aids,Highlight/.test(sw.rows), 'the settings should be Theme, Accent, Text size, Layout, Long sentences, Reading aids, Highlight…: ' + sw.rows);
+  check(/^Theme,Accent,Text size,Layout,Each step,Reading aids,Highlight/.test(sw.rows) && !/Changing colours/.test(await text(page, '#settings')) || /^Theme,Accent,Text size,Layout,Each step,Reading aids,Highlight/.test(sw.rows), 'the settings should be Theme, Accent, Text size, Layout, Each step, Reading aids, Highlight…: ' + sw.rows);
   check(!(await page.isVisible('#hl-colours')), 'Changing colours should not be offered in the thread, where the accent marks your place');
   await page.tap('#settings [data-th="cream"]');
   const c1 = await page.evaluate(() => ({ th: document.documentElement.dataset.th, theme: document.documentElement.dataset.theme, bg: getComputedStyle(document.body).backgroundColor, saved: window.__sr.store.theme, pressed: document.querySelector('#settings [data-th="cream"]').getAttribute('aria-pressed') }));
@@ -206,8 +206,8 @@ async function scenarioT(browser) {
   await page.tap('#aid-focus');
   await page.tap('#aa');
   await page.waitForTimeout(400);
-  const f1 = await page.evaluate(() => ({ row: getComputedStyle(document.querySelector('.chunk:not(.is-current):not(.is-next)')).opacity, card: getComputedStyle(document.querySelector('.chunk.is-current')).opacity, border: getComputedStyle(document.querySelector('.chunk.is-current')).borderTopColor }));
-  check(Number(f1.row) < 0.3 && f1.card === '1' && f1.border === 'rgb(21, 24, 29)', 'focus in the thread should fade everything but the card and outline the card in the accent: ' + JSON.stringify(f1));
+  const f1 = await page.evaluate(() => { const alpha = (c) => { const m = /\/\s*([\d.]+)\s*\)$/.exec(c) || /rgba\([^)]*,\s*([\d.]+)\)/.exec(c); return m ? Number(m[1]) : 1; }; const row = document.querySelector('.chunk.is-read:not(.is-current)') || document.querySelector('.chunk:not(.is-current):not(.is-next)'); return { row: alpha(getComputedStyle(row).color), dot: alpha(getComputedStyle(row, '::before').borderTopColor) * Number(getComputedStyle(row).opacity), line: getComputedStyle(document.getElementById('th-dot')).opacity, card: getComputedStyle(document.querySelector('.chunk.is-current')).opacity, border: getComputedStyle(document.querySelector('.chunk.is-current')).borderTopColor }; });
+  check(f1.row < 0.4 && f1.dot === 1 && f1.line === '1' && f1.card === '1' && f1.border === 'rgb(21, 24, 29)', 'focus in the thread should fade the text of everything but the card, keep the line and its dots, and outline the card in the accent: ' + JSON.stringify(f1));
   await shot(page, 'T3-focus.png');
   await page.tap('#aa');
   await page.tap('#aid-focus');
@@ -247,7 +247,7 @@ async function scenarioT(browser) {
     check(await page.evaluate(() => document.querySelectorAll('.chunk.grp').length === 2 && document.querySelector('.chunk.grp-last').classList.contains('is-current')), 'Back should return to the last part');
     await page.tap('#aa');
     await page.tap('#parts-whole');
-    check(await page.isVisible('#parts-note') && await page.evaluate(() => window.__sr.store.parts === false), 'Keep whole should be remembered, and say it applies to the next text');
+    check(!(await page.isVisible('#parts-note')) && await page.isVisible('#settings') && await page.evaluate(() => window.__sr.store.parts === false && window.__sr.session.chunks.filter((c) => /^The council will publish/.test(c.text)).length === 1 && document.querySelectorAll('.chunk.is-current').length === 1 && window.__sr.session.cur === window.__sr.session.maxSeen + 1), 'A whole sentence should be remembered and cut the text again at once, keeping your place');
     await page.tap('#aa');
     await page.tap('#stop');
     await page.waitForTimeout(150);
@@ -260,6 +260,35 @@ async function scenarioT(browser) {
     await page.waitForTimeout(300);
     const whole = await page.evaluate(() => window.__sr.session.chunks.filter((c) => /^The council will publish/.test(c.text)).map((c) => c.words + ':' + c.parts));
     check(whole.length === 1 && /^3\d:1$/.test(whole[0]), 'with Keep whole, a 34-word sentence should be one step (only sentences over 45 words are still cut): ' + JSON.stringify(whole));
+    // the paragraph you are in sits on its own panel, between the page and the card
+    await page.tap('#next'); await page.waitForTimeout(700); await page.tap('#next'); await page.waitForTimeout(700);
+    const pp = await page.evaluate(() => { const here = document.querySelector('#text p.is-here'), other = document.querySelector('#text p:not(.is-here):not(.hint):not(.kicker)'); const mate = here.querySelector('.chunk:not(.is-current)'); return { panel: getComputedStyle(here, '::before').backgroundColor, page: getComputedStyle(document.getElementById('page')).backgroundColor, card: getComputedStyle(here.querySelector('.chunk.is-current')).backgroundColor, none: getComputedStyle(other, '::before').content, mate: mate ? getComputedStyle(mate).color : '', far: getComputedStyle(other.querySelector('.chunk')).color }; });
+    check(pp.panel !== 'rgba(0, 0, 0, 0)' && pp.panel !== pp.page && pp.panel !== pp.card && pp.none === 'none' && (!pp.mate || pp.mate !== pp.far), 'in the thread, the paragraph you are in should have its own panel, different from the page and from the card: ' + JSON.stringify(pp));
+    await shot(page, 'T6-paragraph.png');
+    // a few words at a time
+    await page.tap('#aa');
+    check(await page.evaluate(() => ['parts-fine', 'parts-split', 'parts-whole'].map((id) => document.getElementById(id).getAttribute('aria-pressed')).join()) === 'false,false,true', 'Each step should show the choice made, among a few words, long sentences in parts and a whole sentence');
+    await page.tap('#parts-fine');
+    check(await page.evaluate(() => window.__sr.store.parts === 'fine' && document.getElementById('parts-fine').getAttribute('aria-pressed') === 'true'), 'A few words should be remembered');
+    await page.tap('#aa');
+    await page.tap('#stop');
+    await page.waitForTimeout(150);
+    if ((await viewOf(page)) === 'results') await page.evaluate(() => document.getElementById('res-again') && document.getElementById('res-again').click());
+    await page.goto(file);
+    await page.waitForTimeout(200);
+    await page.tap('#open-paste');
+    await page.fill('#paste-text', TEXT);
+    await page.tap('#paste-start');
+    await page.waitForTimeout(300);
+    await page.tap('#next'); await page.waitForTimeout(500); await page.tap('#next'); await page.waitForTimeout(500);
+    const fw = await page.evaluate(() => { const cs = window.__sr.session.chunks; const g = [...document.querySelectorAll('.chunk.grp')]; return { max: Math.max(...cs.filter((c) => c.kind === 'text').map((c) => c.words)), n: cs.length, parts: g.length, lit: g.filter((e) => e.classList.contains('is-current')).length, hd: g[0] && g[0].dataset.hd }; });
+    check(fw.max <= 6 && fw.parts >= 2 && fw.lit === 1 && /part \d+ of \d+/.test(fw.hd || ''), 'with A few words, every step should be a phrase of at most six words, shown inside its whole sentence: ' + JSON.stringify(fw));
+    await page.tap('#aa');
+    check(await page.isVisible('#words-set') && await page.evaluate(() => document.getElementById('words-now').textContent) === '6', 'A few words should show how many, with Fewer and More');
+    await page.tap('#words-down'); await page.tap('#words-down'); await page.tap('#words-down');
+    check(await page.evaluate(() => window.__sr.store.fewWords === 3 && document.getElementById('words-now').textContent === '3' && document.getElementById('words-down').disabled), 'Fewer should stop at three words, and be remembered');
+    await page.tap('#aa');
+    await shot(page, 'T7-few-words.png');
     await ctx.close();
   }
   // no theme chosen: the device's dark setting decides

@@ -36,11 +36,12 @@
   --scrim: rgba(21, 24, 29, 0.32);
   --focus: #1F4FD8;
   --note: #1F4FD8;
+  /* the thread layout: quiet rows, the line and its dots, the card's edge and shadow */
+  --row: #99A0AB; --line: #DCE0E5; --line-strong: #B4B9C2; --line-read: #8A919B; --dot-read: #B4B9C2; --border: #E3E6EB; --shadow: rgba(21, 24, 29, 0.28);
+  /* the accent marks where you are: the dot on the line, Next, the focus outline. Ink unless another is chosen under Aa. */
+  --acc: var(--ink); --acc-ink: var(--paper); --acc-halo: rgba(21, 24, 29, 0.14); --acc-wash: rgba(21, 24, 29, 0.1);
   --font-read: "Literata", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   --font-ui: "Atkinson Hyperlegible", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
-  /* the thread layout: rows, the line, and the accent that marks where you are */
-  --row: #99A0AB; --line: #DCE0E5; --line-strong: #B4B9C2; --line-read: #8A919B; --dot-read: #B4B9C2; --border: #E3E6EB; --shadow: rgba(21, 24, 29, 0.28);
-  --acc: var(--ink); --acc-ink: var(--paper); --acc-halo: rgba(21, 24, 29, 0.14); --acc-wash: rgba(21, 24, 29, 0.1);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -86,23 +87,24 @@
   --scrim: rgba(0, 0, 0, 0.5);
   --focus: #8FB0FF;
   --note: #8FB0FF;
-  color-scheme: dark;
   --row: #7A818D; --line: #2C3139; --line-strong: #4A4F58; --line-read: #7A818D; --dot-read: #636B77; --border: #2C3139; --shadow: rgba(0, 0, 0, 0.65); --acc-halo: rgba(236, 238, 241, 0.14); --acc-wash: rgba(236, 238, 241, 0.12);
+  color-scheme: dark;
 }
-/* colour themes for reading, chosen under Aa. Paper and Graphite are the light and dark defaults above. */
+/* ---------- colour, chosen under Aa ----------
+   Themes: Paper and Graphite are the light and dark sets above; these four restate the same tokens. */
 :root[data-th="cream"] { --paper: #F3EDE2; --surface: #FFFCF6; --lit: #FFFCF6; --ink: #2B241B; --ink-read: #6E6455; --ink-ahead: #988C7A; --muted: #5E5446; --rule: #E2D9C9; --row: #A3978A; --line: #E2D9C9; --line-strong: #C6BAA6; --line-read: #988C7A; --dot-read: #C6BAA6; --border: #E7DECF; --shadow: rgba(70, 45, 10, 0.24); --acc-halo: rgba(43, 36, 27, 0.14); --acc-wash: rgba(43, 36, 27, 0.1); }
 :root[data-th="sage"] { --paper: #E9EFEA; --surface: #FBFDFB; --lit: #FBFDFB; --ink: #1C2A21; --ink-read: #5B6B60; --ink-ahead: #82938A; --muted: #46564B; --rule: #D2DCD4; --row: #8B9B90; --line: #D2DCD4; --line-strong: #AFC0B4; --line-read: #82938A; --dot-read: #AFC0B4; --border: #DAE4DD; --shadow: rgba(20, 55, 30, 0.22); --acc-halo: rgba(28, 42, 33, 0.14); --acc-wash: rgba(28, 42, 33, 0.1); }
 :root[data-th="mist"] { --paper: #EAEFF6; --surface: #FCFDFF; --lit: #FCFDFF; --ink: #17202C; --ink-read: #5A6679; --ink-ahead: #7F8DA2; --muted: #465265; --rule: #D2DAE6; --row: #8A97AA; --line: #D2DAE6; --line-strong: #AEBACB; --line-read: #7F8DA2; --dot-read: #AEBACB; --border: #DCE3ED; --shadow: rgba(20, 35, 75, 0.24); --acc-halo: rgba(23, 32, 44, 0.14); --acc-wash: rgba(23, 32, 44, 0.1); }
 :root[data-th="night"] { --paper: #050506; --surface: #131519; --lit: #0E1013; --ink: #DDE1E7; --ink-read: #8A919C; --ink-ahead: #5D6470; --muted: #A4ABB7; --rule: #202329; --row: #5D6470; --line: #202329; --line-strong: #3A3E46; --line-read: #5D6470; --dot-read: #4C525D; --border: #24272D; --shadow: rgba(0, 0, 0, 0.9); --acc-halo: rgba(221, 225, 231, 0.14); --acc-wash: rgba(221, 225, 231, 0.12); }
-/* accents: the dot where you are, the Next button, the focus outline. Pink and blue stay for "off pace" and "marked". */
+/* Accents. Pink and blue are not among them: they mean "off pace" and "marked". */
 :root[data-acc="sun"] { --acc: #FFD93D; --acc-ink: #15181D; --acc-halo: rgba(255, 217, 61, 0.32); --acc-wash: rgba(255, 217, 61, 0.42); }
 :root[data-acc="apricot"] { --acc: #EE8546; --acc-ink: #2A1406; --acc-halo: rgba(238, 133, 70, 0.24); --acc-wash: rgba(238, 133, 70, 0.28); }
 :root[data-acc="fern"] { --acc: #2E8F5E; --acc-ink: #FFFFFF; --acc-halo: rgba(46, 143, 94, 0.2); --acc-wash: rgba(46, 143, 94, 0.2); }
 :root[data-acc="mint"] { --acc: #43CFA0; --acc-ink: #06281C; --acc-halo: rgba(67, 207, 160, 0.26); --acc-wash: rgba(67, 207, 160, 0.3); }
 :root[data-acc="lilac"] { --acc: #7B5CF0; --acc-ink: #FFFFFF; --acc-halo: rgba(123, 92, 240, 0.2); --acc-wash: rgba(123, 92, 240, 0.2); }
+/* on a dark page the bright accents would glare as a word highlight, so the highlight there is a soft white */
 :root[data-theme="dark"][data-acc="sun"], :root[data-theme="dark"][data-acc="apricot"], :root[data-theme="dark"][data-acc="mint"] { --acc-wash: rgba(255, 255, 255, 0.1); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-acc="sun"], :root:not([data-theme="light"])[data-acc="apricot"], :root:not([data-theme="light"])[data-acc="mint"] { --acc-wash: rgba(255, 255, 255, 0.1); } }
-
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -328,80 +330,118 @@ li { margin-bottom: 8px; }
 .chunk.is-current.voiced, .is-here .chunk.is-current.voiced { background-image: none; padding: 0; margin: 0; }
 .chunk.voiced .w { background-image: linear-gradient(rgba(var(--hue), var(--w-a)), rgba(var(--hue), var(--w-a))); background-repeat: no-repeat; background-size: 0% 100%; padding: 0.12em 0; transition: background-size 0.14s linear; }
 .chunk.voiced .w.said { background-size: 100% 100%; }
-/* reading aids. Focus, in the page layouts: the paragraph you are in stays and the rest fades back. */
+/* ---------- reading aids ---------- */
+/* Focus, in the page layouts: the paragraph you are in stays and the rest of the page fades back. (The thread has its own, below.) */
 #reader[data-focus="1"] #text:not(.thread) > p:not(.is-here), #reader[data-focus="1"] #text:not(.thread) > pre:not(.is-here), #reader[data-focus="1"] #text:not(.thread) > .sub, #reader[data-focus="1"] #text:not(.thread) > .hint { opacity: 0.3; transition: opacity 0.35s; }
-#reader[data-short="1"] .page .col { max-width: calc(15em + var(--gut) + var(--gutr)); }
-#reader[data-wide="1"] .prose p, #reader[data-wide="1"] .prose li { letter-spacing: 0.02em; word-spacing: 0.12em; line-height: 1.84; }
-@keyframes srw { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
-/* ---------- Thread: the article as a line of sentences. Sentences you have read, and those to come, are quiet rows;
-   the one you are on opens as a card; the next one is shown in full. Sections are numbered stops on the line. ---------- */
-#text.thread { position: relative; padding-left: calc(var(--gut) + 26px); }
-#text.thread::before { content: ""; position: absolute; left: calc(var(--gut) + 6px); top: 0; bottom: 0; width: 2px; border-radius: 1px; background: var(--line); }
+
+/* ---------- the thread layout ----------
+   The text as a line of sentences. Sentences read and to come are one-line rows, each with a dot on the line; the one
+   you are on opens as a card; the next is shown in full. Sections are numbered stops. Everything here is a restyling of
+   the page layout's own elements, switched on by .thread on #text and data-layout="thread" on #reader. */
+#text.thread {
+  --para: color-mix(in srgb, var(--ink) 7%, var(--paper)); /* the paragraph you are in: a step away from the page, towards the ink */
+  --th-in: 26px;                          /* from the line's column to the text */
+  --th-x: calc(var(--gut) + 6px);         /* where the 2px line runs */
+  --card-radius: 18px;
+  --card-shadow: 0 16px 34px -18px var(--shadow);
+  --card-in: thcard 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  position: relative; padding-left: calc(var(--gut) + var(--th-in));
+}
+@keyframes thcard { from { opacity: 0.35; transform: translateY(-8px); } }
+
+/* 1. the line, the part of it you have read, and the dot where you are */
 #th-fill, #th-dot { display: none; }
-#text.thread #th-fill { display: block; position: absolute; left: calc(var(--gut) + 6px); top: 0; width: 2px; height: 0; border-radius: 1px; background: var(--line-read); transition: height 0.3s ease; }
+#text.thread::before, #text.thread #th-fill { content: ""; display: block; position: absolute; left: var(--th-x); top: 0; width: 2px; border-radius: 1px; }
+#text.thread::before { bottom: 0; background: var(--line); }
+#text.thread #th-fill { height: 0; background: var(--line-read); transition: height 0.3s ease; }
 #text.thread #th-dot { display: block; position: absolute; z-index: 1; left: var(--gut); top: 0; width: 14px; height: 14px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 5px var(--acc-halo); transition: top 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+/* 2. the top of the text: no band of ink; the title is the first card */
 #text.thread .head { background: none; color: var(--ink); margin: 0; padding: 26px 0 4px; }
 #text.thread .head::after { display: none; }
 #text.thread .kicker { font: 600 0.6rem/1.3 var(--font-ui); letter-spacing: 0.18em; text-transform: uppercase; color: var(--row); opacity: 1; margin: 0 0 8px; }
 #text.thread h1 { display: block; font: italic 600 1.5em/1.16 var(--font-read); letter-spacing: -0.015em; color: var(--ink); background: none; padding: 0; margin: 0; border: 1px solid transparent; }
-#text.thread h1.is-current { background: var(--surface); border-color: var(--border); border-radius: 18px; box-shadow: 0 16px 34px -18px var(--shadow); padding: 0.45em 0.55em 0.5em; margin: 0 -2px 0 0; animation: thcard 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+#text.thread h1.is-current { background: var(--surface); border-color: var(--border); border-radius: var(--card-radius); box-shadow: var(--card-shadow); padding: 0.45em 0.55em 0.5em; margin: 0 -2px 0 0; animation: var(--card-in); }
 #text.thread .hint { font-size: 0.75rem; color: var(--row); margin: 12px 0 10px; }
+
+/* 3. sections: a numbered ring on the line, "Part n" above an italic heading; grey until you reach them */
 #text.thread h2.sub { background: none; color: var(--ink); font: italic 600 1.1em/1.2 var(--font-read); letter-spacing: -0.01em; margin: 1.7em 0 0.75em; padding: 1.15em 0 0; text-wrap: balance; }
 #text.thread .hint + h2.sub { margin-top: 1.1em; }
 #text.thread h2.sub::before { content: attr(data-n); display: block; position: absolute; left: -31px; top: calc(1.75em - 12px); width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid currentColor; background: var(--paper); font: 600 11px/21px var(--font-ui); font-style: normal; letter-spacing: 0; text-align: center; color: inherit; }
 #text.thread h2.sub::after { content: "Part " attr(data-n); position: absolute; left: 0; right: auto; top: 0; font: 600 0.52rem/1 var(--font-ui); font-style: normal; letter-spacing: 0.2em; text-transform: uppercase; color: var(--row); opacity: 1; }
-#text.thread h3.sub { font: 600 0.95em/1.3 var(--font-read); color: var(--ink); margin: 1.3em 0 0.6em; position: relative; }
+#text.thread h3.sub { position: relative; font: 600 0.95em/1.3 var(--font-read); color: var(--ink); margin: 1.3em 0 0.6em; }
 #text.thread h3.sub::before { position: absolute; left: -25px; top: calc(0.65em - 6px); width: 12px; height: 12px; margin: 0; box-sizing: border-box; border-radius: 50%; border: 1.5px solid currentColor; background: var(--paper); transform: none; }
 #text.thread .sub.ahead { color: var(--row); }
+
+/* 4. paragraphs lose their own look: their sentences are the rows */
 #text.thread p { margin: 0; padding: 0; font-size: inherit; line-height: inherit; font-style: normal; border: 0; background: none; box-shadow: none; }
-#text.thread p.is-here::before, #text.thread p.is-here::after, #text.thread .marker, #text.thread .gap { display: none; }
+#text.thread p.is-here::after, #text.thread .marker, #text.thread .gap { display: none; }
+/*    three levels: the page, the paragraph you are in (a soft panel, its sentences in darker text), and on it the card */
+#text.thread p.is-here::before { content: ""; display: block; position: absolute; z-index: -1; inset: -7px -9px -7px -11px; border-radius: 16px; background: rgba(128, 128, 128, 0.1); background: var(--para); box-shadow: none; animation: none; }
+#text.thread p.is-here .chunk:not(.is-current):not(.grp) { color: var(--muted); }
+#reader[data-focus="1"] #text.thread p.is-here .chunk:not(.is-current):not(.grp) { color: color-mix(in srgb, var(--muted) 55%, transparent); }
 #text.thread p.open::first-letter { float: none; font: inherit; padding: 0; margin: 0; color: inherit; }
 #text.thread p.open .lead { font-variant-caps: normal; letter-spacing: inherit; }
-#text.thread .chunk { display: block; position: relative; margin: 0 0 0.62em -26px; padding: 0 0 0 26px; font: 400 0.72em/1.42 var(--font-read); color: var(--row); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: none; border: 0; border-radius: 0; box-shadow: none; text-decoration: none; transition: none; }
+
+/* 5. a row: one line of small grey text, cut with an ellipsis, with its dot on the line */
+#text.thread .chunk { display: block; position: relative; margin: 0 0 0.62em calc(-1 * var(--th-in)); padding: 0 0 0 var(--th-in); font: 400 0.72em/1.42 var(--font-read); color: var(--row); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: none; border: 0; border-radius: 0; box-shadow: none; text-decoration: none; transition: none; }
 #text.thread .chunk::before { content: ""; position: absolute; left: 3px; top: calc(0.71em - 4px); width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; background: var(--paper); border: 1.5px solid var(--line-strong); }
+/*    the first sentence of a paragraph: a little space above, and a slightly larger dot */
 #text.thread .chunk.p0 { margin-top: 1.25em; }
 #text.thread .chunk.p0::before { left: 2px; top: calc(0.71em - 5px); width: 10px; height: 10px; }
+/*    the reading record: grey for read, pink where your pace stopped following the text, a blue ring for marked */
 #text.thread .chunk.is-read::before { background: var(--dot-read); border-color: var(--dot-read); }
 #text.thread .chunk.is-off::before { background: var(--off); border-color: var(--off); }
 #text.thread .chunk.is-noted::before { background: var(--paper); border: 2px solid var(--note); }
+/*    the sentence after the one you are on: shown in full */
 #text.thread .chunk.is-next { white-space: normal; overflow: visible; font-size: 0.82em; line-height: 1.52; color: var(--muted); }
 #text.thread .chunk.is-next::before { top: calc(0.76em - 4px); }
-#text.thread .chunk.is-current { white-space: normal; overflow: visible; margin: 0.35em -2px 0.95em 0; padding: 2.05em 0.95em 0.85em; font: 400 1em/1.5 var(--font-read); color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 16px 34px -18px var(--shadow); animation: thcard 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+/* 6. the card: the sentence you are on, at full size, under a small header ("Sentence 9 · ¶5 · 2 of 3") */
+#text.thread .chunk.is-current, #text.thread .chunk.grp { white-space: normal; overflow: visible; font: 400 1em/1.5 var(--font-read); background: var(--surface); border: 1px solid var(--border); }
+#text.thread .chunk.is-current { margin: 0.35em -2px 0.95em 0; padding: 2.05em 0.95em 0.85em; color: var(--ink); border-radius: var(--card-radius); box-shadow: var(--card-shadow); animation: var(--card-in); }
 #text.thread .chunk.is-current:not(.grp)::before, #text.thread .chunk.grp-first::before { content: attr(data-hd); left: 1.9em; right: 1.9em; top: 1.45em; width: auto; height: auto; border: 0; border-radius: 0; background: none; font: 600 0.5em/1.2 var(--font-ui); letter-spacing: 0.18em; text-transform: uppercase; color: var(--row); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* a long sentence in parts: one card, the part you are on in ink, the others grey, each later part with a small dot on the line */
-#text.thread .chunk.grp { white-space: normal; overflow: visible; margin: 0 -2px 0 0; padding: 0.3em 0.95em 0; font: 400 1em/1.5 var(--font-read); color: var(--row); background: var(--surface); border: 1px solid var(--border); border-top: 0; border-bottom: 0; border-radius: 0; box-shadow: none; animation: none; }
+/*    a long sentence in parts: its rows join into one card. The part you are on is in ink, the others grey;
+      each part after the first has a small accent dot on the line, filled once reached. */
+#text.thread .chunk.grp { margin: 0 -2px 0 0; padding: 0.3em 0.95em 0; color: var(--row); border-top: 0; border-bottom: 0; border-radius: 0; box-shadow: none; animation: none; }
 #text.thread .chunk.grp.is-current { color: var(--ink); }
-#text.thread .chunk.grp-first { margin-top: 0.35em; padding-top: 2.05em; border-top: 1px solid var(--border); border-radius: 18px 18px 0 0; }
-#text.thread .chunk.grp-last { margin-bottom: 0.95em; padding-bottom: 0.85em; border-bottom: 1px solid var(--border); border-radius: 0 0 18px 18px; box-shadow: 0 16px 34px -18px var(--shadow); }
-#text.thread .chunk.grp:not(.grp-first)::before { left: -23px; top: calc(0.3em + 0.75em - 4px); width: 8px; height: 8px; background: var(--paper); border: 1.5px solid var(--acc); }
+#text.thread .chunk.grp-first { margin-top: 0.35em; padding-top: 2.05em; border-top: 1px solid var(--border); border-radius: var(--card-radius) var(--card-radius) 0 0; }
+#text.thread .chunk.grp-last { margin-bottom: 0.95em; padding-bottom: 0.85em; border-bottom: 1px solid var(--border); border-radius: 0 0 var(--card-radius) var(--card-radius); box-shadow: var(--card-shadow); }
+#text.thread .chunk.grp:not(.grp-first)::before { left: -23px; top: calc(1.05em - 4px); width: 8px; height: 8px; background: var(--paper); border: 1.5px solid var(--acc); }
 #text.thread .chunk.grp.is-current:not(.grp-first)::before, #text.thread .chunk.grp.is-read:not(.grp-first)::before { background: var(--acc); }
-#reader[data-focus="1"] #text.thread .chunk.grp { opacity: 1; border-color: var(--acc); }
+/*    the word-by-word and voice highlights, in the accent */
 #text.thread .chunk.sweep .w, #text.thread .chunk.voiced .w { background-image: linear-gradient(var(--acc-wash), var(--acc-wash)); }
+/*    code and tables: three lines as a row, all of it as the card */
 #text.thread pre.chunk { white-space: pre; margin: 0.7em -2px 0.7em 0; padding: 10px 12px; font: 0.72rem/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--row); background: var(--surface); border-radius: 10px; max-height: 3.3em; overflow: hidden; }
 #text.thread pre.chunk::before { display: none; }
 #text.thread pre.chunk.is-current { max-height: none; overflow-x: auto; padding: 12px 14px; font: 0.76rem/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre; color: var(--ink); }
-@keyframes thcard { from { opacity: 0.35; transform: translateY(-8px); } }
+
+/* 7. around the text: a plain page, no progress bar (the line is the progress), Next in the accent, a fade above the buttons */
 #reader[data-layout="thread"] #page { background-image: none; }
 #reader[data-layout="thread"] .progress { display: none; }
-#reader[data-layout="thread"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 104px; background: linear-gradient(rgba(0, 0, 0, 0), var(--paper) 72%); pointer-events: none; z-index: 2; }
 #reader[data-layout="thread"] .navbtn.go { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); }
-/* focus, in the thread: everything but the card fades back, and the card is outlined in the accent */
-#reader[data-focus="1"] #text.thread .chunk:not(.is-current):not(.grp), #reader[data-focus="1"] #text.thread .sub, #reader[data-focus="1"] #text.thread .kicker, #reader[data-focus="1"] #text.thread .hint, #reader[data-focus="1"] #text.thread h1:not(.is-current) { opacity: 0.22; transition: opacity 0.3s; }
-#reader[data-focus="1"] #text.thread .chunk.is-next { opacity: 0.4; }
-#reader[data-focus="1"] #text.thread .chunk.is-current, #reader[data-focus="1"] #text.thread h1.is-current { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc), 0 24px 44px -18px var(--shadow); }
-#reader[data-focus="1"] #text.thread .chunk.is-current, #reader[data-focus="1"] #text.thread .chunk.grp { font-size: 1.06em; }
-#reader[data-focus="1"] #text.thread .chunk.grp { box-shadow: none; }
+#reader[data-layout="thread"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 104px; background: linear-gradient(rgba(0, 0, 0, 0), var(--paper) 72%); pointer-events: none; z-index: 2; }
+
+/* 8. focus in the thread: everything but the card fades back; the card is outlined in the accent and set a little larger */
+/*    The text fades; the line on the left does not. Its dots, the section rings and the dot where you are stay as they
+      are, so the record of your reading is still there, quietly, beside the one card. */
+#reader[data-focus="1"] #text.thread .kicker, #reader[data-focus="1"] #text.thread .hint, #reader[data-focus="1"] #text.thread h1:not(.is-current) { opacity: 0.22; transition: opacity 0.3s; }
+#reader[data-focus="1"] #text.thread .chunk:not(.is-current):not(.grp) { color: color-mix(in srgb, var(--row) 26%, transparent); transition: color 0.3s; }
+#reader[data-focus="1"] #text.thread .chunk.is-next { color: color-mix(in srgb, var(--muted) 45%, transparent); }
+#reader[data-focus="1"] #text.thread pre.chunk:not(.is-current) { opacity: 0.3; }
+#reader[data-focus="1"] #text.thread .sub { color: color-mix(in srgb, var(--row) 40%, transparent); }
+#reader[data-focus="1"] #text.thread h2.sub::before { color: var(--row); border-color: var(--row); }
+#reader[data-focus="1"] #text.thread h3.sub::before { border-color: var(--row); }
+#reader[data-focus="1"] #text.thread h2.sub::after { color: color-mix(in srgb, var(--row) 40%, transparent); }
+#reader[data-focus="1"] #text.thread .chunk.is-current, #reader[data-focus="1"] #text.thread .chunk.grp { font-size: 1.06em; border-color: var(--acc); }
+#reader[data-focus="1"] #text.thread .chunk.is-current:not(.grp), #reader[data-focus="1"] #text.thread h1.is-current { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc), 0 24px 44px -18px var(--shadow); }
+#reader[data-focus="1"] #text.thread .chunk.grp { box-shadow: none; } /* a ring on each part would draw lines between them */
 #reader[data-focus="1"] #text.thread .chunk.grp-last { box-shadow: 0 24px 44px -18px var(--shadow); }
 @media (prefers-reduced-motion: reduce) { #text.thread .chunk.is-current, #text.thread h1.is-current { animation: none; } #text.thread #th-dot, #text.thread #th-fill { transition: none; } }
-/* the colour swatches under Aa */
-.panel .set > .swatches { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px 3px; }
-.swt { appearance: none; border: 0; background: none; padding: 2px 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px; width: 44px; font: 500 0.66rem var(--font-ui); color: var(--muted); }
-.swt i { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--sw); color: var(--sw-ink, transparent); font: 500 0.82rem var(--font-read); font-style: normal; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.4); }
-.swt.c i { width: 28px; height: 28px; margin: 3px; }
-.swt[aria-pressed="true"] { color: var(--ink); font-weight: 700; }
-.swt[aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
-.swt:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
 
+#reader[data-short="1"] .page .col { max-width: calc(15em + var(--gut) + var(--gutr)); }
+#reader[data-wide="1"] .prose p, #reader[data-wide="1"] .prose li { letter-spacing: 0.02em; word-spacing: 0.12em; line-height: 1.84; }
+@keyframes srw { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
 @media (prefers-reduced-motion: reduce) { .chunk.sweep .w { animation: none; background-size: 100% 100%; } }
 .prose pre.chunk, .prose pre.chunk.is-current {
   font: 0.8rem/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre; overflow-x: auto; color: var(--ink);
@@ -650,7 +690,6 @@ table.two td { font-size: 1.05rem; }
 .panel .set > span, .panel .set > label { font: italic 400 1rem var(--font-read); color: var(--ink); flex-basis: 100%; margin-bottom: -2px; }
 .panel .set > span.rate { flex-basis: auto; font: 700 0.9rem var(--font-ui); margin: 0; }
 .panel .set + .set { margin-top: 22px; }
-.panel .set-note + .set { margin-top: 22px; }
 .panel select { border-radius: 999px; border: 1.5px solid var(--rule); background: var(--surface); padding: 6px 12px; min-height: 40px; }
 #toc button { padding: 11px 0 11px 14px; border-left: 4px solid transparent; font: 400 1.08rem/1.25 var(--font-read); }
 #toc button.is-here { border-left-color: var(--cta); font: italic 600 1.2rem/1.2 var(--font-read); }
@@ -708,6 +747,16 @@ input:focus-visible + .tile, .tile:focus-visible { outline: 3px solid var(--focu
 /* one main action at a time */
 #res-paper:not([hidden]) ~ #res-paste { background: transparent; border: 1.5px solid var(--ink); color: var(--ink); }
 .notes-list li { border-top: 0; border-left: 4px solid var(--note); background: var(--surface); border-radius: 4px 14px 14px 4px; padding: 12px 14px; }
+
+/* ---------- the colour swatches under Aa: six themes, six accents, each row on one line of a phone ---------- */
+.panel .set > .swatches { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px 3px; }
+.swt { appearance: none; border: 0; background: none; padding: 2px 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px; width: 44px; font: 500 0.66rem var(--font-ui); color: var(--muted); -webkit-tap-highlight-color: transparent; }
+.swt i { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--sw); color: var(--sw-ink, transparent); font: 500 0.82rem var(--font-read); font-style: normal; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.4); }
+.swt.c i { width: 28px; height: 28px; margin: 3px; }
+.swt[aria-pressed="true"] { color: var(--ink); font-weight: 700; }
+.swt[aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+.swt:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
+.panel .set-note + .set { margin-top: 22px; }
 
 </style>
 </head>
@@ -848,12 +897,13 @@ input:focus-visible + .tile, .tile:focus-visible { outline: 3px solid var(--focu
   <section id="reader" class="view" hidden aria-label="Reader">
     <div class="progress" id="progress" role="progressbar" aria-label="Sentences read" aria-valuemin="0" aria-valuenow="0" aria-valuemax="1"><span id="progress-fill"></span></div>
     <div class="panel" id="settings" hidden>
-      <div class="set" id="theme-set"><span id="theme-label">Theme</span><div class="swatches" role="group" aria-labelledby="theme-label"><button class="swt" type="button" data-th="paper" aria-pressed="false" style="--sw:#F4F5F7;--sw-ink:#15181D"><i aria-hidden="true">Aa</i><span>Paper</span></button><button class="swt" type="button" data-th="cream" aria-pressed="false" style="--sw:#F3EDE2;--sw-ink:#2B241B"><i aria-hidden="true">Aa</i><span>Cream</span></button><button class="swt" type="button" data-th="sage" aria-pressed="false" style="--sw:#E9EFEA;--sw-ink:#1C2A21"><i aria-hidden="true">Aa</i><span>Sage</span></button><button class="swt" type="button" data-th="mist" aria-pressed="false" style="--sw:#EAEFF6;--sw-ink:#17202C"><i aria-hidden="true">Aa</i><span>Mist</span></button><button class="swt" type="button" data-th="graphite" aria-pressed="false" style="--sw:#121418;--sw-ink:#ECEEF1"><i aria-hidden="true">Aa</i><span>Graphite</span></button><button class="swt" type="button" data-th="night" aria-pressed="false" style="--sw:#050506;--sw-ink:#DDE1E7"><i aria-hidden="true">Aa</i><span>Night</span></button></div></div>
-      <div class="set" id="accent-set"><span id="accent-label">Accent</span><div class="swatches" role="group" aria-labelledby="accent-label"><button class="swt c" type="button" data-acc="ink" aria-pressed="false" style="--sw:#15181D"><i aria-hidden="true"></i><span>Ink</span></button><button class="swt c" type="button" data-acc="sun" aria-pressed="false" style="--sw:#FFD93D"><i aria-hidden="true"></i><span>Sun</span></button><button class="swt c" type="button" data-acc="apricot" aria-pressed="false" style="--sw:#EE8546"><i aria-hidden="true"></i><span>Apricot</span></button><button class="swt c" type="button" data-acc="fern" aria-pressed="false" style="--sw:#2E8F5E"><i aria-hidden="true"></i><span>Fern</span></button><button class="swt c" type="button" data-acc="mint" aria-pressed="false" style="--sw:#43CFA0"><i aria-hidden="true"></i><span>Mint</span></button><button class="swt c" type="button" data-acc="lilac" aria-pressed="false" style="--sw:#7B5CF0"><i aria-hidden="true"></i><span>Lilac</span></button></div></div>
+      <div class="set"><span id="theme-label">Theme</span><div class="swatches" id="theme-swatches" role="group" aria-labelledby="theme-label"></div></div>
+      <div class="set"><span id="accent-label">Accent</span><div class="swatches" id="accent-swatches" role="group" aria-labelledby="accent-label"></div></div>
       <div class="set"><span id="size-label">Text size</span><button class="seg" type="button" id="size-down" aria-label="Smaller text">A−</button><button class="seg" type="button" id="size-up" aria-label="Larger text">A+</button></div>
       <div class="set"><span id="layout-label">Layout</span><button class="seg" type="button" data-layout="thread" aria-describedby="layout-label">Thread</button><button class="seg" type="button" data-layout="flowing" aria-describedby="layout-label">Paragraphs</button><button class="seg" type="button" data-layout="stacked" aria-describedby="layout-label">One sentence per line</button></div>
-      <div class="set" id="parts-set"><span id="parts-label">Long sentences</span><button class="seg" type="button" id="parts-split" aria-describedby="parts-label" aria-pressed="true">Split into parts</button><button class="seg" type="button" id="parts-whole" aria-describedby="parts-label" aria-pressed="false">Keep whole</button></div>
-      <p class="set-note" id="parts-note" hidden>This applies from the next text you open.</p>
+      <div class="set" id="parts-set"><span id="parts-label">Each step</span><button class="seg" type="button" id="parts-fine" aria-describedby="parts-label" aria-pressed="false">A few words</button><button class="seg" type="button" id="parts-split" aria-describedby="parts-label" aria-pressed="true">Long sentences in parts</button><button class="seg" type="button" id="parts-whole" aria-describedby="parts-label" aria-pressed="false">A whole sentence</button></div>
+      <div class="set" id="words-set" hidden><span id="words-label">Words in a step</span><button class="seg" type="button" id="words-down" aria-label="Fewer words in a step">Fewer</button><span id="words-now" class="rate">6</span><button class="seg" type="button" id="words-up" aria-label="More words in a step">More</button></div>
+      <p class="set-note" id="parts-note" hidden>This applies once the voice stops, or from the next text you open.</p>
       <div class="set"><span id="aid-label">Reading aids</span><button class="seg" type="button" id="aid-focus" aria-describedby="aid-label" aria-pressed="false">Focus</button><button class="seg" type="button" id="aid-short" aria-describedby="aid-label" aria-pressed="false">Short lines</button><button class="seg" type="button" id="aid-wide" aria-describedby="aid-label" aria-pressed="true">Wider spacing</button></div>
       <div class="set"><span id="hl-label">Highlight</span><button class="seg" type="button" id="hl-sweep" aria-describedby="hl-label" aria-pressed="false">Word by word</button><button class="seg" type="button" id="hl-colours" aria-describedby="hl-label" aria-pressed="true">Changing colours</button><button class="seg" type="button" id="hl-voice" aria-describedby="hl-label" aria-pressed="true" hidden>Follow the voice</button></div>
       <div class="set"><span id="hls-label">Highlight speed</span><button class="seg" type="button" id="hl-slower" aria-label="Slower highlight">Slower</button><span id="hl-speed" class="rate">0.7×</span><button class="seg" type="button" id="hl-faster" aria-label="Faster highlight">Faster</button></div>
@@ -1089,7 +1139,28 @@ input:focus-visible + .tile, .tile:focus-visible { outline: 3px solid var(--focu
 
   const wordCount = (s) => tokenize(s).length;
 
-  function splitLong(sentence, maxWords) {
+  /** A sentence over maxWords, cut where a clause ends. With `fine`, for short steps of a few words: it also cuts at
+   *  any comma, then before a joining word ("that", "of", "with"), then at the middle, so that every piece fits. */
+  const JOINING = /\s+(?=(?:and|or|but|nor|so|yet|that|which|who|whom|whose|when|where|while|because|although|though|if|unless|until|since|as|than|to|of|in|on|at|for|with|by|from|into|onto|about|after|before|between|through|during|without|und|oder|aber|dass|weil|wenn|mit|von|zu|auf|aus|bei|nach)\s)/gi;
+  function splitFine(sentence, maxWords) {
+    if (wordCount(sentence) <= maxWords) return [sentence];
+    const mid = sentence.length / 2;
+    const least = Math.min(3, Math.floor(maxWords / 2));
+    for (const re of [/[;:—–]\s+/g, /,\s+(?=(?:and|but|or|which|because|while|although|so|und|aber|oder|weil|dass)\b)/gi, /,\s+/g, JOINING, /\s+/g]) {
+      const cuts = [];
+      let m;
+      re.lastIndex = 0;
+      while ((m = re.exec(sentence)) !== null) { cuts.push(m.index + m[0].length); if (m[0].length === 0) re.lastIndex++; }
+      cuts.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
+      for (const cut of cuts) {
+        const a = sentence.slice(0, cut).trim(), b = sentence.slice(cut).trim();
+        if (wordCount(a) >= least && wordCount(b) >= least) return [...splitFine(a, maxWords), ...splitFine(b, maxWords)];
+      }
+    }
+    return [sentence];
+  }
+  function splitLong(sentence, maxWords, fine) {
+    if (fine) return splitFine(sentence, maxWords);
     if (wordCount(sentence) <= maxWords) return [sentence];
     const cands = [];
     const strong = /[;:—–]\s+/g;
@@ -1109,31 +1180,30 @@ input:focus-visible + .tile, .tile:focus-visible { outline: 3px solid var(--focu
     return [...splitLong(a, maxWords), ...splitLong(b, maxWords)];
   }
 
+  /**
+   * A paragraph as reading steps. Each step is { t, sid, k, n }: its text, which sentence of the paragraph it came from,
+   * and that it is part k of n of that sentence (n > 1 only when a long sentence was cut at a clause).
+   */
   function chunkParagraph(par, o) {
-    const parts = [];
-    let sid = 0;
-    for (const s of splitSentences(par)) { // each piece remembers its sentence, so a reader can show a long sentence's parts together
-      const ps = splitLong(s, o.maxWords);
-      ps.forEach((t, k) => parts.push({ t, sid, k, n: ps.length }));
-      sid++;
+    const pieces = [];
+    splitSentences(par).forEach((sentence, sid) => {
+      const cut = splitLong(sentence, o.maxWords, o.fine);
+      cut.forEach((t, k) => pieces.push({ t, sid, k, n: cut.length }));
+    });
+    const isShort = (p) => wordCount(p.t) < o.minWords;
+    const fits = (a, b) => wordCount(a.t) + wordCount(b.t) <= o.maxWords;
+    // A very short sentence joins a neighbour, so every step carries a usable amount of reading. It counts as part of that neighbour.
+    const steps = [];
+    for (const p of pieces) {
+      const prev = steps[steps.length - 1];
+      if (prev && isShort(prev) && fits(prev, p)) steps[steps.length - 1] = { t: prev.t + ' ' + p.t, sid: p.sid, k: p.k, n: p.n };
+      else steps.push(p);
     }
-    // Merge very short sentences into a neighbour so every step carries a usable amount of reading.
-    const merged = [];
-    for (let i = 0; i < parts.length; i++) {
-      const s = parts[i];
-      const prev = merged[merged.length - 1];
-      if (prev !== undefined && wordCount(prev.t) < o.minWords && wordCount(prev.t) + wordCount(s.t) <= o.maxWords) {
-        merged[merged.length - 1] = { t: prev.t + ' ' + s.t, sid: s.sid, k: s.k, n: s.n };
-      } else merged.push(s);
+    if (steps.length > 1) {
+      const last = steps[steps.length - 1], before = steps[steps.length - 2];
+      if (isShort(last) && fits(before, last)) steps.splice(steps.length - 2, 2, { t: before.t + ' ' + last.t, sid: before.sid, k: before.k, n: before.n });
     }
-    if (merged.length > 1) {
-      const last = merged[merged.length - 1];
-      const before = merged[merged.length - 2];
-      if (wordCount(last.t) < o.minWords && wordCount(before.t) + wordCount(last.t) <= o.maxWords) {
-        merged.splice(merged.length - 2, 2, { t: before.t + ' ' + last.t, sid: before.sid, k: before.k, n: before.n });
-      }
-    }
-    return merged;
+    return steps;
   }
 
   /** Text -> { blocks, chunks }. A chunk is one reading step: a sentence, or a whole code block or table. */
@@ -1150,11 +1220,11 @@ input:focus-visible + .tile, .tile:focus-visible { outline: 3px solid var(--focu
         b.chunks.push(chunks.length - 1);
         return;
       }
-      for (const p of chunkParagraph(stripLinks(b.text), o)) {
-        const t = p.t;
+      for (const step of chunkParagraph(stripLinks(b.text), o)) {
+        const t = step.t;
         const m = measure(t);
         if (!m.words) continue;
-        chunks.push({ i: chunks.length, para: bi, text: t, words: m.words, load: m.load, kind: 'text', sent: bi + '.' + p.sid, part: p.k, parts: p.n });
+        chunks.push({ i: chunks.length, para: bi, text: t, words: m.words, load: m.load, kind: 'text', sent: bi + '.' + step.sid, part: step.k, parts: step.n });
         b.chunks.push(chunks.length - 1);
       }
     });
@@ -2202,7 +2272,7 @@ It may not work. The signal could be too faint in one person's taps, or you may 
   function startSession(text, title, ask, source, note, extra) {
     // an answer that opens with its own title as a heading would show the title twice
     if (title) text = text.replace(/^\s*#{1,3}[ \t]*([^\n]+)\n/, (m, t) => (t.trim() === title.trim() ? '' : m));
-    const parsed = C.parse(text, { maxWords: layoutNow() === 'thread' && loadStore().parts !== false ? 28 : 45 }); // the thread shows a long sentence in parts
+    const parsed = C.parse(text, cutOptions());
     const chunks = parsed.chunks;
     const need = source === 'ask' || source === 'chat' || source === 'paper' || extra ? 1 : 12;
     if (extra) note = `Claude shortened this from ${extra.before} sentences to ${chunks.length}. A shorter version leaves things out. Help brings the full text back.`;
@@ -2229,6 +2299,7 @@ It may not work. The signal could be too faint in one person's taps, or you may 
       lastAsk: -99, lastAskFlagged: false, cooldown: 6, nextControl: 0, rng: C.mulberry32(seed), sheet: null,
     };
     S.nextControl = S.warmup + 2 + Math.floor(S.rng() * 6);
+    S.cutKey = JSON.stringify(cutOptions());
     renderText(layoutNow());
     $('noted-chip').hidden = true;
     S.onTitle = !!title && !window.__srSkipTitle; // the title is the first thing read: the first Next moves on to the first sentence
@@ -2256,8 +2327,8 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     const majors = S.blocks.filter((x) => x.type === 'h' && (x.level || 2) < 3).length;
     let major = 0;
     let paraNo = 0;
-    S.where = [];
-    S.suffix = null;
+    S.where = []; // per sentence: [paragraph number, place in the paragraph, sentences in the paragraph]
+    S.wordsFrom = null;
     S.blocks.forEach((b, bi) => {
       if (b.type === 'h') {
         abstract = /^abstract$/i.test(b.text.trim());
@@ -2295,13 +2366,9 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     });
     $('text').innerHTML = h + '<div id="th-fill" aria-hidden="true"></div><div id="th-dot" aria-hidden="true"></div>';
     chunkEls = Array.from($('text').querySelectorAll('.chunk'));
-    sweepEl = null; hueEl = null; nextEl = null; grpEls = [];
-    for (const hd of $('text').querySelectorAll('.sub')) { // the first sentence under each heading, so the thread can grey out the sections to come
-      let n = hd.nextElementSibling;
-      while (n && !n.matches('p, pre')) n = n.nextElementSibling;
-      const c = n ? (n.matches('.chunk') ? n : n.querySelector('.chunk')) : null;
-      hd.dataset.first = c ? c.dataset.i : '-1';
-    }
+    sweepEl = null; hueEl = null;
+    TH.reset();
+    TH.heads = Array.from($('text').querySelectorAll('.sub'), (el) => ({ el, first: toc[Number(el.dataset.h)].first })); // the first sentence under each heading
     toc = toc.filter((e) => e.first >= 0);
     $('toc-btn').hidden = toc.length < 2;
     $('toc-list').innerHTML = toc.map((e, k) => `<li><button type="button" data-toc="${k}" class="${e.level === 3 ? 'l3' : ''}"><span>${inlineHTML(e.text)}</span><span></span></button></li>`).join('');
@@ -2317,20 +2384,31 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     $('reader').dataset.layout = layout;
     for (const b of $('settings').querySelectorAll('[data-layout]')) b.setAttribute('aria-pressed', String(b.dataset.layout === layout));
   }
-  /* reading aids: focus (everything but the lit sentence fades), short lines, slightly wider spacing */
-  const aidOn = (k) => { const v = loadStore()[k]; return k === 'short' || k === 'focus' ? v === true : v !== false; };
+  /* reading aids: focus (everything but where you are fades back), short lines, slightly wider spacing. Wider spacing is the only one on to begin with. */
+  const aidOn = (k) => { const v = loadStore()[k]; return k === 'wide' ? v !== false : v === true; };
   function applyAids() { const r = $('reader'); for (const k of ['focus', 'short', 'wide']) r.dataset[k] = aidOn(k) ? '1' : '0'; }
-  const THEMES = ['paper', 'cream', 'sage', 'mist', 'graphite', 'night'], DARK_THEMES = ['graphite', 'night'];
-  const ACCENTS = ['ink', 'sun', 'apricot', 'fern', 'mint', 'lilac'];
-  const themeNow = () => { const t = loadStore().theme; return THEMES.includes(t) ? t : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'graphite' : 'paper'; };
-  /** The colour theme and accent, chosen under Aa. With no choice made, the page follows the device's light or dark setting. */
+
+  /* colour: six themes and six accents, chosen under Aa. Pink and blue are never offered: they mean "off pace" and "marked". */
+  const THEMES = [ // name, label, page colour, ink colour, dark?
+    ['paper', 'Paper', '#F4F5F7', '#15181D', false], ['cream', 'Cream', '#F3EDE2', '#2B241B', false], ['sage', 'Sage', '#E9EFEA', '#1C2A21', false],
+    ['mist', 'Mist', '#EAEFF6', '#17202C', false], ['graphite', 'Graphite', '#121418', '#ECEEF1', true], ['night', 'Night', '#050506', '#DDE1E7', true],
+  ];
+  const ACCENTS = [['ink', 'Ink', '#15181D'], ['sun', 'Sun', '#FFD93D'], ['apricot', 'Apricot', '#EE8546'], ['fern', 'Fern', '#2E8F5E'], ['mint', 'Mint', '#43CFA0'], ['lilac', 'Lilac', '#7B5CF0']];
+  const chosenTheme = () => THEMES.find((t) => t[0] === loadStore().theme) || null;
+  const devicePrefersDark = () => !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  /** The theme in use: the one chosen, or Paper or Graphite after the device's light or dark setting. */
+  const themeNow = () => (chosenTheme() || [devicePrefersDark() ? 'graphite' : 'paper'])[0];
+  const accentNow = () => (ACCENTS.find((a) => a[0] === loadStore().accent) || ACCENTS[0])[0];
+  function buildSwatches() {
+    $('theme-swatches').innerHTML = THEMES.map(([k, name, bg, ink]) => `<button class="swt" type="button" data-th="${k}" aria-pressed="false" style="--sw:${bg};--sw-ink:${ink}"><i aria-hidden="true">Aa</i><span>${name}</span></button>`).join('');
+    $('accent-swatches').innerHTML = ACCENTS.map(([k, name, c]) => `<button class="swt c" type="button" data-acc="${k}" aria-pressed="false" style="--sw:${c}"><i aria-hidden="true"></i><span>${name}</span></button>`).join('');
+  }
   function applyTheme() {
-    const st = loadStore(), r = document.documentElement;
-    if (THEMES.includes(st.theme)) { r.dataset.theme = DARK_THEMES.includes(st.theme) ? 'dark' : 'light'; r.dataset.th = st.theme; } else { delete r.dataset.theme; delete r.dataset.th; }
-    r.dataset.acc = ACCENTS.includes(st.accent) ? st.accent : 'ink';
-    const t = themeNow();
-    for (const b of document.querySelectorAll('#settings [data-th]')) b.setAttribute('aria-pressed', String(b.dataset.th === t));
-    for (const b of document.querySelectorAll('#settings [data-acc]')) b.setAttribute('aria-pressed', String(b.dataset.acc === r.dataset.acc));
+    const root = document.documentElement, t = chosenTheme();
+    if (t) { root.dataset.theme = t[4] ? 'dark' : 'light'; root.dataset.th = t[0]; } else { delete root.dataset.theme; delete root.dataset.th; }
+    root.dataset.acc = accentNow();
+    for (const b of $('theme-swatches').children) b.setAttribute('aria-pressed', String(b.dataset.th === themeNow()));
+    for (const b of $('accent-swatches').children) b.setAttribute('aria-pressed', String(b.dataset.acc === accentNow()));
   }
   function applySize() {
     const st = loadStore();
@@ -2351,10 +2429,12 @@ It may not work. The signal could be too faint in one person's taps, or you may 
   }
   // Where you are among the headings: shown in the top bar and in Contents.
   function paintWhere(i) {
-    for (const hd of $('text').querySelectorAll('.sub')) hd.classList.toggle('ahead', Number(hd.dataset.first) > i || (!!S.onTitle && i === 0));
     let here = -1;
     toc.forEach((e, k) => { if (e.first <= i) here = k; });
-    $('where-sec').textContent = here >= 0 ? toc[here].text : '';
+    const onTitle = !!S.onTitle && i === 0;
+    $('where-sec').textContent = isThread() ? timeLeft(i, onTitle) : onTitle ? `then ${S.chunks.length} ${plural(S.chunks.length, 'sentence', 'sentences')}` : here >= 0 ? toc[here].text : '';
+    $('count').textContent = onTitle ? 'Title' : isThread() ? `${i + 1} / ${S.chunks.length}` : `${i + 1} of ${S.chunks.length}`;
+    for (const h of TH.heads) h.el.classList.toggle('ahead', onTitle || h.first > i);
     $('toc-list').querySelectorAll('button').forEach((b, k) => {
       const end = k + 1 < toc.length ? toc[k + 1].first : S.chunks.length;
       b.classList.toggle('is-here', k === here);
@@ -2368,12 +2448,12 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     if (!el) return;
     const pr = page.getBoundingClientRect();
     const er = el.getBoundingClientRect();
-    const eb = isThread() && grpEls.length ? grpEls[grpEls.length - 1].getBoundingClientRect().bottom : er.bottom;
     let target = page.scrollTop + (er.top - pr.top) - page.clientHeight * 0.26;
-    if (isThread()) {
-      const y = er.top - pr.top, h = page.clientHeight;
-      if (y >= h * 0.1 && y <= h * 0.52 && eb - pr.top <= h * 0.86) return; // the card moves down the line; the page stays until it nears the bottom
-      target = page.scrollTop + y - h * 0.3;
+    if (isThread()) { // the card moves down the line, and the page only follows when the card nears the bottom (or has left the top)
+      const h = page.clientHeight, top = er.top - pr.top;
+      const bottom = (TH.group.length ? TH.group[TH.group.length - 1].getBoundingClientRect().bottom : er.bottom) - pr.top;
+      if (top >= h * 0.1 && top <= h * 0.52 && bottom <= h * 0.86) return;
+      target = page.scrollTop + top - h * 0.3;
     }
     const topPos = S.cur === 0 && (S.onTitle || !S.title) ? 0 : Math.max(0, target);
     if (typeof page.scrollTo === 'function') page.scrollTo({ top: topPos, behavior: reduceMotion() ? 'auto' : 'smooth' });
@@ -2390,78 +2470,123 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     try { if (S.tracker && S.tracker.ready) { const x = S.tracker.wpm(); if (x > 90 && x < 600) wpm = x; } } catch (e) { /* keep the usual pace */ }
     return 60000 / wpm;
   }
-  /* ---------- the thread layout ---------- */
+  /* ---------- the thread layout ----------
+     The text as a line of sentences. Read and coming sentences are one-line rows with a dot on the line; the sentence you
+     are on opens as a card; the next is shown in full. A long sentence is several steps shown together as one card.
+     All of it is classes on the same elements the page layouts use, so marking, the highlight and the voice work unchanged. */
+  const TH = {
+    next: null,   // the row shown in full after the card
+    group: [],    // the rows making up the card, when the sentence is in parts
+    heads: [],    // { el, first } for each heading
+    reset() { this.next = null; this.group = []; this.heads = []; },
+  };
   const isThread = () => $('text').classList.contains('thread');
-  const layoutNow = () => { const l = loadStore().layout; return l === 'stacked' || l === 'flowing' || l === 'thread' ? l : window.__srPlain ? 'flowing' : 'thread'; }; // __srPlain: tests written for the page layout
-  let nextEl = null, grpEls = [];
-  /** A long sentence is cut where a clause ends, and each part is a step of its own. The card shows all its parts together. */
-  function groupOf(i) {
+  const layoutNow = () => { const l = loadStore().layout; return ['thread', 'flowing', 'stacked'].includes(l) ? l : window.__srPlain ? 'flowing' : 'thread'; }; // __srPlain: tests written for the page layout
+  /** How a text is cut into steps. In the thread: long sentences in parts (the start), whole sentences, or a few words at a time. */
+  const stepSize = () => { const p = loadStore().parts; return layoutNow() !== 'thread' || p === false ? 'whole' : p === 'fine' ? 'fine' : 'parts'; };
+  const cutOptions = () => ({ whole: { maxWords: 45 }, parts: { maxWords: 28 }, fine: { maxWords: fewWords(), minWords: Math.max(1, Math.min(3, fewWords() >> 1)), fine: true } })[stepSize()];
+  const fewWords = () => { const n = loadStore().fewWords; return Number.isInteger(n) && n >= 3 && n <= 12 ? n : 6; }; // "A few words": at most this many in a step
+  /** The first and last step of the sentence that step i is a part of, or null when the sentence is one step. */
+  function partsAround(i) {
     const c = S.chunks[i];
     if (!c || !(c.parts > 1)) return null;
-    let a = i, b = i;
-    while (a > 0 && S.chunks[a - 1].sent === c.sent) a--;
-    while (b < S.chunks.length - 1 && S.chunks[b + 1].sent === c.sent) b++;
-    return a < b ? [a, b] : null;
+    let from = i, to = i;
+    while (from > 0 && S.chunks[from - 1].sent === c.sent) from--;
+    while (to < S.chunks.length - 1 && S.chunks[to + 1].sent === c.sent) to++;
+    return from < to ? [from, to] : null;
   }
-  function headerFor(i) {
+  function cardHeader(i, parts) {
     const c = S.chunks[i];
-    if (!c) return '';
     if (c.kind === 'block') return 'Code or table · not timed';
-    const g = groupOf(i);
-    if (g) return `Sentence ${g[0] + 1}  ·  part ${c.part + 1} of ${c.parts}`;
-    const w = S.where && S.where[i];
-    return !w ? `Sentence ${i + 1}` : w[2] > 1 ? `Sentence ${i + 1}  ·  ¶${w[0]} · ${w[1]} of ${w[2]}` : `Sentence ${i + 1}  ·  ¶${w[0]}`;
+    if (parts) return `Sentence ${parts[0] + 1}  ·  part ${c.part + 1} of ${c.parts}`;
+    const w = S.where[i];
+    return `Sentence ${i + 1}` + (w ? `  ·  ¶${w[0]}` + (w[2] > 1 ? ` · ${w[1]} of ${w[2]}` : '') : '');
   }
-  /** Pink dots where your pace stopped following the text, as the model now sees it. */
+  /** The element the dot sits beside: the title, the first part of a long sentence, or the sentence. */
+  const cardEl = () => (S.onTitle && S.cur === 0 ? $('text').querySelector('.head h1') : TH.group[0] || chunkEls[S.cur]);
+  /** Put the dot beside the card and fill the line down to it. Measured by layout offsets: the card may still be sliding in. */
+  function placeDot() {
+    if (!S || !isThread()) return;
+    const card = cardEl();
+    if (!card) return;
+    let y = card.tagName === 'H1' ? 22 : 12;
+    for (let n = card; n && n !== $('text'); n = n.offsetParent) y += n.offsetTop;
+    y = Math.round(y);
+    $('th-dot').style.top = y + 'px';
+    $('th-fill').style.height = (y + 7) + 'px';
+  }
+  /** The reading record on the line: a pink dot where the pace stopped following the text, as the model sees it now. */
   function paintRecord(i) {
     const T = S.tracker;
     if (!T || !T.ready) return;
-    let s;
-    try { s = T.compute(); } catch (e) { return; }
-    for (let j = Math.max(0, i - 30); j <= Math.min(i, s.N - 1); j++) {
+    let seen;
+    try { seen = T.compute(); } catch (e) { return; }
+    for (let j = Math.max(0, i - 30); j <= Math.min(i, seen.N - 1); j++) { // a new time can change the reading of the sentences just before it
       const ob = T.obs[j];
-      if (chunkEls[j]) chunkEls[j].classList.toggle('is-off', !!ob && ob.kind === 'read' && s.smoothed[j] >= T.o.offAt);
+      if (chunkEls[j]) chunkEls[j].classList.toggle('is-off', !!ob && ob.kind === 'read' && seen.smoothed[j] >= T.o.offAt);
     }
   }
-  /** The dot on the line sits beside the card; the line is filled down to it. */
-  function placeDot(el) {
-    const dot = $('th-dot'), fill = $('th-fill');
-    if (!dot || !el || !isThread()) return;
-    let y = 0; // offsets, not screen positions: the card may still be sliding in
-    for (let n = el; n && n !== $('text'); n = n.offsetParent) y += n.offsetTop;
-    y = Math.round(y + (el.tagName === 'H1' ? 22 : 12));
-    dot.style.top = y + 'px';
-    fill.style.height = (y + 7) + 'px';
-  }
-  const cardEl = () => (S.onTitle && S.cur === 0 ? $('text').querySelector('.head h1') : grpEls.length ? grpEls[0] : chunkEls[S.cur]);
   function paintThread(i, onTitle) {
-    if (nextEl) { nextEl.classList.remove('is-next'); nextEl = null; }
-    for (const e of grpEls) e.classList.remove('grp', 'grp-first', 'grp-last');
-    grpEls = [];
+    if (TH.next) TH.next.classList.remove('is-next');
+    for (const el of TH.group) el.classList.remove('grp', 'grp-first', 'grp-last');
+    TH.next = null; TH.group = [];
     if (!S || !isThread()) return;
-    const g = onTitle ? null : groupOf(i);
-    if (g) {
-      for (let j = g[0]; j <= g[1]; j++) { chunkEls[j].classList.add('grp'); grpEls.push(chunkEls[j]); }
-      chunkEls[g[0]].classList.add('grp-first');
-      chunkEls[g[1]].classList.add('grp-last');
+    const parts = onTitle ? null : partsAround(i);
+    if (parts) {
+      TH.group = chunkEls.slice(parts[0], parts[1] + 1);
+      for (const el of TH.group) el.classList.add('grp');
+      TH.group[0].classList.add('grp-first');
+      TH.group[TH.group.length - 1].classList.add('grp-last');
     }
-    const nx = onTitle ? chunkEls[0] : chunkEls[(g ? g[1] : i) + 1];
-    if (nx) { nx.classList.add('is-next'); nextEl = nx; }
-    if (!onTitle && chunkEls[i]) (g ? chunkEls[g[0]] : chunkEls[i]).dataset.hd = headerFor(i);
+    TH.next = (onTitle ? chunkEls[0] : chunkEls[(parts ? parts[1] : i) + 1]) || null;
+    if (TH.next) TH.next.classList.add('is-next');
+    if (!onTitle && chunkEls[i]) (TH.group[0] || chunkEls[i]).dataset.hd = cardHeader(i, parts);
     paintRecord(i);
-    placeDot(cardEl());
+    placeDot();
   }
+  /** "· 4 min left", from the words still to come and your pace: measured once the tracker has it, the estimate until then. */
   function timeLeft(i, onTitle) {
-    if (!S.suffix) { S.suffix = new Array(S.chunks.length + 1).fill(0); for (let j = S.chunks.length - 1; j >= 0; j--) S.suffix[j] = S.suffix[j + 1] + (S.chunks[j].words || 0); }
-    const words = S.suffix[onTitle ? 0 : Math.max(0, i)];
-    let wpm = S.predicted > 0 ? S.suffix[0] / (S.predicted / 60) : 230;
-    try { if (S.tracker && S.tracker.ready) { const x = S.tracker.wpm(); if (x > 90 && x < 600) wpm = x; } } catch (e) { /* keep the estimate */ }
+    if (!S.wordsFrom) { S.wordsFrom = new Array(S.chunks.length + 1).fill(0); for (let j = S.chunks.length - 1; j >= 0; j--) S.wordsFrom[j] = S.wordsFrom[j + 1] + (S.chunks[j].words || 0); }
+    const words = S.wordsFrom[onTitle ? 0 : Math.max(0, i)];
     if (!words) return '';
-    const m = Math.max(1, Math.round(words / Math.max(60, wpm)));
-    return onTitle ? `· ${m} min read` : `· ${m} min left`;
+    let wpm = S.predicted > 0 ? S.wordsFrom[0] / (S.predicted / 60) : 230;
+    try { if (S.tracker && S.tracker.ready) { const x = S.tracker.wpm(); if (x > 90 && x < 600) wpm = x; } } catch (e) { /* keep the estimate */ }
+    return `· ${Math.max(1, Math.round(words / Math.max(60, wpm)))} min ${onTitle ? 'read' : 'left'}`;
   }
-  function paintSweep(i, onTitle) { paintSweep0(i, onTitle); }
-  function paintSweep0(i, onTitle) {
+  /** A change of step size (or of layout, which also sets it) takes effect at once: the text is cut again and you stay at
+   *  the same words. Sentences already passed are not timed again, so their dots are plain grey from here.
+   *  While a voice is reading, or a sheet is open, it waits for the next text. Returns whether it re-cut. */
+  function recutIfNeeded() {
+    if (!S || S.done || S.cutKey === JSON.stringify(cutOptions())) return false;
+    if (S.sheet || VOICE.on) { $('parts-note').hidden = false; return false; }
+    const startOf = (cs, i) => { let w = 0; for (let k = 0; k < i; k++) w += cs[k].words; return w; };
+    const at = startOf(S.chunks, S.cur), marked = [...S.notes].map((i) => startOf(S.chunks, i)), onTitle = !!S.onTitle && S.cur === 0;
+    const parsed = C.parse(S.text, cutOptions());
+    const find = (w) => { let sum = 0; for (const c of parsed.chunks) { sum += c.words; if (sum > w) return c.i; } return parsed.chunks.length - 1; };
+    const cur = find(at);
+    S.chunks = parsed.chunks; S.blocks = parsed.blocks; S.cutKey = JSON.stringify(cutOptions());
+    S.tracker = new C.Tracker(S.chunks, S.tracker.o);
+    S.notes = new Set(marked.map(find));
+    S.rereads = new Array(S.chunks.length).fill(0); S.rephrased = new Set(); S.untimed = new Set(); S.figured = new Set();
+    S.predicted = C.expectedSeconds(S.chunks, S.predMu);
+    for (let k = 0; k < cur; k++) S.tracker.record(k, 0, S.chunks[k].kind === 'block' ? 'aside' : 'skip');
+    S.maxSeen = cur - 1; S.lastAsk = cur; S.onTitle = onTitle;
+    renderText(layoutNow());
+    for (const j of S.notes) if (chunkEls[j]) chunkEls[j].classList.add('is-noted');
+    setCurrent(onTitle ? 0 : cur);
+    paintHl(); $('parts-note').hidden = true;
+    $('settings').hidden = false; $('aa').setAttribute('aria-expanded', 'true'); // renderText closes the panels; this one is in use
+    return true;
+  }
+  /** After a setting changes how the text is drawn: repaint where you are in the layout now showing. */
+  function repaintHere() {
+    if (!S) return;
+    const onTitle = !!S.onTitle && S.cur === 0;
+    paintSweep(S.cur, onTitle); paintThread(S.cur, onTitle); paintWhere(S.cur); paintHl();
+    scrollToCurrent();
+  }
+
+  function paintSweep(i, onTitle) {
     const st = loadStore();
     const key = S.title + '|' + i + '|' + onTitle;
     if (key !== hueFor) { hueFor = key; hueAt = (hueAt + 1) % HUES.length; }
@@ -2519,7 +2644,6 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     if (was && was !== now) was.classList.remove('is-here');
     if (now) now.classList.add('is-here');
     paintWhere(i);
-    if (onTitle) $('where-sec').textContent = `then ${n} ${plural(n, 'sentence', 'sentences')}`; // not in any section yet
     paintThread(i, onTitle);
     scrollToCurrent();
     const done = Math.max(S.maxSeen + 1, 0);
@@ -2527,8 +2651,6 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     $('progress-fill').style.setProperty('--p', ((100 * done) / n).toFixed(1) + '%');
     $('progress').setAttribute('aria-valuemax', String(n));
     $('progress').setAttribute('aria-valuenow', String(done));
-    $('count').textContent = onTitle ? 'Title' : isThread() ? `${i + 1} / ${n}` : `${i + 1} of ${n}`;
-    if (isThread()) $('where-sec').textContent = timeLeft(i, onTitle);
     $('back').disabled = i === 0 && (onTitle || !S.title);
     $('next').textContent = i === n - 1 ? 'Finish' : 'Next';
     S.enter = clock();
@@ -3376,11 +3498,10 @@ It may not work. The signal could be too faint in one person's taps, or you may 
   }, { passive: false });
 
   $('settings').addEventListener('click', (e) => {
-    const sw = e.target.closest('.swt');
-    if (sw) {
+    const swatch = e.target.closest('.swt');
+    if (swatch) {
       const st = loadStore();
-      if (sw.dataset.th) st.theme = sw.dataset.th;
-      if (sw.dataset.acc) st.accent = sw.dataset.acc;
+      if (swatch.dataset.th) st.theme = swatch.dataset.th; else st.accent = swatch.dataset.acc;
       saveStore(st);
       applyTheme();
       return;
@@ -3402,18 +3523,25 @@ It may not work. The signal could be too faint in one person's taps, or you may 
       paintSweep(S.cur, !!S.onTitle && S.cur === 0);
       return;
     }
-    if (b.id === 'parts-split' || b.id === 'parts-whole') {
-      store.parts = b.id === 'parts-split';
-      saveStore(store);
-      paintHl();
-      $('parts-note').hidden = false; // the text is cut into steps when it opens
-      return;
-    }
     if (b.id === 'aid-focus' || b.id === 'aid-short' || b.id === 'aid-wide') {
       const k = b.id.slice(4);
       store[k] = !aidOn(k);
       saveStore(store);
-      applyAids(); paintHl(); placeDot(isThread() ? cardEl() : null); scrollToCurrent();
+      applyAids(); paintHl(); placeDot(); scrollToCurrent(); // focus enlarges the card a little
+      return;
+    }
+    if (b.id === 'words-down' || b.id === 'words-up') {
+      store.fewWords = clamp(fewWords() + (b.id === 'words-up' ? 1 : -1), 3, 12);
+      saveStore(store);
+      paintHl();
+      recutIfNeeded();
+      return;
+    }
+    if (b.id === 'parts-split' || b.id === 'parts-whole' || b.id === 'parts-fine') {
+      store.parts = b.id === 'parts-fine' ? 'fine' : b.id === 'parts-split';
+      saveStore(store);
+      paintHl();
+      recutIfNeeded();
       return;
     }
     if (b.id === 'hl-sweep' || b.id === 'hl-colours' || b.id === 'hl-voice') {
@@ -3435,21 +3563,17 @@ It may not work. The signal could be too faint in one person's taps, or you may 
       store.size2 = clamp(applySize() + (b.id === 'size-up' ? 1 : -1), 0, SIZES.length - 1);
       saveStore(store);
       applySize();
-      placeDot(isThread() ? cardEl() : null);
+      placeDot();
       scrollToCurrent();
       return;
     }
     store.layout = b.dataset.layout;
     saveStore(store);
     applyLayout(b.dataset.layout);
-    { const onT = !!S.onTitle && S.cur === 0; paintSweep(S.cur, onT); paintThread(S.cur, onT); paintWhere(S.cur); }
-    $('count').textContent = S.onTitle && S.cur === 0 ? 'Title' : isThread() ? `${S.cur + 1} / ${S.chunks.length}` : `${S.cur + 1} of ${S.chunks.length}`;
-    if (isThread()) $('where-sec').textContent = timeLeft(S.cur, !!S.onTitle && S.cur === 0);
-    paintHl();
-    scrollToCurrent();
+    if (!recutIfNeeded()) repaintHere();
   });
   const paintSound = () => { $('sound-toggle').setAttribute('aria-pressed', String(soundOn())); $('sound-toggle').textContent = soundOn() ? 'Sound on' : 'Sound off'; };
-  const paintHl = () => { const st = loadStore(); $('parts-set').hidden = !isThread(); $('hl-colours').hidden = isThread(); $('parts-split').setAttribute('aria-pressed', String(st.parts !== false)); $('parts-whole').setAttribute('aria-pressed', String(st.parts === false)); $('hl-sweep').setAttribute('aria-pressed', String(st.sweep2 === true)); $('hl-voice').setAttribute('aria-pressed', String(st.follow !== false)); $('hl-voice').hidden = $('voice-set').hidden; for (const k of ['focus', 'short', 'wide']) $('aid-' + k).setAttribute('aria-pressed', String(aidOn(k))); $('hl-colours').setAttribute('aria-pressed', String(st.colours !== false)); const v = hlSpeed(); $('hl-speed').textContent = v + '×'; $('hl-slower').disabled = v <= 0.3 || st.sweep2 !== true; $('hl-faster').disabled = v >= 1.5 || st.sweep2 !== true; };
+  const paintHl = () => { const st = loadStore(); $('parts-set').hidden = !isThread(); $('parts-split').setAttribute('aria-pressed', String(st.parts !== false && st.parts !== 'fine')); $('parts-whole').setAttribute('aria-pressed', String(st.parts === false)); $('parts-fine').setAttribute('aria-pressed', String(st.parts === 'fine')); $('words-set').hidden = !isThread() || st.parts !== 'fine'; $('words-now').textContent = String(fewWords()); $('words-down').disabled = fewWords() <= 3; $('words-up').disabled = fewWords() >= 12; $('hl-colours').hidden = isThread(); /* in the thread the accent marks your place */ $('hl-sweep').setAttribute('aria-pressed', String(st.sweep2 === true)); $('hl-voice').setAttribute('aria-pressed', String(st.follow !== false)); $('hl-voice').hidden = $('voice-set').hidden; for (const k of ['focus', 'short', 'wide']) $('aid-' + k).setAttribute('aria-pressed', String(aidOn(k))); $('hl-colours').setAttribute('aria-pressed', String(st.colours !== false)); const v = hlSpeed(); $('hl-speed').textContent = v + '×'; $('hl-slower').disabled = v <= 0.3 || st.sweep2 !== true; $('hl-faster').disabled = v >= 1.5 || st.sweep2 !== true; };
   $('aa').addEventListener('click', () => { paintSound(); paintHl(); paintListen(); togglePanel('aa', 'settings'); });
   $('listen').addEventListener('click', listenToggle);
   $('voice').addEventListener('change', () => { loadStore().voice = $('voice').value; saveStore(); if (VOICE.on) speakFrom(S.cur); });
@@ -4400,13 +4524,14 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     resizeTimer = setTimeout(() => {
       if (current === 'home') renderExample();
       else if (current === 'results' && resultData) renderResults();
-      else if (current === 'reader' && S && !S.done) { placeDot(isThread() ? cardEl() : null); scrollToCurrent(); }
+      else if (current === 'reader' && S && !S.done) { placeDot(); scrollToCurrent(); }
     }, 150);
   });
 
   renderExample();
   renderProfile();
   renderInbox();
+  buildSwatches();
   applyTheme();
   window.__sr = { get session() { return S; }, get result() { return resultData; }, get chat() { return chat; }, get store() { return mem; }, get sync() { return syncState; }, get sounds() { return soundCount; } };
 })();

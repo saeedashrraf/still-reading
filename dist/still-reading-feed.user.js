@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Still Reading? for X and Facebook
 // @namespace    still-reading
-// @version      0.20.0
+// @version      0.23.0
 // @description  Shows the X and Facebook feeds as a plain reading column, and asks when posts go by faster than they can be read.
 // @match        https://x.com/*
 // @match        https://twitter.com/*
@@ -20,7 +20,7 @@
 // @noframes
 // ==/UserScript==
 
-/* Still Reading? — core logic. No DOM. Runs in the page and under Node tests. */
+/* Still Reading? - core logic. No DOM. Runs in the page and under Node tests. */
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -38,17 +38,17 @@
     'sep', 'sept', 'oct', 'nov', 'dec', 'bzw', 'z.b', 'd.h', 'u.a', 'usw', 'nr', 'vgl', 'pp', 'vol', 'ed', 'eds',
   ]);
 
-  const tidy = (l) => l.replace(/[ \t ]+/g, ' ').trim();
+  const tidy = (l) => l.replace(/[ \t\u00A0]+/g, ' ').trim();
 
   // A run of consecutive lines is either hard-wrapped prose or several one-line paragraphs.
   function joinLines(b) {
     if (b.length === 1) return [b[0]];
     const body = b.slice(0, -1);
-    const wrapped = body.filter((l) => l.length >= 40 && l.length <= 100 && !/[.!?:"”’')\]]$/.test(l)).length;
+    const wrapped = body.filter((l) => l.length >= 40 && l.length <= 100 && !/[.!?:"\u201D\u2019')\]]$/.test(l)).length;
     return wrapped >= body.length * 0.5 ? [b.join(' ')] : b.slice();
   }
 
-  const RE_ITEM = /^([-*•+]|\d{1,3}[.)])\s+(.*)$/;
+  const RE_ITEM = /^([-*\u2022+]|\d{1,3}[.)])\s+(.*)$/;
   const RE_HEAD = /^(#{1,6})\s+(.*?)\s*#*$/;
   const RE_FENCE = /^\s*(```|~~~)/;
 
@@ -90,7 +90,7 @@
       if ((m = line.match(RE_ITEM))) {
         flush();
         let t = m[2];
-        const marker = /^\d/.test(m[1]) ? m[1].replace(')', '.') : '•';
+        const marker = /^\d/.test(m[1]) ? m[1].replace(')', '.') : '\u2022';
         i++;
         while (i < lines.length) {
           const nx = tidy(lines[i]);
@@ -111,7 +111,7 @@
       const nx = blocks[k + 1];
       if (b.type !== 'p' || nx.type !== 'p' || nx.text.length < 120) continue;
       const words = b.text.split(/\s+/).length;
-      if (b.text.length <= 64 && words >= 1 && words <= 9 && /^[\p{Lu}\d]/u.test(b.text) && !/[.!?,;:…]["'”’)]*$/.test(b.text) && !/[.!?]\s/.test(b.text)) blocks[k] = { type: 'h', level: 2, text: b.text };
+      if (b.text.length <= 64 && words >= 1 && words <= 9 && /^[\p{Lu}\d]/u.test(b.text) && !/[.!?,;:\u2026]["'\u201D\u2019)]*$/.test(b.text) && !/[.!?]\s/.test(b.text)) blocks[k] = { type: 'h', level: 2, text: b.text };
     }
     return blocks;
   }
@@ -125,7 +125,7 @@
 
   function splitSentences(par) {
     const out = [];
-    const re = /([.!?…]+)(["'”’»)\]*_`]*)\s+(?=["'“‘«(\[*_`]*[\p{Lu}\p{N}])/gu;
+    const re = /([.!?\u2026]+)(["'\u201D\u2019\u00BB)\]*_`]*)\s+(?=["'\u201C\u2018\u00AB(\[*_`]*[\p{Lu}\p{N}])/gu;
     let start = 0;
     let m;
     while ((m = re.exec(par)) !== null) {
@@ -145,7 +145,7 @@
   }
 
   function tokenize(text) {
-    return text.match(/[\p{L}\p{N}]+(?:[’'\-.,][\p{L}\p{N}]+)*/gu) || [];
+    return text.match(/[\p{L}\p{N}]+(?:[\u2019'\-.,][\p{L}\p{N}]+)*/gu) || [];
   }
 
   // Cost of one word in "standard words": an average 4.7-letter word costs about 1.
@@ -159,16 +159,37 @@
     const toks = tokenize(text);
     let s = 0;
     for (const t of toks) s += wordCost(t);
-    const pauses = (text.match(/[,;:()—–]/g) || []).length;
+    const pauses = (text.match(/[,;:()\u2014\u2013]/g) || []).length;
     return { words: toks.length, load: s + 0.2 * pauses + 0.5 };
   }
 
   const wordCount = (s) => tokenize(s).length;
 
-  function splitLong(sentence, maxWords) {
+  /** A sentence over maxWords, cut where a clause ends. With `fine`, for short steps of a few words: it also cuts at
+   *  any comma, then before a joining word ("that", "of", "with"), then at the middle, so that every piece fits. */
+  const JOINING = /\s+(?=(?:and|or|but|nor|so|yet|that|which|who|whom|whose|when|where|while|because|although|though|if|unless|until|since|as|than|to|of|in|on|at|for|with|by|from|into|onto|about|after|before|between|through|during|without|und|oder|aber|dass|weil|wenn|mit|von|zu|auf|aus|bei|nach)\s)/gi;
+  function splitFine(sentence, maxWords) {
+    if (wordCount(sentence) <= maxWords) return [sentence];
+    const mid = sentence.length / 2;
+    const least = Math.min(3, Math.floor(maxWords / 2));
+    for (const re of [/[;:\u2014\u2013]\s+/g, /,\s+(?=(?:and|but|or|which|because|while|although|so|und|aber|oder|weil|dass)\b)/gi, /,\s+/g, JOINING, /\s+/g]) {
+      const cuts = [];
+      let m;
+      re.lastIndex = 0;
+      while ((m = re.exec(sentence)) !== null) { cuts.push(m.index + m[0].length); if (m[0].length === 0) re.lastIndex++; }
+      cuts.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
+      for (const cut of cuts) {
+        const a = sentence.slice(0, cut).trim(), b = sentence.slice(cut).trim();
+        if (wordCount(a) >= least && wordCount(b) >= least) return [...splitFine(a, maxWords), ...splitFine(b, maxWords)];
+      }
+    }
+    return [sentence];
+  }
+  function splitLong(sentence, maxWords, fine) {
+    if (fine) return splitFine(sentence, maxWords);
     if (wordCount(sentence) <= maxWords) return [sentence];
     const cands = [];
-    const strong = /[;:—–]\s+/g;
+    const strong = /[;:\u2014\u2013]\s+/g;
     let m;
     while ((m = strong.exec(sentence)) !== null) cands.push(m.index + m[0].length);
     if (!cands.length) {
@@ -185,31 +206,30 @@
     return [...splitLong(a, maxWords), ...splitLong(b, maxWords)];
   }
 
+  /**
+   * A paragraph as reading steps. Each step is { t, sid, k, n }: its text, which sentence of the paragraph it came from,
+   * and that it is part k of n of that sentence (n > 1 only when a long sentence was cut at a clause).
+   */
   function chunkParagraph(par, o) {
-    const parts = [];
-    let sid = 0;
-    for (const s of splitSentences(par)) { // each piece remembers its sentence, so a reader can show a long sentence's parts together
-      const ps = splitLong(s, o.maxWords);
-      ps.forEach((t, k) => parts.push({ t, sid, k, n: ps.length }));
-      sid++;
+    const pieces = [];
+    splitSentences(par).forEach((sentence, sid) => {
+      const cut = splitLong(sentence, o.maxWords, o.fine);
+      cut.forEach((t, k) => pieces.push({ t, sid, k, n: cut.length }));
+    });
+    const isShort = (p) => wordCount(p.t) < o.minWords;
+    const fits = (a, b) => wordCount(a.t) + wordCount(b.t) <= o.maxWords;
+    // A very short sentence joins a neighbour, so every step carries a usable amount of reading. It counts as part of that neighbour.
+    const steps = [];
+    for (const p of pieces) {
+      const prev = steps[steps.length - 1];
+      if (prev && isShort(prev) && fits(prev, p)) steps[steps.length - 1] = { t: prev.t + ' ' + p.t, sid: p.sid, k: p.k, n: p.n };
+      else steps.push(p);
     }
-    // Merge very short sentences into a neighbour so every step carries a usable amount of reading.
-    const merged = [];
-    for (let i = 0; i < parts.length; i++) {
-      const s = parts[i];
-      const prev = merged[merged.length - 1];
-      if (prev !== undefined && wordCount(prev.t) < o.minWords && wordCount(prev.t) + wordCount(s.t) <= o.maxWords) {
-        merged[merged.length - 1] = { t: prev.t + ' ' + s.t, sid: s.sid, k: s.k, n: s.n };
-      } else merged.push(s);
+    if (steps.length > 1) {
+      const last = steps[steps.length - 1], before = steps[steps.length - 2];
+      if (isShort(last) && fits(before, last)) steps.splice(steps.length - 2, 2, { t: before.t + ' ' + last.t, sid: before.sid, k: before.k, n: before.n });
     }
-    if (merged.length > 1) {
-      const last = merged[merged.length - 1];
-      const before = merged[merged.length - 2];
-      if (wordCount(last.t) < o.minWords && wordCount(before.t) + wordCount(last.t) <= o.maxWords) {
-        merged.splice(merged.length - 2, 2, { t: before.t + ' ' + last.t, sid: before.sid, k: before.k, n: before.n });
-      }
-    }
-    return merged;
+    return steps;
   }
 
   /** Text -> { blocks, chunks }. A chunk is one reading step: a sentence, or a whole code block or table. */
@@ -226,11 +246,11 @@
         b.chunks.push(chunks.length - 1);
         return;
       }
-      for (const p of chunkParagraph(stripLinks(b.text), o)) {
-        const t = p.t;
+      for (const step of chunkParagraph(stripLinks(b.text), o)) {
+        const t = step.t;
         const m = measure(t);
         if (!m.words) continue;
-        chunks.push({ i: chunks.length, para: bi, text: t, words: m.words, load: m.load, kind: 'text', sent: bi + '.' + p.sid, part: p.k, parts: p.n });
+        chunks.push({ i: chunks.length, para: bi, text: t, words: m.words, load: m.load, kind: 'text', sent: bi + '.' + step.sid, part: step.k, parts: step.n });
         b.chunks.push(chunks.length - 1);
       }
     });
@@ -637,15 +657,15 @@
   const PAPER_REFS = /^(?:(?:\d{1,2}|[ivx]{1,4})\.?\s+)?(references|bibliography|works cited|literature cited|references and notes)$/i;
   const NUMBERED_HEAD = /^(\d{1,2}(?:\.\d{1,2}){0,2})\.?\s+(\p{Lu}[^.!?]{1,78})$/u;
   const CAPTION = /^(fig(?:ure)?\.?|table|tab\.|algorithm|listing)\s*\d+\s*[.:|]/i;
-  const SENT_END = /[.!?:]["'”’)\]]*$/;
+  const SENT_END = /[.!?:]["'\u201D\u2019)\]]*$/;
 
   // "(Smith et al., 2011; Mills and D'Mello, 2015)": every part names someone and ends in a year.
   function isCitation(inner) {
-    return inner.split(';').every((part) => /^(?:(?:see|see also|e\.g\.,?|cf\.|also)\s+)*\p{Lu}[\p{L}'’.\- ]*(?:,| and| &| et al\.?)?[\p{L}'’.\-,& ]*[ ,](?:19|20)\d{2}[a-z]?(?:,\s*pp?\.\s*[\d–-]+)?$/u.test(part.trim()));
+    return inner.split(';').every((part) => /^(?:(?:see|see also|e\.g\.,?|cf\.|also)\s+)*\p{Lu}[\p{L}'\u2019.\- ]*(?:,| and| &| et al\.?)?[\p{L}'\u2019.\-,& ]*[ ,](?:19|20)\d{2}[a-z]?(?:,\s*pp?\.\s*[\d\u2013-]+)?$/u.test(part.trim()));
   }
   function stripCitations(text) {
     let n = 0;
-    let out = text.replace(/\s*\[(?:\d{1,3}(?:\s*[-–,]\s*\d{1,3})*)\]/g, () => { n++; return ''; });
+    let out = text.replace(/\s*\[(?:\d{1,3}(?:\s*[-\u2013,]\s*\d{1,3})*)\]/g, () => { n++; return ''; });
     out = out.replace(/\s*\(([^()]{4,200})\)/g, (m, inner) => { if (isCitation(inner)) { n++; return ''; } return m; });
     return { text: out.replace(/\s+([.,;:!?])/g, '$1').replace(/[,;](?=[,;.:!?])/g, '').replace(/ {2,}/g, ' '), n };
   }
@@ -662,10 +682,10 @@
         cur = null;
       };
       for (const it of pg.items || []) {
-        const str = String(it.s || '').normalize('NFKC').replace(/­/g, '');
+        const str = String(it.s || '').normalize('NFKC').replace(/\u00AD/g, '');
         if (cur && Math.abs(it.y - cur.y) > Math.max(2.5, cur.size * 0.5)) flush();
         // a raised mark after a word: a footnote sign or a numbered citation
-        if (cur && str.trim() && (it.h || 0) < cur.size * 0.82 && it.y > cur.y + cur.size * 0.2 && /^[\d∗*†‡§¶,\s–-]+$/.test(str)) { marks++; if (it.eol) flush(); continue; }
+        if (cur && str.trim() && (it.h || 0) < cur.size * 0.82 && it.y > cur.y + cur.size * 0.2 && /^[\d\u2217*\u2020\u2021\u00A7\u00B6,\s\u2013-]+$/.test(str)) { marks++; if (it.eol) flush(); continue; }
         if (str.trim()) {
           if (!cur) cur = { page: pi, text: '', size: it.h || 10, y: it.y, x: it.x, end: it.x, rel: pg.h ? it.y / pg.h : 0.5 };
           if (cur.text && !/\s$/.test(cur.text) && it.x - cur.end > cur.size * 0.18) cur.text += ' ';
@@ -717,8 +737,8 @@
       const solid = t.replace(/\s/g, '');
       const letters = (solid.match(/\p{L}/gu) || []).length;
       const toks = t.split(' ');
-      const nums = toks.filter((k) => /^[-+−(]?[\d.,%±]+\)?$/.test(k)).length;
-      const symbols = /[=<>±×÷∑∏∫≤≥≈≠∈→∂√^{}|\\]/.test(t);
+      const nums = toks.filter((k) => /^[-+\u2212(]?[\d.,%\u00B1]+\)?$/.test(k)).length;
+      const symbols = /[=<>\u00B1\u00D7\u00F7\u2211\u220F\u222B\u2264\u2265\u2248\u2260\u2208\u2192\u2202\u221A^{}|\\]/.test(t);
       const word = /\p{L}{4}/u.test(t);
       return (solid.length < 70 && letters / solid.length < 0.55 && (symbols || !word)) || (toks.length >= 3 && nums / toks.length >= 0.5);
     };
@@ -743,7 +763,7 @@
     const live = lines.filter((l) => !repeated(l) && !titleSet.has(l));
     for (let i = 0; i < live.length; i++) {
       const l = live[i];
-      const inline = /^abstract\s*[.:—–-]+\s*(\S.*)$/i.exec(l.text);
+      const inline = /^abstract\s*[.:\u2014\u2013-]+\s*(\S.*)$/i.exec(l.text);
       if (inline && l.page === 0) { endSec(); started = true; parent = ''; sec = { title: 'Abstract', level: 1, paras: [] }; para = { text: inline[1], last: l }; continue; }
       const h = headingOf(l);
       if (h) {
@@ -908,7 +928,7 @@
   window.__srFeedLoaded = true;
 
   const now = () => (window.__srNow ? window.__srNow() : performance.now());
-  const txt = (el) => (el ? (el.innerText || el.textContent || '').replace(/ /g, ' ').trim() : '');
+  const txt = (el) => (el ? (el.innerText || el.textContent || '').replace(/\u00A0/g, ' ').trim() : '');
 
   // The video in a post: a direct file can be played here; a stream (blob:) can only be mirrored from the site's own player.
   function videoOf(a, own) {
@@ -1304,7 +1324,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
     who.appendChild(el('b', '', p.author || 'Unknown'));
     let when = '';
     if (p.time) { const d = new Date(p.time); if (!isNaN(d)) when = d.toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
-    who.appendChild(document.createTextNode([p.handle && p.handle !== p.author ? ' ' + p.handle : '', when ? ' · ' + when : ''].join('')));
+    who.appendChild(document.createTextNode([p.handle && p.handle !== p.author ? ' ' + p.handle : '', when ? ' \u00B7 ' + when : ''].join('')));
     a.appendChild(who);
     p.altEl = el('p', 'alt');
     p.altEl.hidden = true;
@@ -1503,7 +1523,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
     miniEl.hidden = false;
   }
   // What you copied from Claude, as plain sentences: headings, bullets and bold marks are dropped.
-  const cleanAnswer = (raw) => String(raw || '').replace(/\r/g, '').replace(/^\s{0,3}#{1,6}\s+/gm, '').replace(/^\s*[-*•]\s+/gm, '').replace(/(\*\*|__)(.+?)\1/g, '$2').trim().slice(0, 8000);
+  const cleanAnswer = (raw) => String(raw || '').replace(/\r/g, '').replace(/^\s{0,3}#{1,6}\s+/gm, '').replace(/^\s*[-*\u2022]\s+/gm, '').replace(/(\*\*|__)(.+?)\1/g, '$2').trim().slice(0, 8000);
   // The way back from Claude without any script touching Claude: you copy the answer there, and paste it here with one tap.
   function buildPaste(body, p, kind) {
     const msg = el('p', '', "Waiting for Claude's answer. In Claude, press send. When the answer is there, tap Copy under it and come back here.");
@@ -1550,7 +1570,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
     closeSheet();
     mini = { p, kind, steps: [], si: -1 };
     if (p.alts[kind]) return paintMini('done', p.alts[kind]);
-    paintMini('wait', 'Claude is writing…');
+    paintMini('wait', 'Claude is writing\u2026');
     const mine = mini;
     claude(kind, p).then((out) => { p.alts[kind] = out; if (mini === mine) paintMini('done', out); }, (e) => {
       if (e && e.code === 'nokey') { closeMini(); return openKey(() => runClaude(p, kind)); }
@@ -1617,7 +1637,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
     const input = el('input');
     input.type = 'password';
     input.autocomplete = 'off';
-    input.placeholder = 'sk-ant-…';
+    input.placeholder = 'sk-ant-\u2026';
     input.setAttribute('aria-label', 'Anthropic API key');
     openSheet('Connect Claude', 'This needs an Anthropic API key from your own Anthropic Console account. Use is billed to that account. The key is kept in ' + keyWhere + ' and is sent only to api.anthropic.com.', [
       { id: 'savekey', label: 'Save key', primary: true, run: () => {
@@ -1655,7 +1675,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
     const before = p.text.length;
     hold = true; // the site may switch to the post's own page for a moment: leave the feed as it is meanwhile
     btn.disabled = true;
-    btn.textContent = 'Getting the rest…';
+    btn.textContent = 'Getting the rest\u2026';
     link.click();
     let tries = 0;
     const id = setInterval(() => {
@@ -1969,7 +1989,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
     const out = ['# Kept posts', ''];
     for (const k of saved.kept) {
       out.push('> ' + k.text.replace(/\n/g, '\n> '));
-      out.push('', '— ' + [k.author, k.handle, k.site, new Date(k.at).toISOString().slice(0, 10)].filter(Boolean).join(', ') + (k.url ? ' ' + k.url : ''), '');
+      out.push('', '\u2014 ' + [k.author, k.handle, k.site, new Date(k.at).toISOString().slice(0, 10)].filter(Boolean).join(', ') + (k.url ? ' ' + k.url : ''), '');
     }
     return out.join('\n');
   }
@@ -1977,7 +1997,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
     if (!saved.kept.length) return openSheet('Kept posts', 'Nothing kept yet. Keep is under every post, and kept posts stay in this browser.', [{ id: 'close', label: 'Back to the feed', primary: true, run: closeSheet }]);
     const ul = el('ul');
     for (const k of saved.kept.slice().reverse()) {
-      const li = el('li', '', k.text.length > 220 ? k.text.slice(0, 220) + '…' : k.text || '(no text)');
+      const li = el('li', '', k.text.length > 220 ? k.text.slice(0, 220) + '\u2026' : k.text || '(no text)');
       li.appendChild(el('small', '', [k.author, k.site].filter(Boolean).join(', ')));
       ul.appendChild(li);
     }

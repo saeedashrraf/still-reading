@@ -143,7 +143,28 @@
 
   const wordCount = (s) => tokenize(s).length;
 
-  function splitLong(sentence, maxWords) {
+  /** A sentence over maxWords, cut where a clause ends. With `fine`, for short steps of a few words: it also cuts at
+   *  any comma, then before a joining word ("that", "of", "with"), then at the middle, so that every piece fits. */
+  const JOINING = /\s+(?=(?:and|or|but|nor|so|yet|that|which|who|whom|whose|when|where|while|because|although|though|if|unless|until|since|as|than|to|of|in|on|at|for|with|by|from|into|onto|about|after|before|between|through|during|without|und|oder|aber|dass|weil|wenn|mit|von|zu|auf|aus|bei|nach)\s)/gi;
+  function splitFine(sentence, maxWords) {
+    if (wordCount(sentence) <= maxWords) return [sentence];
+    const mid = sentence.length / 2;
+    const least = Math.min(3, Math.floor(maxWords / 2));
+    for (const re of [/[;:—–]\s+/g, /,\s+(?=(?:and|but|or|which|because|while|although|so|und|aber|oder|weil|dass)\b)/gi, /,\s+/g, JOINING, /\s+/g]) {
+      const cuts = [];
+      let m;
+      re.lastIndex = 0;
+      while ((m = re.exec(sentence)) !== null) { cuts.push(m.index + m[0].length); if (m[0].length === 0) re.lastIndex++; }
+      cuts.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
+      for (const cut of cuts) {
+        const a = sentence.slice(0, cut).trim(), b = sentence.slice(cut).trim();
+        if (wordCount(a) >= least && wordCount(b) >= least) return [...splitFine(a, maxWords), ...splitFine(b, maxWords)];
+      }
+    }
+    return [sentence];
+  }
+  function splitLong(sentence, maxWords, fine) {
+    if (fine) return splitFine(sentence, maxWords);
     if (wordCount(sentence) <= maxWords) return [sentence];
     const cands = [];
     const strong = /[;:—–]\s+/g;
@@ -163,31 +184,30 @@
     return [...splitLong(a, maxWords), ...splitLong(b, maxWords)];
   }
 
+  /**
+   * A paragraph as reading steps. Each step is { t, sid, k, n }: its text, which sentence of the paragraph it came from,
+   * and that it is part k of n of that sentence (n > 1 only when a long sentence was cut at a clause).
+   */
   function chunkParagraph(par, o) {
-    const parts = [];
-    let sid = 0;
-    for (const s of splitSentences(par)) { // each piece remembers its sentence, so a reader can show a long sentence's parts together
-      const ps = splitLong(s, o.maxWords);
-      ps.forEach((t, k) => parts.push({ t, sid, k, n: ps.length }));
-      sid++;
+    const pieces = [];
+    splitSentences(par).forEach((sentence, sid) => {
+      const cut = splitLong(sentence, o.maxWords, o.fine);
+      cut.forEach((t, k) => pieces.push({ t, sid, k, n: cut.length }));
+    });
+    const isShort = (p) => wordCount(p.t) < o.minWords;
+    const fits = (a, b) => wordCount(a.t) + wordCount(b.t) <= o.maxWords;
+    // A very short sentence joins a neighbour, so every step carries a usable amount of reading. It counts as part of that neighbour.
+    const steps = [];
+    for (const p of pieces) {
+      const prev = steps[steps.length - 1];
+      if (prev && isShort(prev) && fits(prev, p)) steps[steps.length - 1] = { t: prev.t + ' ' + p.t, sid: p.sid, k: p.k, n: p.n };
+      else steps.push(p);
     }
-    // Merge very short sentences into a neighbour so every step carries a usable amount of reading.
-    const merged = [];
-    for (let i = 0; i < parts.length; i++) {
-      const s = parts[i];
-      const prev = merged[merged.length - 1];
-      if (prev !== undefined && wordCount(prev.t) < o.minWords && wordCount(prev.t) + wordCount(s.t) <= o.maxWords) {
-        merged[merged.length - 1] = { t: prev.t + ' ' + s.t, sid: s.sid, k: s.k, n: s.n };
-      } else merged.push(s);
+    if (steps.length > 1) {
+      const last = steps[steps.length - 1], before = steps[steps.length - 2];
+      if (isShort(last) && fits(before, last)) steps.splice(steps.length - 2, 2, { t: before.t + ' ' + last.t, sid: before.sid, k: before.k, n: before.n });
     }
-    if (merged.length > 1) {
-      const last = merged[merged.length - 1];
-      const before = merged[merged.length - 2];
-      if (wordCount(last.t) < o.minWords && wordCount(before.t) + wordCount(last.t) <= o.maxWords) {
-        merged.splice(merged.length - 2, 2, { t: before.t + ' ' + last.t, sid: before.sid, k: before.k, n: before.n });
-      }
-    }
-    return merged;
+    return steps;
   }
 
   /** Text -> { blocks, chunks }. A chunk is one reading step: a sentence, or a whole code block or table. */
@@ -204,11 +224,11 @@
         b.chunks.push(chunks.length - 1);
         return;
       }
-      for (const p of chunkParagraph(stripLinks(b.text), o)) {
-        const t = p.t;
+      for (const step of chunkParagraph(stripLinks(b.text), o)) {
+        const t = step.t;
         const m = measure(t);
         if (!m.words) continue;
-        chunks.push({ i: chunks.length, para: bi, text: t, words: m.words, load: m.load, kind: 'text', sent: bi + '.' + p.sid, part: p.k, parts: p.n });
+        chunks.push({ i: chunks.length, para: bi, text: t, words: m.words, load: m.load, kind: 'text', sent: bi + '.' + step.sid, part: step.k, parts: step.n });
         b.chunks.push(chunks.length - 1);
       }
     });

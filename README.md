@@ -367,9 +367,23 @@ sentence is shown in full. Sections are numbered stops on the line, greyed until
   Lilac (the dot, the Next button, the focus outline). Pink and blue stay reserved for "off pace" and "marked". With
   no theme chosen, the page follows the device's light or dark setting.
 - **Focus.** In the thread: everything but the card fades and the card is outlined in the accent. In the page
-  layouts: the paragraph you are in stays and the rest fades. The earlier full-screen phrase stage is gone. The article reader (0.20.0) has the same thread, themes, accents,
+  layouts: the paragraph you are in stays and the rest fades. The earlier full-screen phrase stage is gone. The article reader (0.22.0) has the same thread, themes, accents,
   long-sentence parts and focus; its settings start with the same Theme and Accent rows.
 - **Scrolling.** The card moves down the line; the page scrolls only when the card leaves the upper half.
 - "Paragraphs" and "One sentence per line" remain under Aa → Layout.
 
 Tests: scenario T in `test/browser.js` (28 checks). The older scenarios run on the page layout (`window.__srPlain`).
+
+## Since the thread (article reader 0.22.0)
+
+- **The paragraph you are in** sits on a soft panel in the thread: three levels, the page, the paragraph, and on it the
+  card with the sentence. Its other sentences are in darker text than the rest.
+- **Each step** (under Aa, thread only) replaces "Long sentences": A few words (phrases of at most about twelve words,
+  cut at clause ends, commas and joining words, shown inside their whole sentence), Long sentences in parts (the start),
+  or A whole sentence. It applies from the next text opened.
+- **Videos** in the article reader: a video file the page names plays in the reader with its poster and caption; a
+  player frame from a known video host is shown at 16:9; a video the page streams through its own player cannot be
+  moved, so the reader shows its poster and a button that closes the reader at the video.
+- **The userscript is built plain ASCII and compact** (`ascii-safe.js`, then esbuild without whitespace minifying):
+  a soft hyphen in the source was being dropped on the way to the userscript manager, which made 0.20.0–0.21.0 a
+  syntax error. `SR_DIR=<folder> node test/article.js` runs every check against the bundled file.

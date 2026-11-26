@@ -94,7 +94,11 @@
   };
   const linkShare = (e, text) => { let l = 0; for (const a of e.querySelectorAll('a')) l += clean(a.textContent).length; return text.length ? l / text.length : 0; };
   const FURNITURE = /^(advertisement|skip advertisement|supported by|share full article|share this article|continue reading.*|sign up.*|subscribe.*|listen to this article.*|listen · .*|read \d+ comments?|\d+ min(ute)? read|credit\W.*|image|video|related|more on .{0,40}|see more on.*|site index|site information navigation)$/i;
-  const SKIP = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEMPLATE: 1, SVG: 1, svg: 1, IFRAME: 1, SELECT: 1, TEXTAREA: 1, INPUT: 1, VIDEO: 1, AUDIO: 1, CANVAS: 1 };
+  const SKIP = { SCRIPT: 1, STYLE: 1, NOSCRIPT: 1, TEMPLATE: 1, SVG: 1, svg: 1, SELECT: 1, TEXTAREA: 1, INPUT: 1, AUDIO: 1, CANVAS: 1 };
+  // Pictures and videos are kept. A frame is kept only when it is a video player from a known host; any other frame is skipped.
+  const VIDEO_FRAME = /^https?:\/\/(?:[\w-]+\.)*(?:youtube\.com\/embed\/|youtube-nocookie\.com\/embed\/|player\.vimeo\.com\/video\/|dailymotion\.com\/embed\/|players\.brightcove\.net\/|cdn\.jwplayer\.com\/players\/|content\.jwplatform\.com\/players\/|streamable\.com\/e\/|embed\.ted\.com\/|rumble\.com\/embed\/|player\.twitch\.tv\/)/i;
+  const frameSrc = (e) => { const u = e.getAttribute('src') || e.getAttribute('data-src') || ''; try { return new URL(u, location.href).href; } catch (x) { return ''; } };
+  const isMedia = (e) => e.tagName === 'IMG' || e.tagName === 'VIDEO' || (e.tagName === 'IFRAME' && VIDEO_FRAME.test(frameSrc(e)));
   const hasText = (e) => /\S/.test(e.textContent);
   /** The page as a list of text blocks and pictures, in order. It goes by how things are laid out, not by tag names,
    *  because some pages (archive copies among them) are built from plain boxes with no paragraph tags at all. */
@@ -102,7 +106,8 @@
     const out = [];
     const visit = (e, quote) => {
       if (SKIP[e.tagName] || e === hostEl) return;
-      if (e.tagName === 'IMG') { out.push({ el: e, img: true }); return; }
+      if (isMedia(e)) { out.push({ el: e, img: true }); return; }
+      if (e.tagName === 'IFRAME') return;
       const cs = getComputedStyle(e);
       if (cs.display === 'none' || cs.visibility === 'hidden') return;
       const q = quote || e.tagName === 'BLOCKQUOTE';
@@ -110,17 +115,17 @@
       let blockText = false;
       const gather = (n) => {                                                      // block children, looking through inline wrappers
         for (const c of n.children) {
-          if (SKIP[c.tagName]) continue;
+          if (SKIP[c.tagName] || (c.tagName === 'IFRAME' && !isMedia(c))) continue;
           const d = getComputedStyle(c).display;
           if (d === 'none') continue;
-          if (c.tagName === 'IMG') { kids.push(c); continue; }
-          if (d.startsWith('inline') || d === 'contents') { if (c.querySelector('div, p, li, img, h1, h2, h3, h4, blockquote, pre, section, figure')) gather(c); continue; }
+          if (isMedia(c)) { kids.push(c); continue; }
+          if (d.startsWith('inline') || d === 'contents') { if (c.querySelector('div, p, li, img, video, iframe, h1, h2, h3, h4, blockquote, pre, section, figure')) gather(c); continue; }
           kids.push(c); if (hasText(c)) blockText = true;
         }
       };
       gather(e);
       if (!blockText && hasText(e) && e.tagName !== 'BODY') {
-        for (const k of kids) if (k.tagName === 'IMG') out.push({ el: k, img: true });
+        for (const k of kids) if (isMedia(k)) out.push({ el: k, img: true });
         out.push({ el: e, text: clean(e.tagName === 'PRE' ? e.innerText || e.textContent : e.textContent), size: parseFloat(cs.fontSize) || 16, bold: (parseInt(cs.fontWeight, 10) || 400) >= 600, li: cs.display === 'list-item' || e.tagName === 'LI', quote: q, pre: e.tagName === 'PRE' });
         return;
       }
@@ -130,6 +135,7 @@
     return out;
   }
   const metaOf = (sel) => { const m = document.querySelector(sel); return m ? clean(m.getAttribute('content')) : ''; };
+  const NOT_A_TITLE = /(\bis blocked|access denied|page not found|enable javascript|are you a robot|just a moment\W*|error \d{3})$/i; // a notice left by a blocked resource or a wall, standing in a heading
   function extract() {
     if (!document.body) return null;
     const all = leaves(document.body).filter((l) => !junkEl(l.el));
@@ -147,7 +153,7 @@
     const blocks = [];
     const seen = new Set();
     let title = '';
-    for (const h of [root.querySelector('h1'), ...document.querySelectorAll('article h1, main h1, h1')]) { const t = h ? clean(h.textContent) : ''; if (t.length >= 8 && t.length <= 250) { title = t; break; } }
+    for (const h of [root.querySelector('h1'), ...document.querySelectorAll('article h1, main h1, h1')]) { const t = h ? clean(h.textContent) : ''; if (t.length >= 8 && t.length <= 250 && !NOT_A_TITLE.test(t)) { title = t; break; } }
     if (!title) {
       // no usable heading tag: the headline is the largest short line standing at or above the start of the text
       const third = long.filter((l) => root.contains(l.el))[2] || long[long.length - 1];
@@ -157,6 +163,18 @@
       if (best) title = best.text;
     }
     inRoot.forEach((l, k) => {
+      if (l.img && l.el.tagName !== 'IMG') { // a video: the file itself when the page names one, the player's frame, or a way back to it on the page
+        const e = l.el; if (k < firstLong - 6) return;
+        const fig = e.closest('figure'); const cap = fig && fig.querySelector('figcaption'); const text = clean(cap ? cap.textContent : '');
+        const abs = (u) => { if (!u) return ''; try { const h = new URL(u, location.href).href; return /^https?:/.test(h) ? h : ''; } catch (x) { return ''; } };
+        if (e.tagName === 'IFRAME') { const src = frameSrc(e); if (seen.has(src)) return; seen.add(src); blocks.push({ type: 'frame', src, text, title: clean(e.title) }); return; }
+        if ((e.clientWidth && e.clientWidth < 160) || e.muted && e.autoplay && e.loop && !e.controls && !e.poster && e.clientWidth < 240) return; // a decoration, not a video to watch
+        const first = e.querySelector('source[src]');
+        const src = abs(e.currentSrc || e.getAttribute('src') || (first ? first.getAttribute('src') : '') || '');
+        const key = src || 'video:' + blocks.length; if (seen.has(key)) return; seen.add(key);
+        blocks.push({ type: 'video', src, poster: e.poster ? abs(e.poster) : '', text, from: e });
+        return;
+      }
       if (l.img) {
         const e = l.el; const src = e.currentSrc || e.getAttribute('src') || e.getAttribute('data-src') || '';
         let url; try { url = new URL(src, location.href).href; } catch (x) { return; }
@@ -203,6 +221,7 @@
 .launch small{font-weight:500;opacity:.75;margin-left:6px}
 .root{position:fixed;inset:0;z-index:2147483647;background:var(--paper);color:var(--ink);font-family:Georgia,"Iowan Old Style","Times New Roman",serif;--size:19px}
 .root[data-layout="stacked"] .chunk{display:block;margin-bottom:.5em}
+/* ---------- colour: six themes and six accents, chosen under Aa. Pink (off pace) and blue (marked) are never accents. ---------- */
 .root{--paper:#F5F6F7;--surface:#FFFFFF;--ink:#15181D;--muted:#6B7280;--read:#3A404A;--row:#99A0AB;--line:#DCE0E5;--line-strong:#B4B9C2;--line-read:#8A919B;--dot-read:#B4B9C2;--border:#E3E6EB;--shadow:rgba(21,24,29,.28);--acc:var(--ink);--acc-ink:var(--paper);--acc-halo:rgba(21,24,29,.14);--acc-wash:rgba(21,24,29,.1);--off:#C2255C;--note:#1F4FD8}
 .root[data-th="cream"]{--paper:#F3EDE2;--surface:#FFFCF6;--ink:#2B241B;--muted:#7A6F60;--read:#4A4136;--row:#A3978A;--line:#E2D9C9;--line-strong:#C6BAA6;--line-read:#988C7A;--dot-read:#C6BAA6;--border:#E7DECF;--shadow:rgba(70,45,10,.24);--acc-halo:rgba(43,36,27,.14);--acc-wash:rgba(43,36,27,.1)}
 .root[data-th="sage"]{--paper:#E9EFEA;--surface:#FBFDFB;--ink:#1C2A21;--muted:#5B6B60;--read:#34443A;--row:#8B9B90;--line:#D2DCD4;--line-strong:#AFC0B4;--line-read:#82938A;--dot-read:#AFC0B4;--border:#DAE4DD;--shadow:rgba(20,55,30,.22);--acc-halo:rgba(28,42,33,.14);--acc-wash:rgba(28,42,33,.1)}
@@ -214,65 +233,8 @@
 .root[data-acc="fern"]{--acc:#2E8F5E;--acc-ink:#FFFFFF;--acc-halo:rgba(46,143,94,.2);--acc-wash:rgba(46,143,94,.2)}
 .root[data-acc="mint"]{--acc:#43CFA0;--acc-ink:#06281C;--acc-halo:rgba(67,207,160,.26);--acc-wash:rgba(67,207,160,.3)}
 .root[data-acc="lilac"]{--acc:#7B5CF0;--acc-ink:#FFFFFF;--acc-halo:rgba(123,92,240,.2);--acc-wash:rgba(123,92,240,.2)}
+/* on a dark page the bright accents would glare as a word highlight, so there it is a soft white */
 .root[data-dark="1"][data-acc="sun"],.root[data-dark="1"][data-acc="apricot"],.root[data-dark="1"][data-acc="mint"]{--acc-wash:rgba(255,255,255,.1)}
-/* focus, in the page layouts: the paragraph you are in stays and the rest fades back */
-.root[data-focus="1"]:not([data-layout="thread"]) .para:not(.is-lit),.root[data-focus="1"]:not([data-layout="thread"]) h2,.root[data-focus="1"]:not([data-layout="thread"]) h3,.root[data-focus="1"]:not([data-layout="thread"]) figure{opacity:.3;transition:opacity .35s}
-/* ---------- thread: the article as a line of sentences; the one you are on opens as a card ---------- */
-.th-fill,.th-dot{display:none}
-.root[data-layout="thread"] .col{position:relative;padding:0 46px 55vh 48px}
-.root[data-layout="thread"] .col::before{content:"";position:absolute;left:28px;top:0;bottom:0;width:2px;border-radius:1px;background:var(--line)}
-.root[data-layout="thread"] .th-fill{display:block;position:absolute;left:28px;top:0;width:2px;height:0;border-radius:1px;background:var(--line-read);transition:height .3s ease}
-.root[data-layout="thread"] .th-dot{display:block;position:absolute;z-index:1;left:22px;top:0;width:14px;height:14px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 5px var(--acc-halo);transition:top .3s cubic-bezier(.2,.8,.2,1)}
-.root[data-layout="thread"] .thread{display:none}
-.root[data-layout="thread"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:104px;background:linear-gradient(rgba(0,0,0,0),var(--paper) 72%);pointer-events:none;z-index:2}
-.root[data-layout="thread"] .nb.cta{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
-.root[data-layout="thread"] .band{background:none;color:var(--ink);padding:26px 0 4px}
-.root[data-layout="thread"] .band .site{font:600 10px/1.3 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--row)}
-.root[data-layout="thread"] .band h1{font:italic 600 calc(var(--size)*1.5)/1.16 Georgia,"Iowan Old Style","Times New Roman",serif;letter-spacing:-.015em;color:var(--ink);margin:8px 0 6px;border:1px solid transparent}
-.root[data-layout="thread"] .band h1 span{background:none;color:inherit;padding:0;margin:0}
-.root[data-layout="thread"] .band h1.is-current{background:var(--surface);border-color:var(--border);border-radius:18px;box-shadow:0 16px 34px -18px var(--shadow);padding:.45em .55em .5em;margin:8px -2px 6px 0;animation:thcard .28s cubic-bezier(.2,.8,.2,1)}
-.root[data-layout="thread"] .band .by{font:500 12px/1.3 system-ui,sans-serif;color:var(--row);opacity:1}
-.root[data-layout="thread"] h2.sec{position:relative;background:none;color:var(--ink);font:italic 600 calc(var(--size)*1.1)/1.2 Georgia,"Iowan Old Style","Times New Roman",serif;letter-spacing:-.01em;margin:1.7em 0 .75em;padding:0;border:0}
-.root[data-layout="thread"] h2.sec small{font:600 10px/1 system-ui,sans-serif;font-style:normal;letter-spacing:.2em;text-transform:uppercase;color:var(--row);margin-bottom:6px}
-.root[data-layout="thread"] h2.sec::before{content:attr(data-n);position:absolute;left:-31px;bottom:calc(.6em - 12px);width:24px;height:24px;box-sizing:border-box;border-radius:50%;border:1.5px solid currentColor;background:var(--paper);font:600 11px/21px system-ui,sans-serif;font-style:normal;letter-spacing:0;text-align:center;color:inherit}
-.root[data-layout="thread"] h3,.root[data-layout="thread"] h4{position:relative;font:600 calc(var(--size)*.95)/1.3 Georgia,"Iowan Old Style","Times New Roman",serif;color:var(--ink);margin:1.3em 0 .6em}
-.root[data-layout="thread"] h3::before,.root[data-layout="thread"] h4::before{content:"";position:absolute;left:-25px;top:calc(.65em - 6px);width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:1.5px solid currentColor;background:var(--paper)}
-.root[data-layout="thread"] .ahead{color:var(--row)}
-.root[data-layout="thread"] .para{padding:0;margin:0;background:none;box-shadow:none;color:var(--row);font-style:normal;letter-spacing:inherit}
-.root[data-layout="thread"] .para.li::before{display:none}
-.root[data-layout="thread"] .para.first::first-letter{float:none;font-size:inherit;line-height:inherit;font-weight:inherit;padding:0;color:inherit}
-.root[data-layout="thread"] .chunk{display:block;position:relative;margin:0 0 .62em -26px;padding:0 0 0 26px;font:400 calc(var(--size)*.72)/1.42 Georgia,"Iowan Old Style","Times New Roman",serif;color:var(--row);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:none;border:0;border-radius:0;box-shadow:none;transition:none}
-.root[data-layout="thread"] .chunk::before{content:"";position:absolute;left:3px;top:calc(.71em - 4px);width:8px;height:8px;box-sizing:border-box;border-radius:50%;background:var(--paper);border:1.5px solid var(--line-strong)}
-.root[data-layout="thread"] .chunk.p0{margin-top:1.25em}
-.root[data-layout="thread"] .chunk.p0::before{left:2px;top:calc(.71em - 5px);width:10px;height:10px}
-.root[data-layout="thread"] .chunk.is-read::before{background:var(--dot-read);border-color:var(--dot-read)}
-.root[data-layout="thread"] .chunk.is-off::before{background:var(--off);border-color:var(--off)}
-.root[data-layout="thread"] .chunk.is-marked::before{background:var(--paper);border:2px solid var(--note)}
-.root[data-layout="thread"] .chunk.is-next{white-space:normal;overflow:visible;font-size:calc(var(--size)*.82);line-height:1.52;color:var(--muted)}
-.root[data-layout="thread"] .chunk.is-next::before{top:calc(.76em - 4px)}
-.root[data-layout="thread"] .chunk.is-current{white-space:normal;overflow:visible;margin:.35em -2px .95em 0;padding:2.05em .95em .85em;font-size:var(--size);line-height:1.5;color:var(--ink);background:var(--surface);border:1px solid var(--border);border-radius:18px;box-shadow:0 16px 34px -18px var(--shadow);animation:thcard .28s cubic-bezier(.2,.8,.2,1)}
-.root[data-layout="thread"] .chunk.is-current:not(.grp)::before,.root[data-layout="thread"] .chunk.grp-first::before{content:attr(data-hd);left:1.9em;right:1.9em;top:1.45em;width:auto;height:auto;border:0;border-radius:0;background:none;font:600 .5em/1.2 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--row);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.root[data-layout="thread"] .chunk.is-current .w{color:inherit}
-.root[data-layout="thread"] .chunk.sweep .w,.root[data-layout="thread"] .chunk.voiced .w{background-image:linear-gradient(var(--acc-wash),var(--acc-wash))}
-.root[data-layout="thread"] .chunk.grp{white-space:normal;overflow:visible;margin:0 -2px 0 0;padding:.3em .95em 0;font-size:var(--size);line-height:1.5;color:var(--row);background:var(--surface);border:1px solid var(--border);border-top:0;border-bottom:0;border-radius:0;box-shadow:none;animation:none}
-.root[data-layout="thread"] .chunk.grp.is-current{color:var(--ink)}
-.root[data-layout="thread"] .chunk.grp-first{margin-top:.35em;padding-top:2.05em;border-top:1px solid var(--border);border-radius:18px 18px 0 0}
-.root[data-layout="thread"] .chunk.grp-last{margin-bottom:.95em;padding-bottom:.85em;border-bottom:1px solid var(--border);border-radius:0 0 18px 18px;box-shadow:0 16px 34px -18px var(--shadow)}
-.root[data-layout="thread"] .chunk.grp:not(.grp-first)::before{left:-23px;top:calc(.3em + .75em - 4px);width:8px;height:8px;background:var(--paper);border:1.5px solid var(--acc)}
-.root[data-layout="thread"] .chunk.grp.is-current:not(.grp-first)::before,.root[data-layout="thread"] .chunk.grp.is-read:not(.grp-first)::before{background:var(--acc)}
-.root[data-layout="thread"] .para.pre .chunk{white-space:pre;font:12px/1.45 ui-monospace,monospace;background:var(--surface);border-radius:10px;padding:10px 12px;margin:.7em -2px .7em 0;max-height:3.3em;overflow:hidden}
-.root[data-layout="thread"] .para.pre .chunk::before{display:none}
-.root[data-layout="thread"] .para.pre .chunk.is-current{max-height:none;overflow-x:auto;white-space:pre;font:12.5px/1.5 ui-monospace,monospace;padding:12px 14px}
-.root[data-layout="thread"] figure figcaption{padding:6px 0 0}
-.root[data-layout="thread"] .end{padding:26px 0}
-@keyframes thcard{from{opacity:.35;transform:translateY(-8px)}}
-.root[data-focus="1"][data-layout="thread"] .chunk:not(.is-current):not(.grp),.root[data-focus="1"][data-layout="thread"] h2,.root[data-focus="1"][data-layout="thread"] h3,.root[data-focus="1"][data-layout="thread"] .band .site,.root[data-focus="1"][data-layout="thread"] .band .by,.root[data-focus="1"][data-layout="thread"] .band h1:not(.is-current),.root[data-focus="1"][data-layout="thread"] figure{opacity:.22;transition:opacity .3s}
-.root[data-focus="1"][data-layout="thread"] .chunk.is-next{opacity:.4}
-.root[data-focus="1"][data-layout="thread"] .chunk.is-current,.root[data-focus="1"][data-layout="thread"] .band h1.is-current{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc),0 24px 44px -18px var(--shadow)}
-.root[data-focus="1"][data-layout="thread"] .chunk.grp{border-color:var(--acc);box-shadow:none;font-size:calc(var(--size)*1.06)}
-.root[data-focus="1"][data-layout="thread"] .chunk.grp-last{box-shadow:0 24px 44px -18px var(--shadow)}
-.root[data-focus="1"][data-layout="thread"] .chunk.is-current:not(.grp){font-size:calc(var(--size)*1.06)}
-@media (prefers-reduced-motion:reduce){.root[data-layout="thread"] .chunk.is-current,.root[data-layout="thread"] .band h1.is-current{animation:none}.root[data-layout="thread"] .th-dot,.root[data-layout="thread"] .th-fill{transition:none}}
 .swatches{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px 3px}
 .swt{appearance:none;border:0;background:none;padding:2px 0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px;width:44px;font:500 11px system-ui,sans-serif;color:#C9CDD3}
 .swt i{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--sw);color:var(--sw-ink,transparent);font:500 13px Georgia,serif;font-style:normal;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
@@ -280,6 +242,92 @@
 .swt[aria-pressed="true"]{color:#F5F6F7;font-weight:700}
 .swt[aria-pressed="true"] i{box-shadow:0 0 0 2px #15181D,0 0 0 4px #F5F6F7}
 .swt:focus-visible{outline:3px solid #1F4FD8;outline-offset:2px;border-radius:8px}
+/* focus, in the page layouts: the paragraph you are in stays and the rest fades back */
+.root[data-focus="1"]:not([data-layout="thread"]) .para:not(.is-lit),.root[data-focus="1"]:not([data-layout="thread"]) .col h2,.root[data-focus="1"]:not([data-layout="thread"]) .col h3,.root[data-focus="1"]:not([data-layout="thread"]) figure{opacity:.3;transition:opacity .35s}
+.th-fill,.th-dot{display:none}
+@keyframes thcard{from{opacity:.35;transform:translateY(-8px)}}
+`
+  // the thread's rules, written with "&" for its selector prefix
+  + String.raw`
+/* ---------- the thread layout: the article as a line of sentences. Read and coming sentences are one-line rows with a
+   dot on the line; the one you are on opens as a card; the next is shown in full. Sections are numbered stops. ---------- */
+&{--serif:Georgia,"Iowan Old Style","Times New Roman",serif;--card-radius:18px;--card-shadow:0 16px 34px -18px var(--shadow);--card-in:thcard .28s cubic-bezier(.2,.8,.2,1)}
+/* 1. the line, the part of it you have read, and the dot where you are */
+& .col{position:relative;padding:0 46px 55vh 48px}
+& .col::before,& .th-fill{content:"";display:block;position:absolute;left:28px;top:0;width:2px;border-radius:1px}
+& .col::before{bottom:0;background:var(--line)}
+& .th-fill{height:0;background:var(--line-read);transition:height .3s ease}
+& .th-dot{display:block;position:absolute;z-index:1;left:22px;top:0;width:14px;height:14px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 5px var(--acc-halo);transition:top .3s cubic-bezier(.2,.8,.2,1)}
+/* 2. the top of the article: no band of ink; the title is the first card */
+& .band{background:none;color:var(--ink);padding:26px 0 4px}
+& .band .site{font:600 10px/1.3 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--row)}
+& .band h1{font:italic 600 calc(var(--size)*1.5)/1.16 var(--serif);letter-spacing:-.015em;color:var(--ink);margin:8px 0 6px;border:1px solid transparent}
+& .band h1 span{background:none;color:inherit;padding:0;margin:0}
+& .band h1.is-current{background:var(--surface);border-color:var(--border);border-radius:var(--card-radius);box-shadow:var(--card-shadow);padding:.45em .55em .5em;margin:8px -2px 6px 0;animation:var(--card-in)}
+& .band .by{font:500 12px/1.3 system-ui,sans-serif;color:var(--row);opacity:1}
+/* 3. sections: a numbered ring on the line, "Part n of N" above an italic heading; grey until you reach them */
+& h2.sec{position:relative;background:none;color:var(--ink);font:italic 600 calc(var(--size)*1.1)/1.2 var(--serif);letter-spacing:-.01em;margin:1.7em 0 .75em;padding:0;border:0}
+& h2.sec small{font:600 10px/1 system-ui,sans-serif;font-style:normal;letter-spacing:.2em;text-transform:uppercase;color:var(--row);margin-bottom:6px}
+& h2.sec::before{content:attr(data-n);position:absolute;left:-31px;bottom:calc(.6em - 12px);width:24px;height:24px;box-sizing:border-box;border-radius:50%;border:1.5px solid currentColor;background:var(--paper);font:600 11px/21px system-ui,sans-serif;font-style:normal;letter-spacing:0;text-align:center;color:inherit}
+& h3,& h4{position:relative;font:600 calc(var(--size)*.95)/1.3 var(--serif);color:var(--ink);margin:1.3em 0 .6em}
+& h3::before,& h4::before{content:"";position:absolute;left:-25px;top:calc(.65em - 6px);width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:1.5px solid currentColor;background:var(--paper)}
+& .ahead{color:var(--row)}
+/* 4. paragraphs lose their own look: their sentences are the rows. Three levels: the page, the paragraph you are in (a soft panel, its sentences in darker text), and on it the card */
+& .col{isolation:isolate}
+& .para.is-lit::after{content:"";position:absolute;z-index:-1;inset:-7px -9px -7px -11px;border-radius:16px;background:rgba(128,128,128,.1);background:color-mix(in srgb,var(--ink) 7%,var(--paper))}
+& .para.is-lit .chunk:not(.is-current):not(.grp){color:var(--muted)}
+&[data-focus="1"] .para.is-lit .chunk:not(.is-current):not(.grp){color:color-mix(in srgb,var(--muted) 55%,transparent)}
+& .para{padding:0;margin:0;background:none;box-shadow:none;color:var(--row);font-style:normal;letter-spacing:inherit}
+& .para.li::before{display:none}
+& .para.first::first-letter{float:none;font-size:inherit;line-height:inherit;font-weight:inherit;padding:0;color:inherit}
+/* 5. a row: one line of small grey text, cut with an ellipsis, with its dot on the line */
+& .chunk{display:block;position:relative;margin:0 0 .62em -26px;padding:0 0 0 26px;font:400 calc(var(--size)*.72)/1.42 var(--serif);color:var(--row);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:none;border:0;border-radius:0;box-shadow:none;transition:none}
+& .chunk::before{content:"";position:absolute;left:3px;top:calc(.71em - 4px);width:8px;height:8px;box-sizing:border-box;border-radius:50%;background:var(--paper);border:1.5px solid var(--line-strong)}
+& .chunk.p0{margin-top:1.25em}
+& .chunk.p0::before{left:2px;top:calc(.71em - 5px);width:10px;height:10px}
+/*    the reading record: grey for read, pink where your pace stopped following the text, a blue ring for marked */
+& .chunk.is-read::before{background:var(--dot-read);border-color:var(--dot-read)}
+& .chunk.is-off::before{background:var(--off);border-color:var(--off)}
+& .chunk.is-marked::before{background:var(--paper);border:2px solid var(--note)}
+/*    the sentence after the one you are on: shown in full */
+& .chunk.is-next{white-space:normal;overflow:visible;font-size:calc(var(--size)*.82);line-height:1.52;color:var(--muted)}
+& .chunk.is-next::before{top:calc(.76em - 4px)}
+/* 6. the card: the sentence you are on, at full size, under a small header */
+& .chunk.is-current,& .chunk.grp{white-space:normal;overflow:visible;font-size:var(--size);line-height:1.5;background:var(--surface);border:1px solid var(--border)}
+& .chunk.is-current{margin:.35em -2px .95em 0;padding:2.05em .95em .85em;color:var(--ink);border-radius:var(--card-radius);box-shadow:var(--card-shadow);animation:var(--card-in)}
+& .chunk.is-current:not(.grp)::before,& .chunk.grp-first::before{content:attr(data-hd);left:1.9em;right:1.9em;top:1.45em;width:auto;height:auto;border:0;border-radius:0;background:none;font:600 .5em/1.2 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--row);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+& .chunk.is-current .w{color:inherit}
+/*    a long sentence in parts: its rows join into one card; the part you are on in ink, the others grey */
+& .chunk.grp{margin:0 -2px 0 0;padding:.3em .95em 0;color:var(--row);border-top:0;border-bottom:0;border-radius:0;box-shadow:none;animation:none}
+& .chunk.grp.is-current{color:var(--ink)}
+& .chunk.grp-first{margin-top:.35em;padding-top:2.05em;border-top:1px solid var(--border);border-radius:var(--card-radius) var(--card-radius) 0 0}
+& .chunk.grp-last{margin-bottom:.95em;padding-bottom:.85em;border-bottom:1px solid var(--border);border-radius:0 0 var(--card-radius) var(--card-radius);box-shadow:var(--card-shadow)}
+& .chunk.grp:not(.grp-first)::before{left:-23px;top:calc(1.05em - 4px);width:8px;height:8px;background:var(--paper);border:1.5px solid var(--acc)}
+& .chunk.grp.is-current:not(.grp-first)::before,& .chunk.grp.is-read:not(.grp-first)::before{background:var(--acc)}
+& .chunk.sweep .w,& .chunk.voiced .w{background-image:linear-gradient(var(--acc-wash),var(--acc-wash))}
+& .para.pre .chunk{white-space:pre;font:12px/1.45 ui-monospace,monospace;background:var(--surface);border-radius:10px;padding:10px 12px;margin:.7em -2px .7em 0;max-height:3.3em;overflow:hidden}
+& .para.pre .chunk::before{display:none}
+& .para.pre .chunk.is-current{max-height:none;overflow-x:auto;white-space:pre;font:12.5px/1.5 ui-monospace,monospace;padding:12px 14px}
+/* 7. around the text: no progress bar (the line is the progress), Next in the accent, a fade above the buttons */
+& .thread{display:none}
+& .nb.cta{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+&::after{content:"";position:absolute;left:0;right:0;bottom:0;height:104px;background:linear-gradient(rgba(0,0,0,0),var(--paper) 72%);pointer-events:none;z-index:2}
+& figure figcaption{padding:6px 0 0}
+& .end{padding:26px 0}
+/* 8. focus in the thread: everything but the card fades back; the card is outlined in the accent and a little larger */
+/*    the text fades; the line on the left, its dots and the section rings stay, so the record of your reading is still there beside the one card */
+&[data-focus="1"] .band .site,&[data-focus="1"] .band .by,&[data-focus="1"] .band h1:not(.is-current),&[data-focus="1"] figure,&[data-focus="1"] .para.pre .chunk:not(.is-current){opacity:.22;transition:opacity .3s}
+&[data-focus="1"] .chunk:not(.is-current):not(.grp){color:color-mix(in srgb,var(--row) 26%,transparent);transition:color .3s}
+&[data-focus="1"] .chunk.is-next{color:color-mix(in srgb,var(--muted) 45%,transparent)}
+&[data-focus="1"] .col h2,&[data-focus="1"] .col h3,&[data-focus="1"] h2.sec small{color:color-mix(in srgb,var(--row) 40%,transparent)}
+&[data-focus="1"] h2.sec::before{color:var(--row);border-color:var(--row)}
+&[data-focus="1"] h3::before,&[data-focus="1"] h4::before{border-color:var(--row)}
+&[data-focus="1"] .chunk.is-current,&[data-focus="1"] .chunk.grp{font-size:calc(var(--size)*1.06);border-color:var(--acc)}
+&[data-focus="1"] .chunk.is-current:not(.grp),&[data-focus="1"] .band h1.is-current{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc),0 24px 44px -18px var(--shadow)}
+&[data-focus="1"] .chunk.grp{box-shadow:none}
+&[data-focus="1"] .chunk.grp-last{box-shadow:0 24px 44px -18px var(--shadow)}
+@media (prefers-reduced-motion:reduce){& .chunk.is-current,& .band h1.is-current{animation:none}& .th-dot,& .th-fill{transition:none}}
+`.replace(/&/g, '.root[data-layout="thread"]') + `
 .chunk.is-current.voiced .w{background-image:linear-gradient(var(--hl),var(--hl));background-repeat:no-repeat;background-size:0% 100%}
 .chunk.is-current.voiced{background:transparent;box-shadow:none}
 .chunk.is-current.voiced .w{padding:.12em 0;color:#15181D;transition:background-size .14s linear}
@@ -319,7 +367,8 @@ h3,h4{font-size:var(--size);line-height:1.25;margin:26px 22px 4px}
 @keyframes srw{from{background-size:0% 100%}to{background-size:100% 100%}}
 @media (prefers-reduced-motion:reduce){.chunk.is-current.sweep .w{animation:none;background-size:100% 100%}}
 .chunk.is-read{color:var(--read)}
-figure{margin:14px 0}figure img{display:block;width:100%;height:auto;background:#E3E6EA}figure figcaption{font:13px/1.4 system-ui,sans-serif;color:var(--muted);padding:6px 22px 0}
+figure{margin:14px 0}figure img{display:block;width:100%;height:auto;background:#E3E6EA}
+figure video,figure iframe{display:block;width:100%;height:auto;aspect-ratio:16/9;background:#000;border:0}.vid-out{display:block;width:100%;aspect-ratio:16/9;border:0;cursor:pointer;background:#15181D center/cover no-repeat;color:#F5F6F7;font:italic 600 22px/1.2 Georgia,serif;padding:0 18px}.vid-out small{display:block;font:500 13px/1.4 system-ui,sans-serif;margin-top:8px}figure figcaption{font:13px/1.4 system-ui,sans-serif;color:var(--muted);padding:6px 22px 0}
 h2.sec{background:var(--ink);color:var(--paper);border:0;margin:34px 0 8px;padding:18px 56px 16px 22px;font-style:italic}
 h2.sec small{display:block;font:600 11px/1 system-ui,sans-serif;font-style:normal;color:#FFE14D;margin-bottom:8px}
 .para.first::first-letter{float:left;font-size:3.1em;line-height:.82;font-weight:700;padding:.06em .08em 0 0;color:var(--ink)}
@@ -433,10 +482,27 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
     col.appendChild(band);
     for (const b of a.blocks) {
       if (b.type === 'h') {
-        const h = el(b.level <= 2 ? 'h2' : 'h3', b.level <= 2 ? 'sec' : '');
-        const n = heads.filter((x) => x.level <= 2).length + 1;
-        if (b.level <= 2) { h.appendChild(el('small', '', 'Part ' + n + ' of ' + nSec)); h.dataset.n = String(n); }
+        const major = b.level <= 2;
+        const h = el(major ? 'h2' : 'h3', major ? 'sec' : '');
+        if (major) { const n = heads.filter((x) => x.level <= 2).length + 1; h.dataset.n = String(n); h.appendChild(el('small', '', 'Part ' + n + ' of ' + nSec)); }
         h.appendChild(document.createTextNode(b.text)); heads.push({ text: b.text, level: b.level, at: chunks.length, el: h }); col.appendChild(h); continue;
+      }
+      if (b.type === 'video' || b.type === 'frame') {
+        const f = el('figure', 'vid');
+        if (b.type === 'frame') {
+          const fr = el('iframe'); fr.src = b.src; fr.loading = 'lazy'; fr.title = b.title || 'Video'; fr.allow = 'fullscreen; encrypted-media; picture-in-picture'; fr.allowFullscreen = true; fr.referrerPolicy = 'strict-origin-when-cross-origin';
+          f.appendChild(fr);
+        } else if (b.src) {
+          const v = el('video'); v.controls = true; v.playsInline = true; v.preload = 'metadata'; if (b.poster) v.poster = b.poster; v.src = b.src;
+          v.addEventListener('play', () => { if (speaking) listenStop(); if (S) S.away = true; }); // watching is not reading: this sentence is not timed
+          f.appendChild(v);
+        } else { // the page plays it through its own player, which cannot be moved in here
+          const out = btn('vid-out', 'Video', () => { const at = b.from; close(); try { at.scrollIntoView({ block: 'center' }); } catch (e) { /* stay where the page was */ } });
+          if (b.poster) out.style.backgroundImage = 'linear-gradient(rgba(21,24,29,.45),rgba(21,24,29,.45)),url("' + b.poster.replace(/["\\\n]/g, '') + '")';
+          out.appendChild(el('small', '', 'It plays in the page\'s own player. Tap to close the reader at the video.'));
+          f.appendChild(out);
+        }
+        if (b.text) f.appendChild(el('figcaption', '', b.text)); col.appendChild(f); continue;
       }
       if (b.type === 'img') {
         const f = el('figure'); const im = el('img'); im.src = b.src; im.alt = b.alt; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer-when-downgrade';
@@ -448,10 +514,10 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
         const m = C.measure(b.text); const sp = el('span', 'chunk p0', b.text);
         chunks.push({ i: chunks.length, para: pi, text: b.text, words: m.words, load: Math.max(m.load, 1), kind: 'block', el: sp, where: [pi + 1, 1, 1] }); mine.push(chunks.length - 1); p.appendChild(sp);
       } else {
-        const cs = C.parse(b.text.replace(/^[#>|`\-*\d.\s]+(?=\S)/, (m) => (/^[#>|`\-*]/.test(m) ? '' : m)), { maxWords: partWords() }).chunks;
-        cs.forEach((c, k) => {
-          const sp = el('span', 'chunk' + (k === 0 ? ' p0' : ''), c.text);
-          chunks.push({ i: chunks.length, para: pi, text: c.text, words: c.words, load: c.load, kind: 'text', el: sp, sent: pi + '.' + c.sent, part: c.part, parts: c.parts, where: [pi + 1, k + 1, cs.length] }); mine.push(chunks.length - 1);
+        const steps = C.parse(b.text.replace(/^[#>|`\-*\d.\s]+(?=\S)/, (m) => (/^[#>|`\-*]/.test(m) ? '' : m)), cutOptions()).chunks;
+        steps.forEach((c, k) => {
+          const sp = el('span', k ? 'chunk' : 'chunk p0', c.text); // p0: the first sentence of its paragraph
+          chunks.push({ i: chunks.length, para: pi, text: c.text, words: c.words, load: c.load, kind: 'text', el: sp, sent: pi + '.' + c.sent, part: c.part, parts: c.parts, where: [pi + 1, k + 1, steps.length] }); mine.push(chunks.length - 1);
           p.append(sp, document.createTextNode(' '));
         });
       }
@@ -461,11 +527,11 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
       col.appendChild(p);
     }
     const end = el('p', 'end', 'End of the article. Laid out by Still Reading? from the page you opened; check the original if something looks missing.');
-    const fill = el('div', 'th-fill'), dot = el('div', 'th-dot');
+    const fill = el('div', 'th-fill'), dot = el('div', 'th-dot'); // the thread's line as read so far, and the dot where you are
     fill.setAttribute('aria-hidden', 'true'); dot.setAttribute('aria-hidden', 'true');
     col.append(end, fill, dot);
     chunks.forEach((c) => c.el.addEventListener('click', () => jump(c.i)));
-    return { a, h1, chunks, paras, heads: heads.filter((h) => h.at < chunks.length), fill, dot, grp: [], nextEl: null, suffix: null, painted: -2, paintKey: '', voiceWords: false, hue: -1, marks: new Set(), drifted: 0, tracker: new C.Tracker(chunks), cur: -1, t0: now(), began: now(), asked: 0, lastAsk: -99, timed: new Set(), away: false, done: false };
+    return { a, h1, chunks, paras, heads: heads.filter((h) => h.at < chunks.length), cutKey: JSON.stringify(cutOptions()), th: { fill, dot, next: null, group: [] }, wordsFrom: null, painted: -2, paintKey: '', voiceWords: false, hue: -1, marks: new Set(), drifted: 0, tracker: new C.Tracker(chunks), cur: -1, t0: now(), began: now(), asked: 0, lastAsk: -99, timed: new Set(), away: false, done: false };
   }
   function paint() {
     S.h1.classList.toggle('is-current', S.cur < 0);
@@ -497,78 +563,93 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
     tocTab.hidden = !S.heads.length; listenTab.hidden = !canSpeak; listenTab.textContent = speaking ? 'Pause' : 'Listen';
     const pi = S.cur < 0 ? -1 : S.chunks[S.cur].para;
     S.paras.forEach((p, i) => p.el.classList.toggle('is-lit', i === pi));
-    place.textContent = isThread() ? (S.cur < 0 ? 'Title ' : (S.cur + 1) + ' / ' + S.chunks.length + ' ') + timeLeft() : S.cur < 0 ? 'Title · ' + S.chunks.length + ' sentences' : (S.cur + 1) + ' of ' + S.chunks.length;
+    const onTitle = S.cur < 0, n = S.chunks.length;
+    place.textContent = isThread() ? (onTitle ? 'Title ' : (S.cur + 1) + ' / ' + n + ' ') + timeLeft() : onTitle ? 'Title · ' + n + ' sentences' : (S.cur + 1) + ' of ' + n;
     paintThread();
     thread.style.height = (S.cur < 0 ? 0 : ((S.cur + 1) / S.chunks.length) * 100) + '%';
     backBtn.disabled = S.cur < 0;
     nextBtn.textContent = S.cur >= S.chunks.length - 1 ? 'Finish' : 'Next';
   }
-  /* ---------- the thread ---------- */
+  /* ---------- the thread layout ----------
+     All of it is classes on the same elements the page layouts use, so marking, the highlight and the voice work unchanged. */
   const isThread = () => root.dataset.layout === 'thread';
-  const partWords = () => (isThread() && voice.parts !== false ? 28 : 45);   // the thread shows a long sentence in parts
-  function groupOf(i) {
+  /** How an article is cut into steps. In the thread: long sentences in parts (the start), whole sentences, or a few words at a time. */
+  const stepSize = () => (!isThread() || voice.parts === false ? 'whole' : voice.parts === 'fine' ? 'fine' : 'parts');
+  const cutOptions = () => ({ whole: { maxWords: 45 }, parts: { maxWords: 28 }, fine: { maxWords: fewWords(), minWords: Math.max(1, Math.min(3, fewWords() >> 1)), fine: true } })[stepSize()];
+  const fewWords = () => (Number.isInteger(voice.words) && voice.words >= 3 && voice.words <= 12 ? voice.words : 6); // "A few words": at most this many in a step
+  /** The first and last step of the sentence that step i is a part of, or null when the sentence is one step. */
+  function partsAround(i) {
     const c = S.chunks[i];
     if (!c || !(c.parts > 1)) return null;
-    let a = i, b = i;
-    while (a > 0 && S.chunks[a - 1].sent === c.sent) a--;
-    while (b < S.chunks.length - 1 && S.chunks[b + 1].sent === c.sent) b++;
-    return a < b ? [a, b] : null;
+    let from = i, to = i;
+    while (from > 0 && S.chunks[from - 1].sent === c.sent) from--;
+    while (to < S.chunks.length - 1 && S.chunks[to + 1].sent === c.sent) to++;
+    return from < to ? [from, to] : null;
   }
-  function headerFor(i) {
+  function cardHeader(i, parts) {
     const c = S.chunks[i];
     if (c.kind !== 'text') return 'Code · not timed';
-    const g = groupOf(i);
-    if (g) return 'Sentence ' + (g[0] + 1) + '  ·  part ' + (c.part + 1) + ' of ' + c.parts;
+    if (parts) return 'Sentence ' + (parts[0] + 1) + '  ·  part ' + (c.part + 1) + ' of ' + c.parts;
     const w = c.where;
-    return w[2] > 1 ? 'Sentence ' + (i + 1) + '  ·  ¶' + w[0] + ' · ' + w[1] + ' of ' + w[2] : 'Sentence ' + (i + 1) + '  ·  ¶' + w[0];
+    return 'Sentence ' + (i + 1) + '  ·  ¶' + w[0] + (w[2] > 1 ? ' · ' + w[1] + ' of ' + w[2] : '');
   }
-  function timeLeft() {
-    if (!S.suffix) { S.suffix = new Array(S.chunks.length + 1).fill(0); for (let j = S.chunks.length - 1; j >= 0; j--) S.suffix[j] = S.suffix[j + 1] + (S.chunks[j].words || 0); }
-    const w = S.suffix[Math.max(0, S.cur)];
-    let wpm = 230;
-    try { if (S.tracker.ready) { const x = S.tracker.wpm(); if (x > 90 && x < 600) wpm = x; } } catch (e) { /* keep the usual pace */ }
-    if (!w) return '';
-    return '· ' + Math.max(1, Math.round(w / wpm)) + (S.cur < 0 ? ' min read' : ' min left');
-  }
-  const cardEl = () => (S.cur < 0 ? S.h1 : S.grp.length ? S.grp[0] : S.chunks[S.cur].el);
-  /** The dot on the line sits beside the card; the line is filled down to it. Offsets, not screen positions: the card may still be sliding in. */
+  /** The element the dot sits beside: the title, the first part of a long sentence, or the sentence. */
+  const cardEl = () => (S.cur < 0 ? S.h1 : S.th.group[0] || S.chunks[S.cur].el);
+  /** Put the dot beside the card and fill the line down to it. Measured by layout offsets: the card may still be sliding in. */
   function placeDot() {
     if (!S || !isThread()) return;
     const card = cardEl();
-    let y = 0;
+    let y = card === S.h1 ? 22 : 12;
     for (let n = card; n && n !== col; n = n.offsetParent) y += n.offsetTop;
-    y = Math.round(y + (card === S.h1 ? 22 : 12));
-    S.dot.style.top = y + 'px'; S.fill.style.height = (y + 7) + 'px';
+    y = Math.round(y);
+    S.th.dot.style.top = y + 'px'; S.th.fill.style.height = (y + 7) + 'px';
+  }
+  /** The reading record on the line: a pink dot where the pace stopped following the text, as the model sees it now. */
+  function paintRecord() {
+    try {
+      const T = S.tracker;
+      if (!T.ready) return;
+      const seen = T.compute();
+      for (let j = Math.max(0, S.cur - 30); j <= Math.min(S.cur, seen.N - 1); j++) { const ob = T.obs[j]; S.chunks[j].el.classList.toggle('is-off', !!ob && ob.kind === 'read' && seen.smoothed[j] >= T.o.offAt); }
+    } catch (e) { /* no record yet */ }
   }
   function paintThread() {
-    if (S.nextEl) { S.nextEl.classList.remove('is-next'); S.nextEl = null; }
-    for (const e of S.grp) e.classList.remove('grp', 'grp-first', 'grp-last');
-    S.grp = [];
+    const th = S.th;
+    if (th.next) th.next.classList.remove('is-next');
+    for (const e of th.group) e.classList.remove('grp', 'grp-first', 'grp-last');
+    th.next = null; th.group = [];
     if (!isThread()) return;
-    const i = S.cur, g = i < 0 ? null : groupOf(i);
-    if (g) {
-      for (let j = g[0]; j <= g[1]; j++) { S.chunks[j].el.classList.add('grp'); S.grp.push(S.chunks[j].el); }
-      S.chunks[g[0]].el.classList.add('grp-first'); S.chunks[g[1]].el.classList.add('grp-last');
+    const i = S.cur, parts = i < 0 ? null : partsAround(i);
+    if (parts) {
+      th.group = S.chunks.slice(parts[0], parts[1] + 1).map((c) => c.el);
+      for (const e of th.group) e.classList.add('grp');
+      th.group[0].classList.add('grp-first'); th.group[th.group.length - 1].classList.add('grp-last');
     }
-    const nx = S.chunks[(g ? g[1] : i) + 1];
-    if (nx) { nx.el.classList.add('is-next'); S.nextEl = nx.el; }
-    if (i >= 0) (g ? S.chunks[g[0]].el : S.chunks[i].el).dataset.hd = headerFor(i);
-    try { // pink dots where the pace stopped following the text, as the model now sees it
-      const T = S.tracker;
-      if (T.ready) { const s = T.compute(); for (let j = Math.max(0, i - 30); j <= Math.min(i, s.N - 1); j++) { const ob = T.obs[j]; S.chunks[j].el.classList.toggle('is-off', !!ob && ob.kind === 'read' && s.smoothed[j] >= T.o.offAt); } }
-    } catch (e) { /* no record yet */ }
+    const after = S.chunks[(parts ? parts[1] : i) + 1];
+    if (after) { th.next = after.el; th.next.classList.add('is-next'); }
+    if (i >= 0) (th.group[0] || S.chunks[i].el).dataset.hd = cardHeader(i, parts);
     for (const h of S.heads) h.el.classList.toggle('ahead', h.at > i);
+    paintRecord();
     placeDot();
+  }
+  /** "· 4 min left", from the words still to come and your pace: measured once the tracker has it, 230 words a minute until then. */
+  function timeLeft() {
+    if (!S.wordsFrom) { S.wordsFrom = new Array(S.chunks.length + 1).fill(0); for (let j = S.chunks.length - 1; j >= 0; j--) S.wordsFrom[j] = S.wordsFrom[j + 1] + (S.chunks[j].words || 0); }
+    const words = S.wordsFrom[Math.max(0, S.cur)];
+    if (!words) return '';
+    let wpm = 230;
+    try { if (S.tracker.ready) { const x = S.tracker.wpm(); if (x > 90 && x < 600) wpm = x; } } catch (e) { /* keep the usual pace */ }
+    return '· ' + Math.max(1, Math.round(words / wpm)) + (S.cur < 0 ? ' min read' : ' min left');
   }
   function scrollToCur() {
     if (!S) return;
     if (S.cur < 0) { page.scrollTop = 0; return; }
-    const card = isThread() ? cardEl() : S.chunks[S.cur].el;
-    const r = card.getBoundingClientRect(), pr = page.getBoundingClientRect();
+    const r = (isThread() ? cardEl() : S.chunks[S.cur].el).getBoundingClientRect(), pr = page.getBoundingClientRect();
     let top = page.scrollTop + (r.top - pr.top) - page.clientHeight * 0.28;
-    if (isThread()) { // the card moves down the line; the page stays until it nears the bottom
-      const y = r.top - pr.top, h = page.clientHeight, eb = S.grp.length ? S.grp[S.grp.length - 1].getBoundingClientRect().bottom : r.bottom;
-      if (y >= h * 0.1 && y <= h * 0.52 && eb - pr.top <= h * 0.86) return;
+    if (isThread()) { // the card moves down the line, and the page only follows when the card nears the bottom (or has left the top)
+      const h = page.clientHeight, y = r.top - pr.top, g = S.th.group;
+      const bottom = (g.length ? g[g.length - 1].getBoundingClientRect().bottom : r.bottom) - pr.top;
+      if (y >= h * 0.1 && y <= h * 0.52 && bottom <= h * 0.86) return;
       top = page.scrollTop + y - h * 0.3;
     }
     const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -647,22 +728,40 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
   const takeSaved = (o) => { if (!o || typeof o !== 'object') return; if (!(o.v >= 2)) { o.size = (Number.isInteger(o.size) ? o.size : 2) + 2; o.sweep = false; o.v = 2; } if (!(o.v >= 3)) { if (o.layout !== 'stacked' && !window.__srPlain) o.layout = 'thread'; o.focus = false; o.v = 3; } Object.assign(voice, o); };
   const hlSpeed = () => { const x = Number(voice.hlSpeed); return x >= 0.3 && x <= 1.5 ? Math.round(x * 10) / 10 : 0.7; };
   const HUES = ['#FFE14D', '#9BE8B4', '#9AD4FF', '#FFC08A', '#D6B8FF'];      // highlighter colours that keep ink text readable; pink and strong blue mean other things here
-  const THEMES = [['paper', 'Paper', '#F5F6F7', '#15181D'], ['cream', 'Cream', '#F3EDE2', '#2B241B'], ['sage', 'Sage', '#E9EFEA', '#1C2A21'], ['mist', 'Mist', '#EAEFF6', '#17202C'], ['graphite', 'Graphite', '#121418', '#ECEEF1'], ['night', 'Night', '#050506', '#DDE1E7']];
+  const THEMES = [ // name, label, page colour, ink colour, dark?
+    ['paper', 'Paper', '#F5F6F7', '#15181D', false], ['cream', 'Cream', '#F3EDE2', '#2B241B', false], ['sage', 'Sage', '#E9EFEA', '#1C2A21', false],
+    ['mist', 'Mist', '#EAEFF6', '#17202C', false], ['graphite', 'Graphite', '#121418', '#ECEEF1', true], ['night', 'Night', '#050506', '#DDE1E7', true],
+  ];
   const ACCENTS = [['ink', 'Ink', '#15181D'], ['sun', 'Sun', '#FFD93D'], ['apricot', 'Apricot', '#EE8546'], ['fern', 'Fern', '#2E8F5E'], ['mint', 'Mint', '#43CFA0'], ['lilac', 'Lilac', '#7B5CF0']];
-  const themeNow = () => (THEMES.some((t) => t[0] === voice.theme) ? voice.theme : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'graphite' : 'paper');
+  const devicePrefersDark = () => !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  /** The theme in use: the one chosen, or Paper or Graphite after the device's light or dark setting. */
+  const themeNow = () => THEMES.find((t) => t[0] === voice.theme) || THEMES[devicePrefersDark() ? 4 : 0];
+  const accentNow = () => (ACCENTS.find((a) => a[0] === voice.accent) || ACCENTS[0])[0];
   const applySettings = () => {
     voice.size = Math.max(0, Math.min(SIZES.length - 1, Number.isInteger(voice.size) ? voice.size : 4));
-    const th = themeNow();
-    root.dataset.th = th; root.dataset.dark = th === 'graphite' || th === 'night' ? '1' : '0';
-    root.dataset.acc = ACCENTS.some((a) => a[0] === voice.accent) ? voice.accent : 'ink';
+    root.dataset.th = themeNow()[0]; root.dataset.dark = themeNow()[4] ? '1' : '0'; root.dataset.acc = accentNow();
     root.dataset.focus = voice.focus !== false ? '1' : '0'; root.dataset.short = voice.short === true ? '1' : '0'; root.dataset.wide = voice.wide !== false ? '1' : '0';
-    root.style.setProperty('--size', SIZES[voice.size] + 'px'); root.dataset.layout = voice.layout === 'stacked' || voice.layout === 'flowing' ? voice.layout : 'thread'; sound = voice.sound !== false;
+    root.style.setProperty('--size', SIZES[voice.size] + 'px'); root.dataset.layout = ['thread', 'flowing', 'stacked'].includes(voice.layout) ? voice.layout : 'thread'; sound = voice.sound !== false;
   };
   try {
     if (ext) ext.get(VKEY, (r) => { if (r && r[VKEY]) takeSaved(r[VKEY]); applySettings(); });
     else if (GMX && GMX.getValue) Promise.resolve(GMX.getValue(VKEY, '')).then((v) => { try { if (v) takeSaved(JSON.parse(v)); } catch (e) { /* keep the defaults */ } applySettings(); }, () => {});
   } catch (e) { /* keep the defaults */ }
-  const afterSettings = () => { if (S) { S.paintKey = ''; paint(); scrollToCur(); } };
+  /** A change of step size (or of layout, which also sets it) takes effect at once: the article is cut again and you stay
+   *  at the same words. Sentences already passed are not timed again, so their dots are plain grey from here. */
+  function recut() {
+    const old = S, startOf = (cs, i) => { let w = 0; for (let k = 0; k < i; k++) w += cs[k].words; return w; };
+    const at = old.cur < 0 ? -1 : startOf(old.chunks, old.cur);
+    const marked = [...old.marks].map((i) => startOf(old.chunks, i));
+    if (speaking) listenStop();
+    S = build(art);
+    const find = (w) => { let sum = 0; for (const c of S.chunks) { sum += c.words; if (sum > w) return c.i; } return S.chunks.length - 1; };
+    for (const k of ['began', 'asked', 'drifted', 'answered', 'sent', 'voiceWords', 'hue']) if (old[k] !== undefined) S[k] = old[k];
+    for (const w of marked) S.marks.add(find(w));
+    S.cur = at < 0 ? -1 : find(at); S.lastAsk = S.cur; S.t0 = now();
+    for (let k = 0; k < S.cur; k++) { S.timed.add(k); S.tracker.record(k, 0, 'skip'); }
+  }
+  const afterSettings = () => { if (S) { if (S.cutKey !== JSON.stringify(cutOptions())) recut(); S.paintKey = ''; paint(); scrollToCur(); } };
   const saveVoice = () => { try { if (ext) ext.set({ [VKEY]: voice }); else if (GMX && GMX.setValue) GMX.setValue(VKEY, JSON.stringify(voice)); } catch (e) { /* this visit only */ } };
   const pageLang = () => (document.documentElement.lang || navigator.language || 'en').toLowerCase();
   // Phones ship several grades of voice. The names give them away: the natural-sounding ones say so, and the ones fetched over the network are usually better.
@@ -682,16 +781,32 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
     const seg = (id, text, run, pressed) => { const b = btn('seg', text, () => { run(); saveVoice(); applySettings(); afterSettings(); paintPanel(); }); b.id = id; if (pressed !== undefined) b.setAttribute('aria-pressed', String(pressed)); return b; };
     const down = seg('size-down', 'A−', () => { voice.size--; }); down.setAttribute('aria-label', 'Smaller text'); down.disabled = voice.size <= 0;
     const up = seg('size-up', 'A+', () => { voice.size++; }); up.setAttribute('aria-label', 'Larger text'); up.disabled = voice.size >= SIZES.length - 1;
-    const swatch = (cls, data, label, bg, ink, pressed, run) => { const b = btn('swt' + cls, '', () => { run(); saveVoice(); applySettings(); afterSettings(); paintPanel(); }); b.dataset[data[0]] = data[1]; b.setAttribute('aria-pressed', String(pressed)); b.style.setProperty('--sw', bg); if (ink) b.style.setProperty('--sw-ink', ink); const i = el('i', '', ink ? 'Aa' : ''); i.setAttribute('aria-hidden', 'true'); b.append(i, el('span', '', label)); return b; };
-    const group = (label, kids) => { const d = el('div', 'swatches'); d.setAttribute('role', 'group'); d.setAttribute('aria-label', label); d.append(...kids); return d; };
-    panel.appendChild(row('Theme', group('Theme', THEMES.map(([k, n, bg, ink]) => swatch('', ['th', k], n, bg, ink, themeNow() === k, () => { voice.theme = k; })))));
-    panel.appendChild(row('Accent', group('Accent', ACCENTS.map(([k, n, c]) => swatch(' c', ['acc', k], n, c, '', (root.dataset.acc || 'ink') === k, () => { voice.accent = k; })))));
+    // a row of colour swatches: items are [name, label, colour, ink?]; choosing one stores its name under `key`
+    const swatchRow = (label, items, key, attr, chosen) => {
+      const group = el('div', 'swatches'); group.setAttribute('role', 'group'); group.setAttribute('aria-label', label);
+      for (const [name, text, colour, ink] of items) {
+        const b = btn(typeof ink === 'string' ? 'swt' : 'swt c', '', () => { voice[key] = name; saveVoice(); applySettings(); afterSettings(); paintPanel(); });
+        b.dataset[attr] = name; b.setAttribute('aria-pressed', String(name === chosen));
+        b.style.setProperty('--sw', colour); if (typeof ink === 'string') b.style.setProperty('--sw-ink', ink);
+        const disc = el('i', '', typeof ink === 'string' ? 'Aa' : ''); disc.setAttribute('aria-hidden', 'true');
+        b.append(disc, el('span', '', text)); group.appendChild(b);
+      }
+      return row(label, group);
+    };
+    panel.appendChild(swatchRow('Theme', THEMES, 'theme', 'th', themeNow()[0]));
+    panel.appendChild(swatchRow('Accent', ACCENTS, 'accent', 'acc', accentNow()));
     panel.appendChild(row('Text size', down, up));
-    const lay = root.dataset.layout;
-    panel.appendChild(row('Layout', seg('layout-thread', 'Thread', () => { voice.layout = 'thread'; }, lay === 'thread'), seg('layout-flowing', 'Paragraphs', () => { voice.layout = 'flowing'; }, lay === 'flowing'), seg('layout-stacked', 'One sentence per line', () => { voice.layout = 'stacked'; }, lay === 'stacked')));
-    if (lay === 'thread') {
-      panel.appendChild(row('Long sentences', seg('parts-split', 'Split into parts', () => { voice.parts = true; panel.dataset.partsNote = '1'; }, voice.parts !== false), seg('parts-whole', 'Keep whole', () => { voice.parts = false; panel.dataset.partsNote = '1'; }, voice.parts === false)));
-      if (panel.dataset.partsNote === '1') { const n = el('p', 'set-note', 'This applies from the next article you open.'); n.id = 'parts-note'; panel.appendChild(n); }
+    const layout = root.dataset.layout;
+    panel.appendChild(row('Layout', ...[['thread', 'Thread'], ['flowing', 'Paragraphs'], ['stacked', 'One sentence per line']].map(([k, text]) => seg('layout-' + k, text, () => { voice.layout = k; }, layout === k))));
+    if (layout === 'thread') {
+      const choose = (split) => () => { voice.parts = split; };
+      panel.appendChild(row('Each step', seg('parts-fine', 'A few words', choose('fine'), voice.parts === 'fine'), seg('parts-split', 'Long sentences in parts', choose(true), voice.parts !== false && voice.parts !== 'fine'), seg('parts-whole', 'A whole sentence', choose(false), voice.parts === false)));
+      if (voice.parts === 'fine') {
+        const n = fewWords(), bump = (d) => () => { voice.words = Math.max(3, Math.min(12, n + d)); };
+        const fewer = seg('words-down', 'Fewer', bump(-1), false), more = seg('words-up', 'More', bump(1), false), now = el('span', 'rate', String(n));
+        fewer.removeAttribute('aria-pressed'); more.removeAttribute('aria-pressed'); fewer.disabled = n <= 3; more.disabled = n >= 12; now.id = 'words-now';
+        panel.appendChild(row('Words in a step', fewer, now, more));
+      }
     }
     if (canSpeak) {
       const sel = el('select'); sel.id = 'voice'; sel.setAttribute('aria-label', 'Voice');
@@ -707,7 +822,7 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
     } else panel.appendChild(el('p', 'set-note', 'Reading aloud is not offered in this browser. Your phone can also read any screen aloud: on Android, Select to Speak under Accessibility; on an iPhone, Speak Screen.'));
     panel.appendChild(row('Reading aids', seg('aid-focus', 'Focus', () => { voice.focus = voice.focus === false; }, voice.focus !== false), seg('aid-short', 'Short lines', () => { voice.short = voice.short !== true; }, voice.short === true), seg('aid-wide', 'Wider spacing', () => { voice.wide = voice.wide === false; }, voice.wide !== false)));
     { const hl = [seg('hl-sweep', 'Word by word', () => { voice.sweep = voice.sweep !== true; }, voice.sweep === true)];
-      if (root.dataset.layout !== 'thread') hl.push(seg('hl-colours', 'Changing colours', () => { voice.colours = voice.colours === false; }, voice.colours !== false)); // in the thread the accent marks your place
+      if (!isThread()) hl.push(seg('hl-colours', 'Changing colours', () => { voice.colours = voice.colours === false; }, voice.colours !== false)); // in the thread the accent marks your place
       if (canSpeak) hl.push(seg('hl-voice', 'Follow the voice', () => { voice.follow = voice.follow === false; }, voice.follow !== false));
       panel.appendChild(row('Highlight', ...hl)); }
     { const v = hlSpeed();
@@ -885,7 +1000,7 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
   function open() {
     art = extract();
     if (!longEnough(art)) return false;
-    applySettings(); // the layout decides how long sentences are cut
+    applySettings(); // the layout decides how long a sentence may be
     S = build(art);
     hold(); applySettings(); togglePanel(false);
     root.hidden = false; launch.hidden = true;
@@ -930,6 +1045,6 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
   window.__srArticle = {
     shadow, open, close, offer, extract,
     step, jump, listenToggle, voice: () => voice,
-    state: () => (S ? { open: !root.hidden, cur: S.cur, n: S.chunks.length, paras: S.paras.length, asked: S.asked, sheet: !sheetEl.hidden, done: S.done, clicks, sound, hue: S.hue, layout: root.dataset.layout, theme: root.dataset.th, accent: root.dataset.acc, grp: S.grp.length, settings: Object.assign({}, voice), sent: S.sent || 0, title: S.a.title, speaking, marks: S.marks.size, heads: S.heads.length, drifted: S.drifted, answered: S.answered || 0 } : { open: false, offered: !launch.hidden, clicks }),
+    state: () => (S ? { open: !root.hidden, cur: S.cur, n: S.chunks.length, paras: S.paras.length, asked: S.asked, sheet: !sheetEl.hidden, done: S.done, clicks, sound, hue: S.hue, layout: root.dataset.layout, theme: root.dataset.th, accent: root.dataset.acc, grp: S.th.group.length, settings: Object.assign({}, voice), sent: S.sent || 0, title: S.a.title, speaking, marks: S.marks.size, heads: S.heads.length, drifted: S.drifted, answered: S.answered || 0 } : { open: false, offered: !launch.hidden, clicks }),
   };
 })();
