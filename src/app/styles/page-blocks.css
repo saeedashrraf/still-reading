@@ -1,0 +1,163 @@
+/* page-blocks.css: The reading page: dropped initials, abstracts, captions, equations, list items, code, gaps and
+   segmented buttons.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
+/* the first paragraph of the text and of each section opens with a dropped initial and its first words in small capitals */
+.prose p.open {
+  font-size: 1.15em;
+  line-height: 1.5;
+}
+#text.stacked p.open {
+  font-size: 1em;
+  line-height: inherit;
+}
+.prose p.open::first-letter {
+  float: left;
+  font: 700 3.52em/0.8 var(--font-read);
+  padding: 0.07em 0.09em 0 0;
+  margin-left: -0.03em;
+  color: var(--ink);
+}
+.prose p.open .lead {
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.05em;
+}
+#text.stacked p.open::first-letter {
+  float: none;
+  font: inherit;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+}
+#text.stacked p.open .lead {
+  font-variant-caps: normal;
+  letter-spacing: 0;
+}
+.prose p.abstract {
+  font: italic 400 1.08em/1.52 var(--font-read);
+  padding: 0 0 0 0.9em;
+  border-left: 4px solid var(--ink);
+}
+.prose p.abstract.is-here {
+  border-left-color: transparent;
+}
+.prose p.cap {
+  font: italic 400 0.9em/1.5 var(--font-read);
+  color: var(--ink);
+  background: var(--surface);
+  margin: 1.9em calc(-1 * var(--gutr)) 1.9em calc(-1 * var(--gut));
+  padding: 14px var(--gutr) 14px var(--gut);
+}
+.prose p.cap.is-here::before {
+  inset: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.prose p.cap.is-here::after {
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 0;
+}
+.prose p.cap .lab {
+  font: 700 0.8em var(--font-ui);
+  font-style: normal;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 3px 8px;
+  border-radius: 4px;
+  margin-right: 0.35em;
+  white-space: nowrap;
+}
+.prose .eq {
+  font: 400 0.7em var(--font-ui);
+  font-style: normal;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 1px 8px;
+  white-space: nowrap;
+  vertical-align: 0.14em;
+  opacity: 0.75;
+}
+.prose p.li {
+  position: relative;
+  padding-left: 1.75em;
+  margin-bottom: 0.55em;
+}
+.prose p.li.is-here::before {
+  left: -9px;
+}
+.prose p.li.is-here::after {
+  display: none;
+}
+.prose .marker {
+  position: absolute;
+  left: 0;
+  top: 0.5em;
+  width: 0.62em;
+  height: 0.62em;
+  background: var(--cta);
+  border-radius: 1px;
+  transform: rotate(-5deg);
+  color: transparent;
+  overflow: hidden;
+}
+.prose .marker.num {
+  top: 0.2em;
+  width: 1.3em;
+  height: 1.3em;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--paper);
+  transform: none;
+  font: 700 0.66em/1.97 var(--font-ui);
+  width: 1.97em;
+  height: 1.97em;
+  text-align: center;
+  top: 0.28em;
+}
+.prose code {
+  font:
+    0.84em ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace;
+}
+#text::after {
+  content: "\2042";
+  display: block;
+  text-align: center;
+  font: 400 1.5rem var(--font-read);
+  color: var(--ink-ahead);
+  margin: 3.2em 0 0;
+}
+.gap {
+  display: inline;
+}
+#text.stacked .gap {
+  display: block;
+  height: 0.5em;
+}
+#text.stacked p {
+  margin-bottom: 1.3em;
+}
+#text.stacked p.li {
+  margin-bottom: 0.2em;
+}
+.seg {
+  appearance: none;
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: var(--ink);
+  font: 400 0.9rem var(--font-ui);
+  padding: 6px 12px;
+  border-radius: 8px;
+  min-height: 36px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.seg[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+  border-color: var(--ink);
+}

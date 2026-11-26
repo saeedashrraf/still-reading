@@ -1,0 +1,62 @@
+/* sheets.css: Sheets, first pass: hiding features that are unavailable, and the sheet that rises from the bottom.
+   The look of sheets is restyled later in sheet-cards.css; keep this before it.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
+html:not(.has-claude) .needs-claude {
+  display: none !important;
+}
+html:not(.has-downloads) .needs-downloads {
+  display: none !important;
+}
+
+.sheet {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  display: flex;
+  align-items: flex-end;
+  z-index: 5;
+}
+.sheet-card {
+  width: 100%;
+  background: var(--surface);
+  border-radius: 18px 18px 0 0;
+  padding: 22px 16px 16px;
+  animation: rise 0.18s ease-out;
+}
+.sheet-card .inner {
+  max-width: 32rem;
+  margin: 0 auto;
+}
+.sheet-card h2 {
+  font: 600 1.32rem/1.25 var(--font-read);
+  margin: 0 0 8px;
+}
+.sheet-card p {
+  color: var(--muted);
+  margin: 0 0 16px;
+}
+.sheet-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.sheet-actions.one,
+.sheet-actions.stack {
+  grid-template-columns: 1fr;
+}
+.sheet-actions.stack {
+  gap: 8px;
+}
+.sheet-actions.stack .btn {
+  text-align: left;
+  justify-content: flex-start;
+  min-height: 46px;
+}
+.sheet-actions.stack .btn.cta {
+  text-align: center;
+  justify-content: center;
+}
+.sheet-card {
+  max-height: 94%;
+  overflow-y: auto;
+}

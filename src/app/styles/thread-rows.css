@@ -1,0 +1,268 @@
+/* thread-rows.css: The thread layout, part 2: rows, the reading record, the card, long sentences, code and tables,
+   the page around the text, focus in the thread, and reduced motion.
+   Order matters: continues thread.css; same #text.thread scope, after the page layout rules.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
+/* 5. a row: one line of small grey text, cut with an ellipsis, with its dot on the line */
+#text.thread .chunk {
+  display: block;
+  position: relative;
+  margin: 0 0 0.62em calc(-1 * var(--th-in));
+  padding: 0 0 0 var(--th-in);
+  font: 400 0.72em/1.42 var(--font-read);
+  color: var(--row);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  text-decoration: none;
+  transition: none;
+}
+#text.thread .chunk::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: calc(0.71em - 4px);
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 1.5px solid var(--line-strong);
+}
+/*    the first sentence of a paragraph: a little space above, and a slightly larger dot */
+#text.thread .chunk.p0 {
+  margin-top: 1.25em;
+}
+#text.thread .chunk.p0::before {
+  left: 2px;
+  top: calc(0.71em - 5px);
+  width: 10px;
+  height: 10px;
+}
+/*    the reading record: grey for read, pink where your pace stopped following the text, a blue ring for marked */
+#text.thread .chunk.is-read::before {
+  background: var(--dot-read);
+  border-color: var(--dot-read);
+}
+#text.thread .chunk.is-off::before {
+  background: var(--off);
+  border-color: var(--off);
+}
+#text.thread .chunk.is-noted::before {
+  background: var(--paper);
+  border: 2px solid var(--note);
+}
+/*    the sentence after the one you are on: shown in full */
+#text.thread .chunk.is-next {
+  white-space: normal;
+  overflow: visible;
+  font-size: 0.82em;
+  line-height: 1.52;
+  color: var(--muted);
+}
+#text.thread .chunk.is-next::before {
+  top: calc(0.76em - 4px);
+}
+
+/* 6. the card: the sentence you are on, at full size, under a small header ("Sentence 9 · ¶5 · 2 of 3") */
+#text.thread .chunk.is-current,
+#text.thread .chunk.grp {
+  white-space: normal;
+  overflow: visible;
+  font: 400 1em/1.5 var(--font-read);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+#text.thread .chunk.is-current {
+  margin: 0.35em -2px 0.95em 0;
+  padding: 2.05em 0.95em 0.85em;
+  color: var(--ink);
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow);
+  animation: var(--card-in);
+}
+#text.thread .chunk.is-current:not(.grp)::before,
+#text.thread .chunk.grp-first::before {
+  content: attr(data-hd);
+  left: 1.9em;
+  right: 1.9em;
+  top: 1.45em;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font: 600 0.5em/1.2 var(--font-ui);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--row);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/*    a long sentence in parts: its rows join into one card. The part you are on is in ink, the others grey;
+      each part after the first has a small accent dot on the line, filled once reached. */
+#text.thread .chunk.grp {
+  margin: 0 -2px 0 0;
+  padding: 0.3em 0.95em 0;
+  color: var(--row);
+  border-top: 0;
+  border-bottom: 0;
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+}
+#text.thread .chunk.grp.is-current {
+  color: var(--ink);
+}
+#text.thread .chunk.grp-first {
+  margin-top: 0.35em;
+  padding-top: 2.05em;
+  border-top: 1px solid var(--border);
+  border-radius: var(--card-radius) var(--card-radius) 0 0;
+}
+#text.thread .chunk.grp-last {
+  margin-bottom: 0.95em;
+  padding-bottom: 0.85em;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0 0 var(--card-radius) var(--card-radius);
+  box-shadow: var(--card-shadow);
+}
+#text.thread .chunk.grp:not(.grp-first)::before {
+  left: -23px;
+  top: calc(1.05em - 4px);
+  width: 8px;
+  height: 8px;
+  background: var(--paper);
+  border: 1.5px solid var(--acc);
+}
+#text.thread .chunk.grp.is-current:not(.grp-first)::before,
+#text.thread .chunk.grp.is-read:not(.grp-first)::before {
+  background: var(--acc);
+}
+/*    the word-by-word and voice highlights, in the accent */
+#text.thread .chunk.sweep .w,
+#text.thread .chunk.voiced .w {
+  background-image: linear-gradient(var(--acc-wash), var(--acc-wash));
+}
+/*    code and tables: three lines as a row, all of it as the card */
+#text.thread pre.chunk {
+  white-space: pre;
+  margin: 0.7em -2px 0.7em 0;
+  padding: 10px 12px;
+  font:
+    0.72rem/1.45 ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace;
+  color: var(--row);
+  background: var(--surface);
+  border-radius: 10px;
+  max-height: 3.3em;
+  overflow: hidden;
+}
+#text.thread pre.chunk::before {
+  display: none;
+}
+#text.thread pre.chunk.is-current {
+  max-height: none;
+  overflow-x: auto;
+  padding: 12px 14px;
+  font:
+    0.76rem/1.5 ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace;
+  white-space: pre;
+  color: var(--ink);
+}
+
+/* 7. around the text: a plain page, no progress bar (the line is the progress), Next in the accent, a fade above the buttons */
+#reader[data-layout="thread"] #page {
+  background-image: none;
+}
+#reader[data-layout="thread"] .progress {
+  display: none;
+}
+#reader[data-layout="thread"] .navbtn.go {
+  background: var(--acc);
+  border-color: var(--acc);
+  color: var(--acc-ink);
+}
+#reader[data-layout="thread"]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 104px;
+  background: linear-gradient(rgba(0, 0, 0, 0), var(--paper) 72%);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* 8. focus in the thread: everything but the card fades back; the card is outlined in the accent and set a little larger */
+/*    The text fades; the line on the left does not. Its dots, the section rings and the dot where you are stay as they
+      are, so the record of your reading is still there, quietly, beside the one card. */
+#reader[data-focus="1"] #text.thread .kicker,
+#reader[data-focus="1"] #text.thread .hint,
+#reader[data-focus="1"] #text.thread h1:not(.is-current) {
+  opacity: 0.22;
+  transition: opacity 0.3s;
+}
+#reader[data-focus="1"] #text.thread .chunk:not(.is-current):not(.grp) {
+  color: color-mix(in srgb, var(--row) 26%, transparent);
+  transition: color 0.3s;
+}
+#reader[data-focus="1"] #text.thread .chunk.is-next {
+  color: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+#reader[data-focus="1"] #text.thread pre.chunk:not(.is-current) {
+  opacity: 0.3;
+}
+#reader[data-focus="1"] #text.thread .sub {
+  color: color-mix(in srgb, var(--row) 40%, transparent);
+}
+#reader[data-focus="1"] #text.thread h2.sub::before {
+  color: var(--row);
+  border-color: var(--row);
+}
+#reader[data-focus="1"] #text.thread h3.sub::before {
+  border-color: var(--row);
+}
+#reader[data-focus="1"] #text.thread h2.sub::after {
+  color: color-mix(in srgb, var(--row) 40%, transparent);
+}
+#reader[data-focus="1"] #text.thread .chunk.is-current,
+#reader[data-focus="1"] #text.thread .chunk.grp {
+  font-size: 1.06em;
+  border-color: var(--acc);
+}
+#reader[data-focus="1"] #text.thread .chunk.is-current:not(.grp),
+#reader[data-focus="1"] #text.thread h1.is-current {
+  border-color: var(--acc);
+  box-shadow:
+    0 0 0 1px var(--acc),
+    0 24px 44px -18px var(--shadow);
+}
+#reader[data-focus="1"] #text.thread .chunk.grp {
+  box-shadow: none;
+} /* a ring on each part would draw lines between them */
+#reader[data-focus="1"] #text.thread .chunk.grp-last {
+  box-shadow: 0 24px 44px -18px var(--shadow);
+}
+@media (prefers-reduced-motion: reduce) {
+  #text.thread .chunk.is-current,
+  #text.thread h1.is-current {
+    animation: none;
+  }
+  #text.thread #th-dot,
+  #text.thread #th-fill {
+    transition: none;
+  }
+}

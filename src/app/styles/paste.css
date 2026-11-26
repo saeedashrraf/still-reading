@@ -1,0 +1,94 @@
+/* paste.css: The paste screen.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
+/* ---------- paste ---------- */
+textarea {
+  width: 100%;
+  min-height: 13rem;
+  resize: vertical;
+  padding: 12px 14px;
+  margin: 6px 0 8px;
+  font: 400 1rem/1.5 var(--font-read);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1.5px solid var(--rule);
+  border-radius: 10px;
+}
+textarea:focus-visible {
+  border-color: var(--focus);
+  outline-offset: 0;
+}
+.pdf-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 4px 0 14px;
+}
+.pdf-row .note {
+  flex: 1 1 12rem;
+  margin: 0;
+}
+.pdf-row label.btn {
+  cursor: pointer;
+}
+.pdf-row input:focus-visible + .note {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+.sections {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 30px;
+}
+.sections li {
+  margin: 0;
+  border-top: 1px solid var(--rule);
+}
+.sections button {
+  appearance: none;
+  width: 100%;
+  background: none;
+  border: 0;
+  text-align: left;
+  padding: 13px 0;
+  font: 400 1.06rem/1.35 var(--font-read);
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+}
+.sections button.sub {
+  padding-left: 16px;
+}
+.sections button span:first-child {
+  flex: 1;
+}
+.sections button span:last-child {
+  color: var(--muted);
+  font: 400 0.86rem var(--font-ui);
+  white-space: nowrap;
+}
+.sections button.is-done span:first-child {
+  color: var(--ink-read);
+}
+.check {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 6px 0 18px;
+  font-size: 0.95rem;
+}
+.check input {
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  accent-color: var(--ink);
+  flex: none;
+}
+.msg {
+  min-height: 1.4em;
+  color: var(--off);
+  font-size: 0.93rem;
+  margin: 0 0 6px;
+}

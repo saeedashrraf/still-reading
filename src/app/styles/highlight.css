@@ -1,0 +1,85 @@
+/* highlight.css: Highlights: text in shade, in the light and behind you; the marker stroke on the current
+   sentence, the word-by-word and voice fills; focus in the page layouts.
+   Order matters: it overrides page.css and page-blocks.css for the same elements.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
+/* in shade, in the light, and behind you */
+.chunk {
+  color: var(--ink-ahead);
+  transition: color 0.3s;
+}
+.is-here .chunk {
+  color: var(--ink);
+}
+.chunk.is-read,
+.is-here .chunk.is-read {
+  color: var(--ink-read);
+}
+/* the sentence you are on: a stroke of marker, uneven at the ends like the real thing, one stroke per line */
+/* the colour of this step is set on the lit sentence alone (--hue), so that changing it restyles one element, not the page */
+.chunk.is-current,
+.is-here .chunk.is-current {
+  --mark-0: rgba(var(--hue), var(--a0));
+  --mark-1: rgba(var(--hue), var(--a1));
+  --mark-2: rgba(var(--hue), var(--a2));
+  color: var(--mark-ink);
+  background-image: linear-gradient(
+    96deg,
+    var(--mark-0) 0,
+    var(--mark-1) 1.1em,
+    var(--mark-2) 46%,
+    var(--mark-1) calc(100% - 1.3em),
+    var(--mark-0) 100%
+  );
+  border-radius: 0.95em 0.3em 1.05em 0.35em / 0.5em 0.95em 0.45em 0.85em;
+  padding: 0.1em 0.34em 0.12em;
+  margin: 0 -0.34em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+/* the same stroke laid down a word at a time, at reading pace (a setting) */
+.chunk.is-current.sweep,
+.is-here .chunk.is-current.sweep {
+  background-image: none;
+  padding: 0;
+  margin: 0;
+}
+.chunk.sweep .w {
+  background-image: linear-gradient(rgba(var(--hue), var(--w-a)), rgba(var(--hue), var(--w-a)));
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  padding: 0.12em 0;
+  animation: srw ease-in-out both;
+}
+.chunk.sweep > .w:first-child {
+  border-radius: 0.3em 0 0 0.3em;
+}
+.chunk.sweep > .w:last-child {
+  border-radius: 0 0.3em 0.3em 0;
+}
+/* each word fills from its left edge, eases to a stop, and rests a moment before the next begins; the speed is a setting */
+/* following the voice: a word fills when the voice reaches it */
+.chunk.is-current.voiced,
+.is-here .chunk.is-current.voiced {
+  background-image: none;
+  padding: 0;
+  margin: 0;
+}
+.chunk.voiced .w {
+  background-image: linear-gradient(rgba(var(--hue), var(--w-a)), rgba(var(--hue), var(--w-a)));
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  padding: 0.12em 0;
+  transition: background-size 0.14s linear;
+}
+.chunk.voiced .w.said {
+  background-size: 100% 100%;
+}
+/* ---------- reading aids ---------- */
+/* Focus, in the page layouts: the paragraph you are in stays and the rest of the page fades back. (The thread has its own, below.) */
+#reader[data-focus="1"] #text:not(.thread) > p:not(.is-here),
+#reader[data-focus="1"] #text:not(.thread) > pre:not(.is-here),
+#reader[data-focus="1"] #text:not(.thread) > .sub,
+#reader[data-focus="1"] #text:not(.thread) > .hint {
+  opacity: 0.3;
+  transition: opacity 0.35s;
+}

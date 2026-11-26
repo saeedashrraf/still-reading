@@ -1,0 +1,166 @@
+/* base.css: Base: box sizing, page and view layout, focus ring, type (headings, paragraphs, lists) and buttons.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+html,
+body {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 16px/1.5 var(--font-ui);
+  -webkit-text-size-adjust: 100%;
+  overflow: hidden;
+}
+#app {
+  height: 100%;
+}
+.view {
+  height: 100%;
+}
+.scroll {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.col {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: 28px 20px 64px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- type ---------- */
+.wordmark {
+  margin: 0 0 30px;
+  font: 700 15px/1 var(--font-ui);
+  letter-spacing: 0.01em;
+}
+.wordmark span {
+  background: var(--mark);
+  color: var(--mark-ink);
+  padding: 3px 7px;
+  border-radius: 3px;
+}
+h1 {
+  font: 600 clamp(1.7rem, 6.4vw, 2.3rem)/1.16 var(--font-read);
+  margin: 0 0 16px;
+  text-wrap: balance;
+  letter-spacing: -0.01em;
+}
+.fade-head {
+  font-size: clamp(2.1rem, 9.2vw, 3.2rem);
+  line-height: 1.07;
+  letter-spacing: -0.02em;
+  margin-bottom: 20px;
+}
+.fade-head span {
+  font-weight: var(--w);
+}
+h2 {
+  font: 700 1.06rem/1.3 var(--font-ui);
+  margin: 40px 0 10px;
+  text-wrap: balance;
+}
+.lede {
+  font: 400 1.14rem/1.52 var(--font-read);
+  margin: 0 0 24px;
+  max-width: 30rem;
+}
+p {
+  margin: 0 0 12px;
+}
+.note {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+ol,
+ul {
+  margin: 0 0 12px;
+  padding-left: 1.3em;
+}
+li {
+  margin-bottom: 8px;
+}
+.sources li {
+  font-size: 0.92rem;
+  color: var(--muted);
+}
+.sources a {
+  color: var(--ink);
+}
+
+/* ---------- buttons ---------- */
+.btn {
+  appearance: none;
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  font: 700 1rem/1.2 var(--font-ui);
+  padding: 13px 18px;
+  min-height: 48px;
+  cursor: pointer;
+  color: var(--ink);
+  background: transparent;
+  touch-action: manipulation;
+}
+.btn.cta {
+  background: var(--cta);
+  color: var(--cta-ink);
+}
+.btn.cta:active {
+  transform: translateY(1px);
+}
+.btn.ghost {
+  border-color: var(--ink);
+}
+.btn.quiet {
+  background: var(--surface);
+  border-color: var(--rule);
+  font-weight: 400;
+}
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 8px;
+}
+.link {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 8px 0;
+  margin: 0 0 14px;
+  font: 400 0.95rem var(--font-ui);
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

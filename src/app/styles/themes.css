@@ -1,0 +1,126 @@
+/* themes.css: The four extra themes (data-th) and the accents (data-acc), and the softer word highlight for bright
+   accents on a dark page.
+   Order matters: these restate tokens from tokens.css and must come after it.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
+/* ---------- colour, chosen under Aa ----------
+   Themes: Paper and Graphite are the light and dark sets above; these four restate the same tokens. */
+:root[data-th="cream"] {
+  --paper: #f3ede2;
+  --surface: #fffcf6;
+  --lit: #fffcf6;
+  --ink: #2b241b;
+  --ink-read: #6e6455;
+  --ink-ahead: #988c7a;
+  --muted: #5e5446;
+  --rule: #e2d9c9;
+  --row: #a3978a;
+  --line: #e2d9c9;
+  --line-strong: #c6baa6;
+  --line-read: #988c7a;
+  --dot-read: #c6baa6;
+  --border: #e7decf;
+  --shadow: rgba(70, 45, 10, 0.24);
+  --acc-halo: rgba(43, 36, 27, 0.14);
+  --acc-wash: rgba(43, 36, 27, 0.1);
+}
+:root[data-th="sage"] {
+  --paper: #e9efea;
+  --surface: #fbfdfb;
+  --lit: #fbfdfb;
+  --ink: #1c2a21;
+  --ink-read: #5b6b60;
+  --ink-ahead: #82938a;
+  --muted: #46564b;
+  --rule: #d2dcd4;
+  --row: #8b9b90;
+  --line: #d2dcd4;
+  --line-strong: #afc0b4;
+  --line-read: #82938a;
+  --dot-read: #afc0b4;
+  --border: #dae4dd;
+  --shadow: rgba(20, 55, 30, 0.22);
+  --acc-halo: rgba(28, 42, 33, 0.14);
+  --acc-wash: rgba(28, 42, 33, 0.1);
+}
+:root[data-th="mist"] {
+  --paper: #eaeff6;
+  --surface: #fcfdff;
+  --lit: #fcfdff;
+  --ink: #17202c;
+  --ink-read: #5a6679;
+  --ink-ahead: #7f8da2;
+  --muted: #465265;
+  --rule: #d2dae6;
+  --row: #8a97aa;
+  --line: #d2dae6;
+  --line-strong: #aebacb;
+  --line-read: #7f8da2;
+  --dot-read: #aebacb;
+  --border: #dce3ed;
+  --shadow: rgba(20, 35, 75, 0.24);
+  --acc-halo: rgba(23, 32, 44, 0.14);
+  --acc-wash: rgba(23, 32, 44, 0.1);
+}
+:root[data-th="night"] {
+  --paper: #050506;
+  --surface: #131519;
+  --lit: #0e1013;
+  --ink: #dde1e7;
+  --ink-read: #8a919c;
+  --ink-ahead: #5d6470;
+  --muted: #a4abb7;
+  --rule: #202329;
+  --row: #5d6470;
+  --line: #202329;
+  --line-strong: #3a3e46;
+  --line-read: #5d6470;
+  --dot-read: #4c525d;
+  --border: #24272d;
+  --shadow: rgba(0, 0, 0, 0.9);
+  --acc-halo: rgba(221, 225, 231, 0.14);
+  --acc-wash: rgba(221, 225, 231, 0.12);
+}
+/* Accents. Pink and blue are not among them: they mean "off pace" and "marked". */
+:root[data-acc="sun"] {
+  --acc: #ffd93d;
+  --acc-ink: #15181d;
+  --acc-halo: rgba(255, 217, 61, 0.32);
+  --acc-wash: rgba(255, 217, 61, 0.42);
+}
+:root[data-acc="apricot"] {
+  --acc: #ee8546;
+  --acc-ink: #2a1406;
+  --acc-halo: rgba(238, 133, 70, 0.24);
+  --acc-wash: rgba(238, 133, 70, 0.28);
+}
+:root[data-acc="fern"] {
+  --acc: #2e8f5e;
+  --acc-ink: #ffffff;
+  --acc-halo: rgba(46, 143, 94, 0.2);
+  --acc-wash: rgba(46, 143, 94, 0.2);
+}
+:root[data-acc="mint"] {
+  --acc: #43cfa0;
+  --acc-ink: #06281c;
+  --acc-halo: rgba(67, 207, 160, 0.26);
+  --acc-wash: rgba(67, 207, 160, 0.3);
+}
+:root[data-acc="lilac"] {
+  --acc: #7b5cf0;
+  --acc-ink: #ffffff;
+  --acc-halo: rgba(123, 92, 240, 0.2);
+  --acc-wash: rgba(123, 92, 240, 0.2);
+}
+/* on a dark page the bright accents would glare as a word highlight, so the highlight there is a soft white */
+:root[data-theme="dark"][data-acc="sun"],
+:root[data-theme="dark"][data-acc="apricot"],
+:root[data-theme="dark"][data-acc="mint"] {
+  --acc-wash: rgba(255, 255, 255, 0.1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-acc="sun"],
+  :root:not([data-theme="light"])[data-acc="apricot"],
+  :root:not([data-theme="light"])[data-acc="mint"] {
+    --acc-wash: rgba(255, 255, 255, 0.1);
+  }
+}

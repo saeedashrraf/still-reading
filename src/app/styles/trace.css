@@ -1,0 +1,162 @@
+/* trace.css: The trace: the reading chart, its legend, the detail under it and its tags.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
+/* ---------- the trace (chart) ---------- */
+.tracefig {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  padding: 16px 14px 14px;
+  margin: 30px 0 0;
+}
+.tracefig figcaption {
+  font-size: 0.93rem;
+  line-height: 1.45;
+  margin: 0 2px 10px;
+}
+.tracefig figcaption strong {
+  display: block;
+  font-size: 1rem;
+  margin-bottom: 2px;
+}
+.trace {
+  display: flex;
+  align-items: stretch;
+}
+.trace-axis {
+  flex: none;
+}
+.trace-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.trace svg {
+  display: block;
+}
+.trace text {
+  font: 400 11px var(--font-ui);
+  fill: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.trace .t-strong {
+  fill: var(--ink);
+  font-weight: 700;
+}
+.trace .grid {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+.trace .base {
+  stroke: var(--muted);
+  stroke-width: 1;
+}
+.trace .band {
+  fill: var(--band);
+}
+.trace .bar {
+  fill: var(--bar);
+}
+.trace .bar.off {
+  fill: var(--off);
+}
+.trace .run-wash {
+  fill: var(--off-wash);
+}
+.trace .run-cap {
+  stroke: var(--off);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.trace .truth {
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  fill: none;
+}
+.trace .gap-dot {
+  fill: var(--surface);
+  stroke: var(--muted);
+  stroke-width: 1.2;
+}
+.trace .mk {
+  stroke: var(--surface);
+  stroke-width: 2;
+  fill: var(--ink);
+}
+.trace .mk.hollow {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+.trace .sel {
+  fill: var(--band);
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+.trace .hit {
+  fill: transparent;
+  cursor: pointer;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 10px 2px 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.83rem;
+  color: var(--muted);
+}
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.legend svg {
+  flex: none;
+}
+.sw {
+  width: 10px;
+  height: 12px;
+  border-radius: 2px 2px 0 0;
+  background: var(--bar);
+  display: inline-block;
+}
+.sw.off {
+  background: var(--off);
+}
+.detail {
+  border-top: 1px solid var(--rule);
+  margin: 12px 2px 0;
+  padding-top: 12px;
+  font-size: 0.92rem;
+  min-height: 4.2em;
+}
+.detail .which {
+  color: var(--muted);
+  margin: 0 0 4px;
+}
+.detail blockquote {
+  margin: 0 0 8px;
+  font: 400 1.02rem/1.5 var(--font-read);
+}
+.detail p {
+  margin: 0 0 4px;
+}
+.tag {
+  display: inline-block;
+  font: 700 0.72rem/1.5 var(--font-ui);
+  padding: 0 6px;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  color: var(--muted);
+  margin-left: 4px;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+.tag.off {
+  border-color: var(--off);
+  color: var(--ink);
+}

@@ -1,0 +1,60 @@
+/* swatches.css: The colour swatches under Aa: six themes and six accents.
+   Order matters: it refines the panel rules in panels.css and screens.css.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
+/* ---------- the colour swatches under Aa: six themes, six accents, each row on one line of a phone ---------- */
+.panel .set > .swatches {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 3px;
+}
+.swt {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  width: 44px;
+  font: 500 0.66rem var(--font-ui);
+  color: var(--muted);
+  -webkit-tap-highlight-color: transparent;
+}
+.swt i {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--sw);
+  color: var(--sw-ink, transparent);
+  font: 500 0.82rem var(--font-read);
+  font-style: normal;
+  box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.4);
+}
+.swt.c i {
+  width: 28px;
+  height: 28px;
+  margin: 3px;
+}
+.swt[aria-pressed="true"] {
+  color: var(--ink);
+  font-weight: 700;
+}
+.swt[aria-pressed="true"] i {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--ink);
+}
+.swt:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.panel .set-note + .set {
+  margin-top: 22px;
+}

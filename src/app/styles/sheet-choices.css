@@ -1,0 +1,131 @@
+/* sheet-choices.css: What pops up, part 2: answer pills, the menu of tiles, and choice pills inside a sheet.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
+/* answers to a question: two big pills */
+.sheet-actions {
+  gap: 10px;
+}
+.sheet-actions .btn {
+  min-height: 56px;
+  border-radius: 999px;
+  font: 700 1.02rem var(--font-ui);
+  border: 1.5px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  transition: transform 0.12s;
+}
+.sheet-actions .btn:active {
+  transform: scale(0.97);
+}
+.sheet-actions .btn.cta {
+  background: var(--cta);
+  border-color: var(--cta);
+  color: var(--cta-ink);
+}
+/* a menu of things to do: tiles, each with its own sign */
+.sheet-actions.stack {
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.sheet-actions.stack .btn.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  text-align: left;
+  min-height: 104px;
+  padding: 14px 14px 13px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--surface);
+  color: var(--ink);
+  overflow: hidden;
+}
+.sheet-actions.stack .btn.tile b {
+  font: italic 500 1.5rem/1 var(--font-read);
+  letter-spacing: -0.015em;
+  margin: 0 0 5px;
+}
+.sheet-actions.stack .btn.tile span {
+  font: 400 0.8rem/1.25 var(--font-ui);
+  color: var(--muted);
+  white-space: normal;
+}
+.sheet-actions.stack .btn.tile::before {
+  content: attr(data-glyph);
+  position: absolute;
+  right: 12px;
+  top: 6px;
+  font: italic 300 2.5rem/1 var(--font-read);
+  color: var(--cta);
+}
+.sheet-actions.stack .btn.tile:first-child {
+  background: var(--cta);
+  color: var(--cta-ink);
+}
+.sheet-actions.stack .btn.tile:first-child span {
+  color: var(--cta-ink);
+  opacity: 0.78;
+}
+.sheet-actions.stack .btn.tile:first-child::before {
+  color: var(--cta-ink);
+  opacity: 0.55;
+}
+.sheet-actions.stack .btn.tile.wide {
+  grid-column: 1 / -1;
+  min-height: 76px;
+}
+.sheet-actions.stack .btn:not(.tile) {
+  grid-column: 1 / -1;
+  justify-content: center;
+  text-align: center;
+  min-height: 52px;
+}
+/* choices inside a sheet: pills that fill with marker when chosen */
+.sheet-card .seg,
+.panel .seg {
+  border: 1.5px solid var(--rule);
+  border-radius: 999px;
+  padding: 7px 14px;
+  min-height: 40px;
+  color: var(--ink);
+  background: transparent;
+}
+.sheet-card .seg[aria-pressed="true"],
+.panel .seg[aria-pressed="true"] {
+  background: var(--cta);
+  border-color: var(--cta);
+  color: var(--cta-ink);
+  font-weight: 700;
+}
+.sheet-card .seg.small {
+  min-height: 30px;
+  padding: 3px 10px;
+}
+#sheet-prompt textarea {
+  background: var(--surface);
+  border: 0;
+  border-radius: 16px;
+  padding: 14px;
+  color: var(--ink);
+}
+#sheet-prompt .actions .btn {
+  min-height: 52px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+#sheet-prompt .actions .btn.ghost {
+  border: 1.5px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+}
+.sheet-card .zoombox {
+  border: 0;
+  border-radius: 16px;
+}
+.sheet-card .zoombar button {
+  border-radius: 999px;
+  border: 1.5px solid var(--rule);
+  background: transparent;
+  color: var(--ink);
+}

@@ -38,6 +38,14 @@ async function bundle(entry, plugins = []) {
 }
 
 /* ---------- the Claude version ---------- */
+// The page's stylesheet: these files in src/app/styles/, joined in this order. Order matters: later rules override
+// earlier ones for the same elements, so a file's place in this list is part of how the page looks.
+const APP_STYLES = [
+  'style.css', 'themes.css', 'base.css', 'ask.css', 'trace.css', 'reader-controls.css', 'reader-progress.css',
+  'page.css', 'page-blocks.css', 'highlight.css', 'thread.css', 'thread-rows.css', 'reader-extras.css',
+  'sheets.css', 'figure-sheet.css', 'figure.css', 'notes-profile.css', 'replay-quiz.css', 'paste.css',
+  'results.css', 'sheet-cards.css', 'sheet-choices.css', 'panels.css', 'screens.css', 'swatches.css',
+];
 {
   let html = read('src/app/index.template.html');
   const put = (marker, body) => {
@@ -47,7 +55,7 @@ async function bundle(entry, plugins = []) {
     }
     html = html.split(marker).join(body);
   };
-  put('/*__CSS__*/', read('src/app/styles/style.css'));
+  put('/*__CSS__*/', APP_STYLES.map((f) => read('src/app/styles/' + f)).join(''));
   put('/*__APP__*/', await bundle('src/app/main.js'));
   write('dist/index.html', html);
   // the PDF library is loaded only when someone opens a PDF, from files beside the page

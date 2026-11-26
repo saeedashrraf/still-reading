@@ -1,0 +1,145 @@
+/* figure-sheet.css: The figure sheet: its options, the figure frame, zoom, and the prompt form.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
+/* ---------- a figure drawn from a sentence or a paragraph ---------- */
+#sheet-opts {
+  margin: 0 0 12px;
+}
+#sheet-opts .row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  scrollbar-width: none;
+}
+#sheet-opts .row::-webkit-scrollbar {
+  display: none;
+}
+#sheet-opts .seg {
+  flex: none;
+}
+#sheet-opts .opt-note {
+  font: 400 0.9rem/1.4 var(--font-ui);
+  color: var(--muted);
+  margin: 2px 2px 6px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#sheet-opts .opt-note b {
+  color: var(--ink);
+  font-weight: 700;
+  margin: 0 -6px;
+}
+#sheet-opts .seg.small {
+  min-height: 30px;
+  padding: 3px 10px;
+  font-size: 0.82rem;
+}
+#sheet-fig {
+  margin: 0 0 14px;
+  padding: 2px;
+}
+.actions label.btn {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+}
+.fig-diagram svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: none !important;
+}
+.zoombox {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--surface);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.zoombox:active {
+  cursor: grabbing;
+}
+.zoombox * {
+  touch-action: none;
+}
+.zoombox .fig-table {
+  overflow: visible;
+}
+.zoominner {
+  transform-origin: 0 0;
+  padding: 8px;
+  will-change: transform;
+}
+.zoombar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 8px 0 0;
+}
+.zoombar button {
+  appearance: none;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink);
+  border-radius: 999px;
+  min-width: 40px;
+  min-height: 36px;
+  padding: 4px 12px;
+  font: 400 0.9rem var(--font-ui);
+  cursor: pointer;
+}
+.zoombar span {
+  color: var(--muted);
+  font-size: 0.82rem;
+  flex: 1 1 8rem;
+}
+#sheet-opts .row.wrap {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+#sheet-prompt label {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--muted);
+  margin: 0 0 4px;
+}
+#sheet-prompt textarea {
+  display: block;
+  width: 100%;
+  height: 30vh;
+  min-height: 8rem;
+  font:
+    400 0.82rem/1.45 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  padding: 10px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  margin: 0 0 8px;
+  resize: vertical;
+}
+#sheet-prompt .msg {
+  margin: 0 0 8px;
+}
+#sheet-prompt .msg:empty {
+  display: none;
+}
+#sheet-prompt .actions {
+  margin: 0 0 12px;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#sheet-prompt .actions .btn {
+  min-height: 44px;
+}

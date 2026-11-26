@@ -1,0 +1,177 @@
+/* reader-controls.css: The reader: its frame, the index tabs at the page edge, and the Next and Back pills.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
+/* ---------- reader ---------- */
+#reader {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+/* The controls are index tabs stuck to the edge of the page, as on a marked-up book. There is no bar above or below the text. */
+#reader {
+  position: relative;
+  overflow: hidden;
+}
+.tabs {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.tabs.top {
+  top: 10px;
+  bottom: auto;
+}
+.tab {
+  appearance: none;
+  border: 0;
+  cursor: pointer;
+  writing-mode: vertical-rl;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  min-height: 46px;
+  padding: 13px 0;
+  border-radius: 12px 0 0 12px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 600 0.84rem var(--font-ui);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  box-shadow: -3px 3px 10px rgba(21, 24, 29, 0.2);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 0.14s,
+    background-color 0.15s,
+    width 0.14s;
+}
+.tab {
+  transform-origin: 100% 50%;
+}
+.tab:active {
+  transform: scaleX(0.9);
+}
+.tab:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+}
+.tab.quiet {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow:
+    -3px 3px 10px rgba(21, 24, 29, 0.14),
+    inset 1px 0 0 var(--rule),
+    inset 0 1px 0 var(--rule),
+    inset 0 -1px 0 var(--rule);
+}
+.tab.drift {
+  background: #c2255c;
+  color: #ffffff;
+}
+/* Next and Back: two small pills at the bottom, under the thumb */
+.nav {
+  position: absolute;
+  z-index: 3;
+  right: 10px;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.navbtn {
+  appearance: none;
+  cursor: pointer;
+  min-height: 44px;
+  min-width: 60px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink);
+  background: var(--surface);
+  color: var(--ink);
+  font: 700 0.92rem var(--font-ui);
+  box-shadow: 0 3px 10px rgba(21, 24, 29, 0.18);
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s;
+}
+.navbtn:active {
+  transform: scale(0.94);
+}
+.navbtn.go {
+  background: var(--cta);
+  border-color: var(--cta);
+  color: var(--cta-ink);
+  min-width: 76px;
+}
+.navbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.tabs:not(.top) {
+  bottom: calc(68px + env(safe-area-inset-bottom, 0px));
+}
+.tab[aria-expanded="true"],
+.tab[aria-pressed="true"] {
+  background: var(--cta);
+  color: var(--cta-ink);
+  width: 46px;
+}
+.tab:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.place {
+  position: absolute;
+  z-index: 3;
+  left: 10px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  max-width: calc(100% - 190px);
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--paper) 90%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 1px 5px rgba(21, 24, 29, 0.16);
+  font: 400 0.78rem/1.2 var(--font-ui);
+  color: var(--muted);
+}
+.place .count {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ink);
+  font-weight: 700;
+}
+.place .sec {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.place .sec:empty {
+  display: none;
+}
+@media (max-height: 640px) {
+  .tab {
+    padding: 8px 0;
+    min-height: 44px;
+    font-size: 0.78rem;
+  }
+  .tabs {
+    gap: 4px;
+  }
+}
+.seg,
+#toc button {
+  -webkit-tap-highlight-color: transparent;
+}
+.count {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}

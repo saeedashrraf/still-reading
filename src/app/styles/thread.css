@@ -1,0 +1,223 @@
+/* thread.css: The thread layout, part 1: the line and its dot, the title card, section rings, paragraphs as
+   panels.
+   Order matters: every rule is scoped to #text.thread and overrides the page layout rules before it.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
+/* ---------- the thread layout ----------
+   The text as a line of sentences. Sentences read and to come are one-line rows, each with a dot on the line; the one
+   you are on opens as a card; the next is shown in full. Sections are numbered stops. Everything here is a restyling of
+   the page layout's own elements, switched on by .thread on #text and data-layout="thread" on #reader. */
+#text.thread {
+  --para: color-mix(
+    in srgb,
+    var(--ink) 7%,
+    var(--paper)
+  ); /* the paragraph you are in: a step away from the page, towards the ink */
+  --th-in: 26px; /* from the line's column to the text */
+  --th-x: calc(var(--gut) + 6px); /* where the 2px line runs */
+  --card-radius: 18px;
+  --card-shadow: 0 16px 34px -18px var(--shadow);
+  --card-in: thcard 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  position: relative;
+  padding-left: calc(var(--gut) + var(--th-in));
+}
+@keyframes thcard {
+  from {
+    opacity: 0.35;
+    transform: translateY(-8px);
+  }
+}
+
+/* 1. the line, the part of it you have read, and the dot where you are */
+#th-fill,
+#th-dot {
+  display: none;
+}
+#text.thread::before,
+#text.thread #th-fill {
+  content: "";
+  display: block;
+  position: absolute;
+  left: var(--th-x);
+  top: 0;
+  width: 2px;
+  border-radius: 1px;
+}
+#text.thread::before {
+  bottom: 0;
+  background: var(--line);
+}
+#text.thread #th-fill {
+  height: 0;
+  background: var(--line-read);
+  transition: height 0.3s ease;
+}
+#text.thread #th-dot {
+  display: block;
+  position: absolute;
+  z-index: 1;
+  left: var(--gut);
+  top: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--acc);
+  box-shadow: 0 0 0 5px var(--acc-halo);
+  transition: top 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* 2. the top of the text: no band of ink; the title is the first card */
+#text.thread .head {
+  background: none;
+  color: var(--ink);
+  margin: 0;
+  padding: 26px 0 4px;
+}
+#text.thread .head::after {
+  display: none;
+}
+#text.thread .kicker {
+  font: 600 0.6rem/1.3 var(--font-ui);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--row);
+  opacity: 1;
+  margin: 0 0 8px;
+}
+#text.thread h1 {
+  display: block;
+  font: italic 600 1.5em/1.16 var(--font-read);
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  background: none;
+  padding: 0;
+  margin: 0;
+  border: 1px solid transparent;
+}
+#text.thread h1.is-current {
+  background: var(--surface);
+  border-color: var(--border);
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow);
+  padding: 0.45em 0.55em 0.5em;
+  margin: 0 -2px 0 0;
+  animation: var(--card-in);
+}
+#text.thread .hint {
+  font-size: 0.75rem;
+  color: var(--row);
+  margin: 12px 0 10px;
+}
+
+/* 3. sections: a numbered ring on the line, "Part n" above an italic heading; grey until you reach them */
+#text.thread h2.sub {
+  background: none;
+  color: var(--ink);
+  font: italic 600 1.1em/1.2 var(--font-read);
+  letter-spacing: -0.01em;
+  margin: 1.7em 0 0.75em;
+  padding: 1.15em 0 0;
+  text-wrap: balance;
+}
+#text.thread .hint + h2.sub {
+  margin-top: 1.1em;
+}
+#text.thread h2.sub::before {
+  content: attr(data-n);
+  display: block;
+  position: absolute;
+  left: -31px;
+  top: calc(1.75em - 12px);
+  width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  background: var(--paper);
+  font: 600 11px/21px var(--font-ui);
+  font-style: normal;
+  letter-spacing: 0;
+  text-align: center;
+  color: inherit;
+}
+#text.thread h2.sub::after {
+  content: "Part " attr(data-n);
+  position: absolute;
+  left: 0;
+  right: auto;
+  top: 0;
+  font: 600 0.52rem/1 var(--font-ui);
+  font-style: normal;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--row);
+  opacity: 1;
+}
+#text.thread h3.sub {
+  position: relative;
+  font: 600 0.95em/1.3 var(--font-read);
+  color: var(--ink);
+  margin: 1.3em 0 0.6em;
+}
+#text.thread h3.sub::before {
+  position: absolute;
+  left: -25px;
+  top: calc(0.65em - 6px);
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  box-sizing: border-box;
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  background: var(--paper);
+  transform: none;
+}
+#text.thread .sub.ahead {
+  color: var(--row);
+}
+
+/* 4. paragraphs lose their own look: their sentences are the rows */
+#text.thread p {
+  margin: 0;
+  padding: 0;
+  font-size: inherit;
+  line-height: inherit;
+  font-style: normal;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+#text.thread p.is-here::after,
+#text.thread .marker,
+#text.thread .gap {
+  display: none;
+}
+/*    three levels: the page, the paragraph you are in (a soft panel, its sentences in darker text), and on it the card */
+#text.thread p.is-here::before {
+  content: "";
+  display: block;
+  position: absolute;
+  z-index: -1;
+  inset: -7px -9px -7px -11px;
+  border-radius: 16px;
+  background: rgba(128, 128, 128, 0.1);
+  background: var(--para);
+  box-shadow: none;
+  animation: none;
+}
+#text.thread p.is-here .chunk:not(.is-current):not(.grp) {
+  color: var(--muted);
+}
+#reader[data-focus="1"] #text.thread p.is-here .chunk:not(.is-current):not(.grp) {
+  color: color-mix(in srgb, var(--muted) 55%, transparent);
+}
+#text.thread p.open::first-letter {
+  float: none;
+  font: inherit;
+  padding: 0;
+  margin: 0;
+  color: inherit;
+}
+#text.thread p.open .lead {
+  font-variant-caps: normal;
+  letter-spacing: inherit;
+}

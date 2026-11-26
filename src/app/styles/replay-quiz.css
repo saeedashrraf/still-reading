@@ -1,0 +1,97 @@
+/* replay-quiz.css: Replay of a reading, and "did it stick" (the quiz).
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
+/* ---------- replay ---------- */
+.tracefig.replay {
+  margin-top: 8px;
+}
+.tracefig.replay + .tracefig {
+  margin-top: 14px;
+}
+.replay-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 2px 0;
+}
+.replay-bar .count {
+  min-width: 0;
+}
+.mini {
+  position: relative;
+  height: 190px;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--paper);
+  font: 400 6.5px/1.5 var(--font-read);
+  color: var(--ink-ahead);
+}
+.mini p {
+  margin: 0 0 5px;
+}
+.mini .m.on {
+  color: var(--ink-read);
+}
+.mini .m.off {
+  color: var(--off);
+}
+.mini .m.now {
+  background: var(--mark);
+  color: var(--mark-ink);
+  border-radius: 1px;
+}
+
+/* ---------- did it stick ---------- */
+#res-quiz .q {
+  font: 600 1.14rem/1.4 var(--font-read);
+  margin: 0 0 12px;
+}
+.opts {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.opt {
+  text-align: left;
+  font-weight: 400;
+  border-color: var(--rule);
+  background: var(--surface);
+  line-height: 1.35;
+}
+.opt.right {
+  border-color: var(--ink);
+  font-weight: 700;
+}
+.opt.wrong {
+  border-color: var(--off);
+}
+.opt:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.opt:disabled:not(.right):not(.wrong) {
+  opacity: 0.55;
+}
+.quiz-fb {
+  border-left: 3px solid var(--rule);
+  padding-left: 12px;
+  margin: 0 0 14px;
+}
+.quiz-fb.off {
+  border-left-color: var(--off);
+}
+.quiz-fb blockquote {
+  margin: 4px 0 0;
+  font: 400 1rem/1.5 var(--font-read);
+}
+.explain-out {
+  font: 400 1.02rem/1.6 var(--font-read);
+  margin: 8px 0 2px;
+  padding-left: 12px;
+  border-left: 3px solid var(--mark);
+}
+.stretch .seg {
+  margin-top: 6px;
+}

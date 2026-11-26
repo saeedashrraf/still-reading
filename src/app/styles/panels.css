@@ -1,0 +1,72 @@
+/* panels.css: Contents and Aa: the panels that open out of their tabs.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
+/* Contents and Aa: a card that opens out of its tab, over the page, without moving the text */
+.panel {
+  position: absolute;
+  z-index: 4;
+  top: 10px;
+  right: 52px;
+  left: 12px;
+  max-width: 30rem;
+  margin-left: auto;
+  max-height: 76%;
+  overflow-y: auto;
+  background: var(--paper);
+  color: var(--ink);
+  border: 0;
+  border-radius: 22px 6px 22px 22px;
+  padding: 18px 18px 16px;
+  box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.5);
+  transform-origin: 100% 0;
+  animation: panel-in 0.22s cubic-bezier(0.2, 0.9, 0.25, 1.1);
+}
+@keyframes panel-in {
+  from {
+    transform: scale(0.86);
+    opacity: 0;
+  }
+}
+.panel .set {
+  color: var(--muted);
+}
+.panel .set > span,
+.panel .set > label {
+  font: italic 400 1rem var(--font-read);
+  color: var(--ink);
+  flex-basis: 100%;
+  margin-bottom: -2px;
+}
+.panel .set > span.rate {
+  flex-basis: auto;
+  font: 700 0.9rem var(--font-ui);
+  margin: 0;
+}
+.panel .set + .set {
+  margin-top: 22px;
+}
+.panel select {
+  border-radius: 999px;
+  border: 1.5px solid var(--rule);
+  background: var(--surface);
+  padding: 6px 12px;
+  min-height: 40px;
+}
+#toc button {
+  padding: 11px 0 11px 14px;
+  border-left: 4px solid transparent;
+  font: 400 1.08rem/1.25 var(--font-read);
+}
+#toc button.is-here {
+  border-left-color: var(--cta);
+  font: italic 600 1.2rem/1.2 var(--font-read);
+}
+#toc button.l3 {
+  padding-left: 30px;
+  font-size: 0.96rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-card,
+  .panel {
+    animation: none;
+  }
+}

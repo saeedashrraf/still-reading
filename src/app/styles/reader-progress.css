@@ -1,0 +1,130 @@
+/* reader-progress.css: The reader: how far you are, the thread down the left edge of the page.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
+/* how far you are: a thread down the left edge of the page */
+.progress {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  background: transparent;
+  overflow: hidden;
+}
+.progress span {
+  display: block;
+  width: 100% !important;
+  height: var(--p, 0%);
+  background: var(--cta);
+  transition: height 0.3s;
+}
+.panel {
+  flex: none;
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+  padding: 12px 58px 14px 16px;
+  max-height: 52%;
+  overflow-y: auto;
+}
+.panel .set {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font: 400 0.9rem var(--font-ui);
+  color: var(--muted);
+  max-width: 34rem;
+  margin: 0 auto;
+}
+.panel .set + .set {
+  margin-top: 10px;
+}
+.panel .set > span,
+.panel .set > label {
+  flex: 0 0 4.6rem;
+}
+.panel .set > span.rate {
+  flex: none;
+  min-width: 2.6rem;
+  text-align: center;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.panel select {
+  font: 400 0.9rem var(--font-ui);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  min-height: 36px;
+  padding: 4px 8px;
+  max-width: 100%;
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+.panel .set-note {
+  font: 400 0.84rem/1.45 var(--font-ui);
+  color: var(--muted);
+  max-width: 34rem;
+  margin: 10px auto 0;
+}
+#toc ol {
+  list-style: none;
+  margin: 0 auto;
+  padding: 0;
+  max-width: 34rem;
+}
+#toc li {
+  margin: 0;
+}
+#toc button {
+  appearance: none;
+  background: none;
+  border: 0;
+  width: 100%;
+  text-align: left;
+  padding: 10px 0 10px 12px;
+  border-left: 3px solid transparent;
+  font: 400 1rem/1.3 var(--font-read);
+  color: var(--ink);
+  cursor: pointer;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+#toc button.l3 {
+  padding-left: 28px;
+  font-size: 0.94rem;
+  color: var(--muted);
+}
+#toc button.is-here {
+  border-left-color: var(--mark);
+  font-weight: 600;
+  color: var(--ink);
+}
+#toc button.is-done span:first-child {
+  color: var(--ink-read);
+}
+#toc button span:first-child {
+  flex: 1;
+}
+#toc button span:last-child {
+  font: 400 0.8rem var(--font-ui);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.page {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  touch-action: none;
+  overscroll-behavior: contain;
+}
+.page .col {
+  --gut: 20px;
+  --gutr: 54px;
+  padding-top: 0;
+  padding-right: var(--gutr);
+  padding-bottom: 55vh;
+  max-width: 35rem;
+}
