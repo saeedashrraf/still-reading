@@ -1,0 +1,150 @@
+/* Reading aloud, in the device's own voice: the voices offered (the page's language first, the better grades
+ * first), the one chosen, a sample, and speaking sentence after sentence. Sentences heard are not timed.
+ * The tests stand in for the speech engine (window.__srSpeech, window.__srUtterance). */
+import { voiceFill } from './highlight.js';
+import { setCur } from './session.js';
+import { voice } from './settings.js';
+import { paintPanel } from './settings-panel.js';
+import { now, state } from './state.js';
+import { paint, panel, sheetEl } from './view.js';
+
+/* reading aloud, in the device's own voice */
+const synth = () => window.__srSpeech || window.speechSynthesis || null;
+const Utter = () => window.__srUtterance || window.SpeechSynthesisUtterance || null;
+export const canSpeak = !!(synth() && Utter());
+let voiceJob = 0;
+const pageLang = () => (document.documentElement.lang || navigator.language || 'en').toLowerCase();
+// Phones ship several grades of voice. The names give them away: the natural-sounding ones say so, and the ones
+// fetched over the network are usually better.
+export const quality = (v) => {
+  const n = String(v.name || '');
+  return (
+    (/natural|neural|enhanced|premium|wavenet|studio|online|siri/i.test(n) ? 3 : 0) +
+    (/google|microsoft|samsung/i.test(n) ? 1 : 0) +
+    (v.localService === false ? 1 : 0) -
+    (/compact|espeak|robot|pico/i.test(n) ? 3 : 0)
+  );
+};
+export const bestVoice = () => {
+  const v = voices();
+  const want = pageLang().slice(0, 2);
+  const b = v[0];
+  return b && (b.lang || '').toLowerCase().startsWith(want) && quality(b) > 0 ? b : null;
+};
+export function voices() {
+  let v = [];
+  try {
+    v = Array.from(synth().getVoices() || []);
+  } catch (e) {
+    v = [];
+  }
+  const want = pageLang().slice(0, 2);
+  const rank = (x) => ((x.lang || '').toLowerCase().startsWith(want) ? 0 : 1);
+  return v.sort((a, b) => rank(a) - rank(b) || quality(b) - quality(a) || String(a.name).localeCompare(String(b.name)));
+}
+const dress = (u) => {
+  const v = voice.name ? voices().find((x) => x.name === voice.name) : bestVoice();
+  if (v) {
+    u.voice = v;
+    if (v.lang) u.lang = v.lang;
+  }
+  u.rate = voice.rate || 1;
+};
+export const sample = () => {
+  try {
+    synth().cancel();
+    const U = Utter();
+    const u = new U(
+      state.S.cur < 0 ? state.S.a.title : state.S.chunks[state.S.cur].text.split(/\s+/).slice(0, 14).join(' '),
+    );
+    dress(u);
+    synth().speak(u);
+  } catch (e) {
+    /* no voice here */
+  }
+};
+/** The voice list fills in late on some devices: the open Aa panel is drawn again when it does. */
+export function watchVoices() {
+  try {
+    const sy = synth();
+    if (sy && sy.addEventListener)
+      sy.addEventListener('voiceschanged', () => {
+        if (state.S && !panel.hidden) paintPanel();
+      });
+  } catch (e) {
+    /* the list stays as it is */
+  }
+}
+function speakFrom(i) {
+  if (!state.speaking || !state.S) return;
+  if (i >= state.S.chunks.length) {
+    listenStop();
+    return;
+  }
+  if (i !== state.S.cur) {
+    if (state.S.cur >= 0 && !state.S.timed.has(state.S.cur)) {
+      state.S.timed.add(state.S.cur);
+      state.S.tracker.record(state.S.cur, 0, 'skip');
+    }
+    setCur(i);
+  } // heard, not timed
+  const U = Utter();
+  const u = new U(i < 0 ? state.S.a.title : state.S.chunks[i].text);
+  const lang = document.documentElement.lang;
+  if (lang) u.lang = lang;
+  dress(u);
+  const job = ++voiceJob;
+  if (i >= 0)
+    u.onboundary = (ev) => {
+      if (
+        !state.speaking ||
+        job !== voiceJob ||
+        !state.S ||
+        voice.follow === false ||
+        (ev && ev.name && ev.name !== 'word')
+      )
+        return;
+      if (!state.S.voiceWords) {
+        state.S.voiceWords = true;
+        paint();
+      } // this voice reports its words: follow them instead of a timer
+      const share = (Number(ev && ev.charIndex) || 0) / Math.max(1, state.S.chunks[i].text.length);
+      voiceFill(i, share);
+    };
+  u.onend = () => {
+    if (state.speaking && job === voiceJob) speakFrom(i + 1);
+  };
+  u.onerror = () => {
+    if (job === voiceJob) listenStop();
+  };
+  try {
+    synth().speak(u);
+  } catch (e) {
+    listenStop();
+  }
+}
+export function listenStop() {
+  state.speaking = false;
+  voiceJob++;
+  try {
+    synth().cancel();
+  } catch (e) {
+    /* nothing to stop */
+  }
+  if (state.S) {
+    state.S.t0 = now();
+    if (state.S.cur >= 0 && !state.S.timed.has(state.S.cur)) {
+      state.S.timed.add(state.S.cur);
+      state.S.tracker.record(state.S.cur, 0, 'skip');
+    }
+    paint();
+  }
+}
+export function listenToggle() {
+  if (!state.S || !canSpeak || !sheetEl.hidden) return;
+  if (state.speaking) return listenStop();
+  state.speaking = true;
+  state.S.paintKey = '';
+  paint();
+  speakFrom(state.S.cur);
+}
