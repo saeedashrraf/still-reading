@@ -347,7 +347,7 @@
   function startSession(text, title, ask, source, note, extra) {
     // an answer that opens with its own title as a heading would show the title twice
     if (title) text = text.replace(/^\s*#{1,3}[ \t]*([^\n]+)\n/, (m, t) => (t.trim() === title.trim() ? '' : m));
-    const parsed = C.parse(text);
+    const parsed = C.parse(text, { maxWords: layoutNow() === 'thread' && loadStore().parts !== false ? 28 : 45 }); // the thread shows a long sentence in parts
     const chunks = parsed.chunks;
     const need = source === 'ask' || source === 'chat' || source === 'paper' || extra ? 1 : 12;
     if (extra) note = `Claude shortened this from ${extra.before} sentences to ${chunks.length}. A shorter version leaves things out. Help brings the full text back.`;
@@ -374,7 +374,7 @@
       lastAsk: -99, lastAskFlagged: false, cooldown: 6, nextControl: 0, rng: C.mulberry32(seed), sheet: null,
     };
     S.nextControl = S.warmup + 2 + Math.floor(S.rng() * 6);
-    renderText(store.layout === 'stacked' ? 'stacked' : 'flowing');
+    renderText(layoutNow());
     $('noted-chip').hidden = true;
     S.onTitle = !!title && !window.__srSkipTitle; // the title is the first thing read: the first Next moves on to the first sentence
     show('reader');
@@ -400,6 +400,9 @@
     let opening = true; // the next real paragraph opens the text or a section
     const majors = S.blocks.filter((x) => x.type === 'h' && (x.level || 2) < 3).length;
     let major = 0;
+    let paraNo = 0;
+    S.where = [];
+    S.suffix = null;
     S.blocks.forEach((b, bi) => {
       if (b.type === 'h') {
         abstract = /^abstract$/i.test(b.text.trim());
@@ -407,13 +410,13 @@
         const deep = (b.level || 2) >= 3;
         toc.push({ text: b.text, level: deep ? 3 : 2, first: -1, bi });
         if (!deep) major++;
-        h += `<${deep ? 'h3' : 'h2'} class="sub" data-h="${toc.length - 1}"${deep || majors < 2 ? '' : ` data-pos="${major} of ${majors}"`}>${inlineHTML(b.text)}</${deep ? 'h3' : 'h2'}>`;
+        h += `<${deep ? 'h3' : 'h2'} class="sub" data-h="${toc.length - 1}"${deep ? '' : ` data-n="${major}"`}${deep || majors < 2 ? '' : ` data-pos="${major} of ${majors}"`}>${inlineHTML(b.text)}</${deep ? 'h3' : 'h2'}>`;
         return;
       }
       for (const e of toc) if (e.first < 0 && b.chunks && b.chunks.length) e.first = b.chunks[0];
       if (b.type === 'code' || b.type === 'table') {
         const c = S.chunks[b.chunks[0]];
-        h += `<pre class="chunk" data-i="${c.i}">${esc(c.text)}</pre>`;
+        h += `<pre class="chunk p0" data-i="${c.i}">${esc(c.text)}</pre>`;
         return;
       }
       const cap = b.type === 'p' && b.chunks.length ? CAPTION_RE.exec(S.chunks[b.chunks[0]].text) : null;
@@ -421,6 +424,7 @@
       const huge = b.chunks.length > 80; // a wall of text: keep its layout cheap, with no dropped initial and plain line breaking
       const open = plain && opening && !huge && b.text.length >= 170 && /^["'“‘(]?\p{L}/u.test(b.text);
       if (plain) opening = false;
+      paraNo++;
       h += b.type === 'li' ? `<p class="li"><span class="marker${/\d/.test(b.marker) ? ' num' : ''}">${esc(b.marker.replace(/\.$/, ''))}</span>` : `<p${cap ? ' class="cap"' : abstract ? ' class="abstract"' : open ? ' class="open"' : huge ? ' class="huge"' : ''}>`;
       b.chunks.forEach((ci, k) => {
         let body = sentHTML(S.chunks[ci].text);
@@ -429,13 +433,20 @@
           if (m && !/[*_`\[]/.test(m[1])) body = `<span class="lead">${sentHTML(m[1])}</span>${sentHTML(m[2])}`;
         }
         if (cap && k === 0) body = `<span class="lab">${esc(cap[1])}</span> ` + sentHTML(S.chunks[ci].text.slice(cap[0].length));
-        h += `<span class="chunk" data-i="${ci}">${body}</span><span class="gap"> </span>`;
+        h += `<span class="chunk${k === 0 ? ' p0' : ''}" data-i="${ci}">${body}</span><span class="gap"> </span>`;
+        S.where[ci] = [paraNo, k + 1, b.chunks.length];
       });
       h += '</p>';
     });
-    $('text').innerHTML = h;
+    $('text').innerHTML = h + '<div id="th-fill" aria-hidden="true"></div><div id="th-dot" aria-hidden="true"></div>';
     chunkEls = Array.from($('text').querySelectorAll('.chunk'));
-    sweepEl = null; hueEl = null;
+    sweepEl = null; hueEl = null; nextEl = null; grpEls = [];
+    for (const hd of $('text').querySelectorAll('.sub')) { // the first sentence under each heading, so the thread can grey out the sections to come
+      let n = hd.nextElementSibling;
+      while (n && !n.matches('p, pre')) n = n.nextElementSibling;
+      const c = n ? (n.matches('.chunk') ? n : n.querySelector('.chunk')) : null;
+      hd.dataset.first = c ? c.dataset.i : '-1';
+    }
     toc = toc.filter((e) => e.first >= 0);
     $('toc-btn').hidden = toc.length < 2;
     $('toc-list').innerHTML = toc.map((e, k) => `<li><button type="button" data-toc="${k}" class="${e.level === 3 ? 'l3' : ''}"><span>${inlineHTML(e.text)}</span><span></span></button></li>`).join('');
@@ -447,11 +458,25 @@
 
   function applyLayout(layout) {
     $('text').classList.toggle('stacked', layout === 'stacked');
+    $('text').classList.toggle('thread', layout === 'thread');
+    $('reader').dataset.layout = layout;
     for (const b of $('settings').querySelectorAll('[data-layout]')) b.setAttribute('aria-pressed', String(b.dataset.layout === layout));
   }
   /* reading aids: focus (everything but the lit sentence fades), short lines, slightly wider spacing */
-  const aidOn = (k) => { const v = loadStore()[k]; return k === 'short' || (k === 'focus' && window.__srPlain) ? v === true : v !== false; }; // __srPlain: tests written for the plain page
+  const aidOn = (k) => { const v = loadStore()[k]; return k === 'short' || k === 'focus' ? v === true : v !== false; };
   function applyAids() { const r = $('reader'); for (const k of ['focus', 'short', 'wide']) r.dataset[k] = aidOn(k) ? '1' : '0'; }
+  const THEMES = ['paper', 'cream', 'sage', 'mist', 'graphite', 'night'], DARK_THEMES = ['graphite', 'night'];
+  const ACCENTS = ['ink', 'sun', 'apricot', 'fern', 'mint', 'lilac'];
+  const themeNow = () => { const t = loadStore().theme; return THEMES.includes(t) ? t : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'graphite' : 'paper'; };
+  /** The colour theme and accent, chosen under Aa. With no choice made, the page follows the device's light or dark setting. */
+  function applyTheme() {
+    const st = loadStore(), r = document.documentElement;
+    if (THEMES.includes(st.theme)) { r.dataset.theme = DARK_THEMES.includes(st.theme) ? 'dark' : 'light'; r.dataset.th = st.theme; } else { delete r.dataset.theme; delete r.dataset.th; }
+    r.dataset.acc = ACCENTS.includes(st.accent) ? st.accent : 'ink';
+    const t = themeNow();
+    for (const b of document.querySelectorAll('#settings [data-th]')) b.setAttribute('aria-pressed', String(b.dataset.th === t));
+    for (const b of document.querySelectorAll('#settings [data-acc]')) b.setAttribute('aria-pressed', String(b.dataset.acc === r.dataset.acc));
+  }
   function applySize() {
     const st = loadStore();
     const k = clamp(Number.isInteger(st.size2) ? st.size2 : (Number.isInteger(st.size) ? st.size : 2) + 2, 0, SIZES.length - 1);
@@ -471,6 +496,7 @@
   }
   // Where you are among the headings: shown in the top bar and in Contents.
   function paintWhere(i) {
+    for (const hd of $('text').querySelectorAll('.sub')) hd.classList.toggle('ahead', Number(hd.dataset.first) > i || (!!S.onTitle && i === 0));
     let here = -1;
     toc.forEach((e, k) => { if (e.first <= i) here = k; });
     $('where-sec').textContent = here >= 0 ? toc[here].text : '';
@@ -483,11 +509,17 @@
   }
 
   function scrollToCurrent() {
-    const el = chunkEls[S.cur];
+    const el = isThread() ? cardEl() : chunkEls[S.cur];
     if (!el) return;
     const pr = page.getBoundingClientRect();
     const er = el.getBoundingClientRect();
-    const target = page.scrollTop + (er.top - pr.top) - page.clientHeight * 0.26;
+    const eb = isThread() && grpEls.length ? grpEls[grpEls.length - 1].getBoundingClientRect().bottom : er.bottom;
+    let target = page.scrollTop + (er.top - pr.top) - page.clientHeight * 0.26;
+    if (isThread()) {
+      const y = er.top - pr.top, h = page.clientHeight;
+      if (y >= h * 0.1 && y <= h * 0.52 && eb - pr.top <= h * 0.86) return; // the card moves down the line; the page stays until it nears the bottom
+      target = page.scrollTop + y - h * 0.3;
+    }
     const topPos = S.cur === 0 && (S.onTitle || !S.title) ? 0 : Math.max(0, target);
     if (typeof page.scrollTo === 'function') page.scrollTo({ top: topPos, behavior: reduceMotion() ? 'auto' : 'smooth' });
     else page.scrollTop = topPos;
@@ -503,80 +535,77 @@
     try { if (S.tracker && S.tracker.ready) { const x = S.tracker.wpm(); if (x > 90 && x < 600) wpm = x; } } catch (e) { /* keep the usual pace */ }
     return 60000 / wpm;
   }
-  /* phrases: a sentence cut where a reader would breathe, in pieces of similar length */
-  const JOIN = /^(and|or|but|nor|so|yet|that|which|who|whom|whose|when|where|while|because|although|though|if|unless|until|since|as|than|to|of|in|on|at|for|with|by|from|into|onto|about|after|before|through|over|under|between|against|during|without|within|across|per)$/i;
-  const WEAK = /^(the|a|an|this|that|these|those|its|his|her|their|our|your|my|is|are|was|were|be|been|has|have|had|will|would|can|could|may|might|must|should|not|no|very|more|most|also|just|about|some|any|each|every)$/i;   // words that should not end a line
-  const bare = (w) => w.replace(/[^A-Za-z']/g, '');
-  function phrases(text, max) {
-    const MAX = max || 22;
-    const words = String(text).split(/\s+/).filter(Boolean);
-    const out = []; let cur = [];
-    const len = (a) => a.join(' ').length;
-    const cut = () => {                                                        // close the line, but never on a word that leans on the next one
-      const carry = [];
-      while (cur.length > 1 && (WEAK.test(bare(cur[cur.length - 1])) || JOIN.test(bare(cur[cur.length - 1]))) && !/[,;:.!?]$/.test(cur[cur.length - 1])) carry.unshift(cur.pop());
-      out.push(cur.join(' ')); cur = carry;
-    };
-    for (let i = 0; i < words.length; i++) {
-      const w = words[i]; const left = words.length - i;
-      if (cur.length && (len(cur) + 1 + w.length > MAX || (len(cur) >= 9 && left >= 2 && JOIN.test(bare(w))))) cut();
-      cur.push(w);
-      if (/[,;:—–)]["'”’]?$/.test(w) && len(cur) >= 7 && left > 2) { out.push(cur.join(' ')); cur = []; }
-    }
-    if (cur.length) { if (out.length && len(cur) < 6 && out[out.length - 1].length + 1 + len(cur) <= MAX + 6) out[out.length - 1] += ' ' + cur.join(' '); else out.push(cur.join(' ')); }
-    for (let i = 0; i < out.length && out.length > 1; i++) {                   // a very short line joins a neighbour
-      if (out[i].length >= 9) continue;
-      if (i > 0 && !/[,;:—–]$/.test(out[i - 1]) && out[i - 1].length + 1 + out[i].length <= MAX + 5) { out[i - 1] += ' ' + out[i]; out.splice(i, 1); i--; }
-      else if (i < out.length - 1 && !/[,;:—–]$/.test(out[i]) && out[i].length + 1 + out[i + 1].length <= MAX + 5) { out[i] += ' ' + out[i + 1]; out.splice(i + 1, 1); i--; }
-    }
-    return out.length ? out : [String(text)];
+  /* ---------- the thread layout ---------- */
+  const isThread = () => $('text').classList.contains('thread');
+  const layoutNow = () => { const l = loadStore().layout; return l === 'stacked' || l === 'flowing' || l === 'thread' ? l : window.__srPlain ? 'flowing' : 'thread'; }; // __srPlain: tests written for the page layout
+  let nextEl = null, grpEls = [];
+  /** A long sentence is cut where a clause ends, and each part is a step of its own. The card shows all its parts together. */
+  function groupOf(i) {
+    const c = S.chunks[i];
+    if (!c || !(c.parts > 1)) return null;
+    let a = i, b = i;
+    while (a > 0 && S.chunks[a - 1].sent === c.sent) a--;
+    while (b < S.chunks.length - 1 && S.chunks[b + 1].sent === c.sent) b++;
+    return a < b ? [a, b] : null;
   }
-
-  const stage = { lines: [], from: 0, to: -9, phr: new Map(), timers: [], doc: null };
-  const focusOn = () => $('reader').dataset.focus === '1';
-  const phraseKey = () => (S.onTitle && S.cur === 0 ? -1 : S.cur);
-  function phrasesOf(c) {
-    if (stage.doc !== S) { stage.doc = S; stage.phr = new Map(); stage.lines = []; stage.to = -9; $('stage-col').textContent = ''; }
-    if (!stage.phr.has(c)) stage.phr.set(c, c < 0 ? phrases(S.title || '') : S.chunks[c].kind === 'block' ? ['Code or a table: read it with focus off.'] : phrases(speakable(S.chunks[c].text)));
-    return stage.phr.get(c);
+  function headerFor(i) {
+    const c = S.chunks[i];
+    if (!c) return '';
+    if (c.kind === 'block') return 'Code or table · not timed';
+    const g = groupOf(i);
+    if (g) return `Sentence ${g[0] + 1}  ·  part ${c.part + 1} of ${c.parts}`;
+    const w = S.where && S.where[i];
+    return !w ? `Sentence ${i + 1}` : w[2] > 1 ? `Sentence ${i + 1}  ·  ¶${w[0]} · ${w[1]} of ${w[2]}` : `Sentence ${i + 1}  ·  ¶${w[0]}`;
   }
-  /** Focus: the screen goes to ink and the text is set as large lines, one phrase each. */
-  function fillStage() {
-    const col = $('stage-col'); col.textContent = ''; stage.lines = [];
-    stage.from = Math.max(S.title ? -1 : 0, S.cur - 40); stage.to = Math.min(S.chunks.length - 1, S.cur + 40);
-    for (let c = stage.from; c <= stage.to; c++) {
-      phrasesOf(c).forEach((t, p) => {
-        const d = document.createElement('div'); d.className = 'line' + (p === 0 ? ' first' : '') + (c < 0 ? ' ttl' : '');
-        const sp = document.createElement('span'); sp.textContent = t; d.appendChild(sp); col.appendChild(d); stage.lines.push({ el: d, c, p });
-      });
+  /** Pink dots where your pace stopped following the text, as the model now sees it. */
+  function paintRecord(i) {
+    const T = S.tracker;
+    if (!T || !T.ready) return;
+    let s;
+    try { s = T.compute(); } catch (e) { return; }
+    for (let j = Math.max(0, i - 30); j <= Math.min(i, s.N - 1); j++) {
+      const ob = T.obs[j];
+      if (chunkEls[j]) chunkEls[j].classList.toggle('is-off', !!ob && ob.kind === 'read' && s.smoothed[j] >= T.o.offAt);
     }
   }
-  function paintStage() {
-    if (!S || !focusOn()) return;
-    const c = phraseKey();
-    phrasesOf(c);
-    if (!$('stage-col').firstChild || c < stage.from || c > stage.to || (c === stage.to && stage.to < S.chunks.length - 1)) fillStage();
-    S.ph = Math.max(0, Math.min(phrasesOf(c).length - 1, S.ph || 0));
-    $('stage').style.setProperty('--hue', loadStore().colours !== false ? HUES[Math.max(0, hueAt)] : HUES[0]);
-    $('stage').style.setProperty('--stage-size', getComputedStyle($('text')).getPropertyValue('--read-size') || '1.19rem');
-    let now = null;
-    for (const l of stage.lines) {
-      const isNow = l.c === c && l.p === S.ph;
-      l.el.classList.toggle('now', isNow); l.el.classList.toggle('same', l.c === c && !isNow); l.el.classList.toggle('past', l.c < c || (l.c === c && l.p < S.ph));
-      if (isNow) now = l;
+  /** The dot on the line sits beside the card; the line is filled down to it. */
+  function placeDot(el) {
+    const dot = $('th-dot'), fill = $('th-fill');
+    if (!dot || !el || !isThread()) return;
+    let y = 0; // offsets, not screen positions: the card may still be sliding in
+    for (let n = el; n && n !== $('text'); n = n.offsetParent) y += n.offsetTop;
+    y = Math.round(y + (el.tagName === 'H1' ? 22 : 12));
+    dot.style.top = y + 'px';
+    fill.style.height = (y + 7) + 'px';
+  }
+  const cardEl = () => (S.onTitle && S.cur === 0 ? $('text').querySelector('.head h1') : grpEls.length ? grpEls[0] : chunkEls[S.cur]);
+  function paintThread(i, onTitle) {
+    if (nextEl) { nextEl.classList.remove('is-next'); nextEl = null; }
+    for (const e of grpEls) e.classList.remove('grp', 'grp-first', 'grp-last');
+    grpEls = [];
+    if (!S || !isThread()) return;
+    const g = onTitle ? null : groupOf(i);
+    if (g) {
+      for (let j = g[0]; j <= g[1]; j++) { chunkEls[j].classList.add('grp'); grpEls.push(chunkEls[j]); }
+      chunkEls[g[0]].classList.add('grp-first');
+      chunkEls[g[1]].classList.add('grp-last');
     }
-    if (now) $('stage-col').style.transform = 'translateY(' + Math.round($('stage').clientHeight * 0.33 - now.el.offsetTop) + 'px)';
+    const nx = onTitle ? chunkEls[0] : chunkEls[(g ? g[1] : i) + 1];
+    if (nx) { nx.classList.add('is-next'); nextEl = nx; }
+    if (!onTitle && chunkEls[i]) (g ? chunkEls[g[0]] : chunkEls[i]).dataset.hd = headerFor(i);
+    paintRecord(i);
+    placeDot(cardEl());
   }
-  /** While a voice reads and does not report its words, move through the phrases at its speaking pace. */
-  function phraseClock() {
-    for (const t of stage.timers) clearTimeout(t); stage.timers = [];
-    if (!S || !focusOn() || !VOICE.on || VOICE.words || loadStore().follow === false) return;
-    const c = phraseKey(); const ps = phrasesOf(c); const text = ps.join(' ');
-    const ms = (text.split(/\s+/).length / (170 * rateNow())) * 60000; let before = 0; const my = VOICE.token;
-    ps.forEach((p, k) => { if (k) stage.timers.push(setTimeout(() => { if (VOICE.on && my === VOICE.token && S && phraseKey() === c) { S.ph = k; paintStage(); } }, ms * before / Math.max(1, text.length))); before += p.length + 1; });
+  function timeLeft(i, onTitle) {
+    if (!S.suffix) { S.suffix = new Array(S.chunks.length + 1).fill(0); for (let j = S.chunks.length - 1; j >= 0; j--) S.suffix[j] = S.suffix[j + 1] + (S.chunks[j].words || 0); }
+    const words = S.suffix[onTitle ? 0 : Math.max(0, i)];
+    let wpm = S.predicted > 0 ? S.suffix[0] / (S.predicted / 60) : 230;
+    try { if (S.tracker && S.tracker.ready) { const x = S.tracker.wpm(); if (x > 90 && x < 600) wpm = x; } } catch (e) { /* keep the estimate */ }
+    if (!words) return '';
+    const m = Math.max(1, Math.round(words / Math.max(60, wpm)));
+    return onTitle ? `· ${m} min read` : `· ${m} min left`;
   }
-  function syncStage() { paintStage(); phraseClock(); }
-  function paintSweep(i, onTitle) { paintSweep0(i, onTitle); syncStage(i, onTitle); }
+  function paintSweep(i, onTitle) { paintSweep0(i, onTitle); }
   function paintSweep0(i, onTitle) {
     const st = loadStore();
     const key = S.title + '|' + i + '|' + onTitle;
@@ -612,7 +641,6 @@
   }
   /** The voice has reached this share of the sentence: fill the words up to there. */
   function markSaid(share) {
-    if (S && focusOn()) { for (const t of stage.timers) clearTimeout(t); stage.timers = []; const ps = phrasesOf(phraseKey()); const total = ps.join(' ').length; let seen = 0, at = 0; for (let k = 0; k < ps.length; k++) { if (seen <= share * total + 0.5) at = k; seen += ps[k].length + 1; } if (at !== S.ph) { S.ph = at; paintStage(); } }
     if (!sweepEl || !sweepEl.classList.contains('voiced')) return;
     const ws = sweepEl.querySelectorAll('.w'); let total = 0; for (const w of ws) total += w.textContent.length;
     let seen = 0;
@@ -621,7 +649,6 @@
   function setCurrent(i) {
     const n = S.chunks.length;
     S.cur = i;
-    S.ph = S.phLast ? 999 : 0; S.phLast = false; // focus: start at the first phrase, or the last when stepping back
     S.away = document.hidden === true;
     const onTitle = !!S.onTitle && i === 0;
     if (!onTitle) S.onTitle = false;
@@ -638,13 +665,15 @@
     if (now) now.classList.add('is-here');
     paintWhere(i);
     if (onTitle) $('where-sec').textContent = `then ${n} ${plural(n, 'sentence', 'sentences')}`; // not in any section yet
+    paintThread(i, onTitle);
     scrollToCurrent();
     const done = Math.max(S.maxSeen + 1, 0);
     $('progress-fill').style.width = ((100 * done) / n).toFixed(1) + '%';
     $('progress-fill').style.setProperty('--p', ((100 * done) / n).toFixed(1) + '%');
     $('progress').setAttribute('aria-valuemax', String(n));
     $('progress').setAttribute('aria-valuenow', String(done));
-    $('count').textContent = onTitle ? 'Title' : `${i + 1} of ${n}`;
+    $('count').textContent = onTitle ? 'Title' : isThread() ? `${i + 1} / ${n}` : `${i + 1} of ${n}`;
+    if (isThread()) $('where-sec').textContent = timeLeft(i, onTitle);
     $('back').disabled = i === 0 && (onTitle || !S.title);
     $('next').textContent = i === n - 1 ? 'Finish' : 'Next';
     S.enter = clock();
@@ -671,7 +700,6 @@
 
   function onNext() {
     if (!S || S.done || S.sheet) return;
-    if (focusOn() && !VOICE.on && (S.ph || 0) < phrasesOf(phraseKey()).length - 1) { S.ph = (S.ph || 0) + 1; SOUND.next(); paintStage(); return; } // in focus, a step is a phrase; the sentence is timed when its last phrase is left
     if (S.onTitle) { // from the title to the first sentence: nothing to time yet
       S.onTitle = false;
       if (!VOICE.on) SOUND.next();
@@ -701,8 +729,6 @@
 
   function onBack() {
     if (!S || S.done || S.sheet) return;
-    if (focusOn() && !VOICE.on && S.ph > 0) { S.ph--; SOUND.back(); paintStage(); return; }
-    if (focusOn() && !VOICE.on && (S.cur > 0 || (S.title && !S.onTitle))) S.phLast = true;
     if (S.cur === 0 && S.title && !S.onTitle) { // back from the first sentence to the title
       S.onTitle = true;
       if (!VOICE.on) SOUND.back();
@@ -1495,6 +1521,15 @@
   }, { passive: false });
 
   $('settings').addEventListener('click', (e) => {
+    const sw = e.target.closest('.swt');
+    if (sw) {
+      const st = loadStore();
+      if (sw.dataset.th) st.theme = sw.dataset.th;
+      if (sw.dataset.acc) st.accent = sw.dataset.acc;
+      saveStore(st);
+      applyTheme();
+      return;
+    }
     const b = e.target.closest('.seg');
     if (!b || !S) return;
     if (b.id === 'sound-toggle') {
@@ -1512,11 +1547,18 @@
       paintSweep(S.cur, !!S.onTitle && S.cur === 0);
       return;
     }
+    if (b.id === 'parts-split' || b.id === 'parts-whole') {
+      store.parts = b.id === 'parts-split';
+      saveStore(store);
+      paintHl();
+      $('parts-note').hidden = false; // the text is cut into steps when it opens
+      return;
+    }
     if (b.id === 'aid-focus' || b.id === 'aid-short' || b.id === 'aid-wide') {
       const k = b.id.slice(4);
       store[k] = !aidOn(k);
       saveStore(store);
-      applyAids(); paintHl(); syncStage(); scrollToCurrent();
+      applyAids(); paintHl(); placeDot(isThread() ? cardEl() : null); scrollToCurrent();
       return;
     }
     if (b.id === 'hl-sweep' || b.id === 'hl-colours' || b.id === 'hl-voice') {
@@ -1538,17 +1580,21 @@
       store.size2 = clamp(applySize() + (b.id === 'size-up' ? 1 : -1), 0, SIZES.length - 1);
       saveStore(store);
       applySize();
+      placeDot(isThread() ? cardEl() : null);
       scrollToCurrent();
       return;
     }
     store.layout = b.dataset.layout;
     saveStore(store);
     applyLayout(b.dataset.layout);
+    { const onT = !!S.onTitle && S.cur === 0; paintSweep(S.cur, onT); paintThread(S.cur, onT); paintWhere(S.cur); }
+    $('count').textContent = S.onTitle && S.cur === 0 ? 'Title' : isThread() ? `${S.cur + 1} / ${S.chunks.length}` : `${S.cur + 1} of ${S.chunks.length}`;
+    if (isThread()) $('where-sec').textContent = timeLeft(S.cur, !!S.onTitle && S.cur === 0);
+    paintHl();
     scrollToCurrent();
   });
   const paintSound = () => { $('sound-toggle').setAttribute('aria-pressed', String(soundOn())); $('sound-toggle').textContent = soundOn() ? 'Sound on' : 'Sound off'; };
-  const paintHl = () => { const st = loadStore(); $('hl-sweep').setAttribute('aria-pressed', String(st.sweep2 === true)); $('hl-voice').setAttribute('aria-pressed', String(st.follow !== false)); $('hl-voice').hidden = $('voice-set').hidden; for (const k of ['focus', 'short', 'wide']) $('aid-' + k).setAttribute('aria-pressed', String(aidOn(k))); $('hl-colours').setAttribute('aria-pressed', String(st.colours !== false)); const v = hlSpeed(); $('hl-speed').textContent = v + '×'; $('hl-slower').disabled = v <= 0.3 || st.sweep2 !== true; $('hl-faster').disabled = v >= 1.5 || st.sweep2 !== true; };
-  $('stage').addEventListener('click', () => onNext());
+  const paintHl = () => { const st = loadStore(); $('parts-set').hidden = !isThread(); $('hl-colours').hidden = isThread(); $('parts-split').setAttribute('aria-pressed', String(st.parts !== false)); $('parts-whole').setAttribute('aria-pressed', String(st.parts === false)); $('hl-sweep').setAttribute('aria-pressed', String(st.sweep2 === true)); $('hl-voice').setAttribute('aria-pressed', String(st.follow !== false)); $('hl-voice').hidden = $('voice-set').hidden; for (const k of ['focus', 'short', 'wide']) $('aid-' + k).setAttribute('aria-pressed', String(aidOn(k))); $('hl-colours').setAttribute('aria-pressed', String(st.colours !== false)); const v = hlSpeed(); $('hl-speed').textContent = v + '×'; $('hl-slower').disabled = v <= 0.3 || st.sweep2 !== true; $('hl-faster').disabled = v >= 1.5 || st.sweep2 !== true; };
   $('aa').addEventListener('click', () => { paintSound(); paintHl(); paintListen(); togglePanel('aa', 'settings'); });
   $('listen').addEventListener('click', listenToggle);
   $('voice').addEventListener('change', () => { loadStore().voice = $('voice').value; saveStore(); if (VOICE.on) speakFrom(S.cur); });
@@ -2499,12 +2545,13 @@
     resizeTimer = setTimeout(() => {
       if (current === 'home') renderExample();
       else if (current === 'results' && resultData) renderResults();
-      else if (current === 'reader' && S && !S.done) scrollToCurrent();
+      else if (current === 'reader' && S && !S.done) { placeDot(isThread() ? cardEl() : null); scrollToCurrent(); }
     }, 150);
   });
 
   renderExample();
   renderProfile();
   renderInbox();
+  applyTheme();
   window.__sr = { get session() { return S; }, get result() { return resultData; }, get chat() { return chat; }, get store() { return mem; }, get sync() { return syncState; }, get sounds() { return soundCount; } };
 })();

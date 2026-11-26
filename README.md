@@ -323,4 +323,53 @@ reader, over the page: title first, then one sentence lit at a time, with clicks
 - Paywalled text that the page does not contain cannot be read.
 
 Build the userscript with `node build-article-userscript.js` (writes `dist/still-reading-article.user.js`).
-Tests: `node test/article.js` (44 checks, against a stand-in news page only; never run on a real news site).
+Brought over from the Claude version: Listen (the device's own voice), Contents, I drifted, marking sentences, a
+sentence-by-sentence strip at the end, and "Answer here": Simpler, Explain, Rewrite, Shorten and Draw answered inside
+the reader with the reader's own Anthropic API key (kept in extension or userscript-manager storage, sent only to
+api.anthropic.com). Draw here makes three simple forms (steps, a whole and its parts, two sides); full diagrams,
+PDF upload and Claude's own voices stay in the Claude version.
+
+Tests: `node test/article.js` (92 checks, against a stand-in news page and a stand-in archive copy built from plain boxes; never run on a real site).
+The article is found by layout (blocks of text, their size and weight), not by tag names, so pages without paragraph tags work too.
+
+## Highlight settings (both versions)
+
+Under Aa, "Highlight" has two switches, both on by default. **Word by word** lays the highlight down one word at a
+time at reading pace: 230 words a minute to begin with, your own measured pace once the tracker has one, and the
+voice's pace while listening; longer words take longer. **Changing colours** gives each step the next of five
+highlighter colours. With both off, the sentence lights at once in yellow. Reduced-motion settings turn the sweep off.
+
+## Reading aids (both versions)
+
+Under Aa:
+- **Focus** (off to begin with): in the thread, everything but the card fades and the card is outlined in the accent;
+  in the page layouts, the paragraph you are in stays and the rest fades.
+- **Short lines** (off): narrows the column to about fifteen letter-widths.
+- **Wider spacing** (on): slightly more room between letters, words and lines.
+- **Text size** has two smaller steps (down to about 13 px).
+- **Word by word** is now off to begin with: the highlight is still unless switched on.
+- **Follow the voice** (on, while listening): if the device voice reports its words, the highlight fills exactly up to
+  the word being spoken; if it does not (and with Claude's voices, which report sentences only), it runs at the voice's pace.
+
+## The thread layout (the default)
+
+The article is a line of sentences down the left of the page. Sentences you have read, and those still to come, are
+one quiet line each; the one you are on opens as a card with a small header ("Sentence 9 · ¶5 · 2 of 3"); the next
+sentence is shown in full. Sections are numbered stops on the line, greyed until you reach them.
+
+- **Reading record.** Read sentences get a grey dot; where the model thinks your pace stopped following the text the
+  dot turns pink; marked sentences get a blue ring. The line is filled down to where you are.
+- **Long sentences.** In the thread, sentences over about 28 words are cut where a clause ends (`;`, `:`, a dash, or
+  `, and / but / which …`), and each part is a step of its own. The card shows the whole sentence with the part you
+  are on in ink. Without a clause break a sentence stays whole. Aa → Long sentences → Keep whole uses the old 45-word
+  limit; it applies to the next text opened, because the text is cut into steps when it opens.
+- **Colour.** Aa → Theme: Paper, Cream, Sage, Mist, Graphite, Night. Aa → Accent: Ink, Sun, Apricot, Fern, Mint,
+  Lilac (the dot, the Next button, the focus outline). Pink and blue stay reserved for "off pace" and "marked". With
+  no theme chosen, the page follows the device's light or dark setting.
+- **Focus.** In the thread: everything but the card fades and the card is outlined in the accent. In the page
+  layouts: the paragraph you are in stays and the rest fades. The earlier full-screen phrase stage is gone. The article reader (0.20.0) has the same thread, themes, accents,
+  long-sentence parts and focus; its settings start with the same Theme and Accent rows.
+- **Scrolling.** The card moves down the line; the page scrolls only when the card leaves the upper half.
+- "Paragraphs" and "One sentence per line" remain under Aa → Layout.
+
+Tests: scenario T in `test/browser.js` (28 checks). The older scenarios run on the page layout (`window.__srPlain`).

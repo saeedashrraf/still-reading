@@ -27,6 +27,9 @@
   --note: #1F4FD8;
   --font-read: "Literata", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   --font-ui: "Atkinson Hyperlegible", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  /* the thread layout: rows, the line, and the accent that marks where you are */
+  --row: #99A0AB; --line: #DCE0E5; --line-strong: #B4B9C2; --line-read: #8A919B; --dot-read: #B4B9C2; --border: #E3E6EB; --shadow: rgba(21, 24, 29, 0.28);
+  --acc: var(--ink); --acc-ink: var(--paper); --acc-halo: rgba(21, 24, 29, 0.14); --acc-wash: rgba(21, 24, 29, 0.1);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -49,6 +52,7 @@
     --scrim: rgba(0, 0, 0, 0.5);
     --focus: #8FB0FF;
     --note: #8FB0FF;
+    --row: #7A818D; --line: #2C3139; --line-strong: #4A4F58; --line-read: #7A818D; --dot-read: #636B77; --border: #2C3139; --shadow: rgba(0, 0, 0, 0.65); --acc-halo: rgba(236, 238, 241, 0.14); --acc-wash: rgba(236, 238, 241, 0.12);
     color-scheme: dark;
   }
 }
@@ -72,7 +76,22 @@
   --focus: #8FB0FF;
   --note: #8FB0FF;
   color-scheme: dark;
+  --row: #7A818D; --line: #2C3139; --line-strong: #4A4F58; --line-read: #7A818D; --dot-read: #636B77; --border: #2C3139; --shadow: rgba(0, 0, 0, 0.65); --acc-halo: rgba(236, 238, 241, 0.14); --acc-wash: rgba(236, 238, 241, 0.12);
 }
+/* colour themes for reading, chosen under Aa. Paper and Graphite are the light and dark defaults above. */
+:root[data-th="cream"] { --paper: #F3EDE2; --surface: #FFFCF6; --lit: #FFFCF6; --ink: #2B241B; --ink-read: #6E6455; --ink-ahead: #988C7A; --muted: #5E5446; --rule: #E2D9C9; --row: #A3978A; --line: #E2D9C9; --line-strong: #C6BAA6; --line-read: #988C7A; --dot-read: #C6BAA6; --border: #E7DECF; --shadow: rgba(70, 45, 10, 0.24); --acc-halo: rgba(43, 36, 27, 0.14); --acc-wash: rgba(43, 36, 27, 0.1); }
+:root[data-th="sage"] { --paper: #E9EFEA; --surface: #FBFDFB; --lit: #FBFDFB; --ink: #1C2A21; --ink-read: #5B6B60; --ink-ahead: #82938A; --muted: #46564B; --rule: #D2DCD4; --row: #8B9B90; --line: #D2DCD4; --line-strong: #AFC0B4; --line-read: #82938A; --dot-read: #AFC0B4; --border: #DAE4DD; --shadow: rgba(20, 55, 30, 0.22); --acc-halo: rgba(28, 42, 33, 0.14); --acc-wash: rgba(28, 42, 33, 0.1); }
+:root[data-th="mist"] { --paper: #EAEFF6; --surface: #FCFDFF; --lit: #FCFDFF; --ink: #17202C; --ink-read: #5A6679; --ink-ahead: #7F8DA2; --muted: #465265; --rule: #D2DAE6; --row: #8A97AA; --line: #D2DAE6; --line-strong: #AEBACB; --line-read: #7F8DA2; --dot-read: #AEBACB; --border: #DCE3ED; --shadow: rgba(20, 35, 75, 0.24); --acc-halo: rgba(23, 32, 44, 0.14); --acc-wash: rgba(23, 32, 44, 0.1); }
+:root[data-th="night"] { --paper: #050506; --surface: #131519; --lit: #0E1013; --ink: #DDE1E7; --ink-read: #8A919C; --ink-ahead: #5D6470; --muted: #A4ABB7; --rule: #202329; --row: #5D6470; --line: #202329; --line-strong: #3A3E46; --line-read: #5D6470; --dot-read: #4C525D; --border: #24272D; --shadow: rgba(0, 0, 0, 0.9); --acc-halo: rgba(221, 225, 231, 0.14); --acc-wash: rgba(221, 225, 231, 0.12); }
+/* accents: the dot where you are, the Next button, the focus outline. Pink and blue stay for "off pace" and "marked". */
+:root[data-acc="sun"] { --acc: #FFD93D; --acc-ink: #15181D; --acc-halo: rgba(255, 217, 61, 0.32); --acc-wash: rgba(255, 217, 61, 0.42); }
+:root[data-acc="apricot"] { --acc: #EE8546; --acc-ink: #2A1406; --acc-halo: rgba(238, 133, 70, 0.24); --acc-wash: rgba(238, 133, 70, 0.28); }
+:root[data-acc="fern"] { --acc: #2E8F5E; --acc-ink: #FFFFFF; --acc-halo: rgba(46, 143, 94, 0.2); --acc-wash: rgba(46, 143, 94, 0.2); }
+:root[data-acc="mint"] { --acc: #43CFA0; --acc-ink: #06281C; --acc-halo: rgba(67, 207, 160, 0.26); --acc-wash: rgba(67, 207, 160, 0.3); }
+:root[data-acc="lilac"] { --acc: #7B5CF0; --acc-ink: #FFFFFF; --acc-halo: rgba(123, 92, 240, 0.2); --acc-wash: rgba(123, 92, 240, 0.2); }
+:root[data-theme="dark"][data-acc="sun"], :root[data-theme="dark"][data-acc="apricot"], :root[data-theme="dark"][data-acc="mint"] { --acc-wash: rgba(255, 255, 255, 0.1); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"])[data-acc="sun"], :root:not([data-theme="light"])[data-acc="apricot"], :root:not([data-theme="light"])[data-acc="mint"] { --acc-wash: rgba(255, 255, 255, 0.1); } }
+
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -298,27 +317,80 @@ li { margin-bottom: 8px; }
 .chunk.is-current.voiced, .is-here .chunk.is-current.voiced { background-image: none; padding: 0; margin: 0; }
 .chunk.voiced .w { background-image: linear-gradient(rgba(var(--hue), var(--w-a)), rgba(var(--hue), var(--w-a))); background-repeat: no-repeat; background-size: 0% 100%; padding: 0.12em 0; transition: background-size 0.14s linear; }
 .chunk.voiced .w.said { background-size: 100% 100%; }
-/* reading aids */
-/* focus: the screen goes to ink and the text is set as large lines, one phrase each. The phrase you are on is lit; the rest wait, dimmed. */
-.stage { display: none; position: absolute; inset: 0; z-index: 2; background: #15181D; overflow: hidden; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-#reader[data-focus="1"] .stage { display: block; }
-.stage::before, .stage::after { content: ""; position: absolute; left: 0; right: 0; z-index: 1; pointer-events: none; }
-.stage::before { top: 0; height: 16%; background: linear-gradient(#15181D 25%, rgba(21, 24, 29, 0)); }
-.stage::after { bottom: 0; height: 26%; background: linear-gradient(rgba(21, 24, 29, 0), #15181D 70%); }
-.stage-col { position: absolute; left: 0; right: 0; top: 0; padding: 0 62px 0 24px; max-width: 36rem; margin: 0 auto; transition: transform 0.55s cubic-bezier(0.2, 0.85, 0.2, 1); will-change: transform; }
-.stage .line { font: 700 calc(var(--stage-size, 1.19rem) * 1.62)/1.16 var(--font-read); letter-spacing: -0.018em; color: rgba(245, 246, 247, 0.14); padding: 0.13em 0; transform: scale(0.93); transform-origin: 0 50%; transition: color 0.4s, transform 0.45s cubic-bezier(0.2, 0.85, 0.2, 1); overflow-wrap: anywhere; }
-.stage .line.first { margin-top: 1.05em; }
-#reader[data-focus="1"] .tab, #reader[data-focus="1"] .navbtn:not(.go) { box-shadow: 0 0 0 1.5px rgba(245, 246, 247, 0.85); }
-.stage .line.past { color: rgba(245, 246, 247, 0.3); }
-.stage .line.same { color: rgba(245, 246, 247, 0.62); }
-.stage .line.now { color: #15181D; transform: scale(1); }
-.stage .line span { border-radius: 0.12em; padding: 0.02em 0.16em; margin: 0 -0.16em; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color 0.3s; }
-.stage .line.now span { background: rgb(var(--hue)); }
-.stage .line.ttl { font-style: italic; }
-@media (prefers-reduced-motion: reduce) { .stage-col, .stage .line { transition: none; } }
+/* reading aids. Focus, in the page layouts: the paragraph you are in stays and the rest fades back. */
+#reader[data-focus="1"] #text:not(.thread) > p:not(.is-here), #reader[data-focus="1"] #text:not(.thread) > pre:not(.is-here), #reader[data-focus="1"] #text:not(.thread) > .sub, #reader[data-focus="1"] #text:not(.thread) > .hint { opacity: 0.3; transition: opacity 0.35s; }
 #reader[data-short="1"] .page .col { max-width: calc(15em + var(--gut) + var(--gutr)); }
 #reader[data-wide="1"] .prose p, #reader[data-wide="1"] .prose li { letter-spacing: 0.02em; word-spacing: 0.12em; line-height: 1.84; }
 @keyframes srw { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
+/* ---------- Thread: the article as a line of sentences. Sentences you have read, and those to come, are quiet rows;
+   the one you are on opens as a card; the next one is shown in full. Sections are numbered stops on the line. ---------- */
+#text.thread { position: relative; padding-left: calc(var(--gut) + 26px); }
+#text.thread::before { content: ""; position: absolute; left: calc(var(--gut) + 6px); top: 0; bottom: 0; width: 2px; border-radius: 1px; background: var(--line); }
+#th-fill, #th-dot { display: none; }
+#text.thread #th-fill { display: block; position: absolute; left: calc(var(--gut) + 6px); top: 0; width: 2px; height: 0; border-radius: 1px; background: var(--line-read); transition: height 0.3s ease; }
+#text.thread #th-dot { display: block; position: absolute; z-index: 1; left: var(--gut); top: 0; width: 14px; height: 14px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 5px var(--acc-halo); transition: top 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
+#text.thread .head { background: none; color: var(--ink); margin: 0; padding: 26px 0 4px; }
+#text.thread .head::after { display: none; }
+#text.thread .kicker { font: 600 0.6rem/1.3 var(--font-ui); letter-spacing: 0.18em; text-transform: uppercase; color: var(--row); opacity: 1; margin: 0 0 8px; }
+#text.thread h1 { display: block; font: italic 600 1.5em/1.16 var(--font-read); letter-spacing: -0.015em; color: var(--ink); background: none; padding: 0; margin: 0; border: 1px solid transparent; }
+#text.thread h1.is-current { background: var(--surface); border-color: var(--border); border-radius: 18px; box-shadow: 0 16px 34px -18px var(--shadow); padding: 0.45em 0.55em 0.5em; margin: 0 -2px 0 0; animation: thcard 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+#text.thread .hint { font-size: 0.75rem; color: var(--row); margin: 12px 0 10px; }
+#text.thread h2.sub { background: none; color: var(--ink); font: italic 600 1.1em/1.2 var(--font-read); letter-spacing: -0.01em; margin: 1.7em 0 0.75em; padding: 1.15em 0 0; text-wrap: balance; }
+#text.thread .hint + h2.sub { margin-top: 1.1em; }
+#text.thread h2.sub::before { content: attr(data-n); display: block; position: absolute; left: -31px; top: calc(1.75em - 12px); width: 24px; height: 24px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid currentColor; background: var(--paper); font: 600 11px/21px var(--font-ui); font-style: normal; letter-spacing: 0; text-align: center; color: inherit; }
+#text.thread h2.sub::after { content: "Part " attr(data-n); position: absolute; left: 0; right: auto; top: 0; font: 600 0.52rem/1 var(--font-ui); font-style: normal; letter-spacing: 0.2em; text-transform: uppercase; color: var(--row); opacity: 1; }
+#text.thread h3.sub { font: 600 0.95em/1.3 var(--font-read); color: var(--ink); margin: 1.3em 0 0.6em; position: relative; }
+#text.thread h3.sub::before { position: absolute; left: -25px; top: calc(0.65em - 6px); width: 12px; height: 12px; margin: 0; box-sizing: border-box; border-radius: 50%; border: 1.5px solid currentColor; background: var(--paper); transform: none; }
+#text.thread .sub.ahead { color: var(--row); }
+#text.thread p { margin: 0; padding: 0; font-size: inherit; line-height: inherit; font-style: normal; border: 0; background: none; box-shadow: none; }
+#text.thread p.is-here::before, #text.thread p.is-here::after, #text.thread .marker, #text.thread .gap { display: none; }
+#text.thread p.open::first-letter { float: none; font: inherit; padding: 0; margin: 0; color: inherit; }
+#text.thread p.open .lead { font-variant-caps: normal; letter-spacing: inherit; }
+#text.thread .chunk { display: block; position: relative; margin: 0 0 0.62em -26px; padding: 0 0 0 26px; font: 400 0.72em/1.42 var(--font-read); color: var(--row); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: none; border: 0; border-radius: 0; box-shadow: none; text-decoration: none; transition: none; }
+#text.thread .chunk::before { content: ""; position: absolute; left: 3px; top: calc(0.71em - 4px); width: 8px; height: 8px; box-sizing: border-box; border-radius: 50%; background: var(--paper); border: 1.5px solid var(--line-strong); }
+#text.thread .chunk.p0 { margin-top: 1.25em; }
+#text.thread .chunk.p0::before { left: 2px; top: calc(0.71em - 5px); width: 10px; height: 10px; }
+#text.thread .chunk.is-read::before { background: var(--dot-read); border-color: var(--dot-read); }
+#text.thread .chunk.is-off::before { background: var(--off); border-color: var(--off); }
+#text.thread .chunk.is-noted::before { background: var(--paper); border: 2px solid var(--note); }
+#text.thread .chunk.is-next { white-space: normal; overflow: visible; font-size: 0.82em; line-height: 1.52; color: var(--muted); }
+#text.thread .chunk.is-next::before { top: calc(0.76em - 4px); }
+#text.thread .chunk.is-current { white-space: normal; overflow: visible; margin: 0.35em -2px 0.95em 0; padding: 2.05em 0.95em 0.85em; font: 400 1em/1.5 var(--font-read); color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 16px 34px -18px var(--shadow); animation: thcard 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+#text.thread .chunk.is-current:not(.grp)::before, #text.thread .chunk.grp-first::before { content: attr(data-hd); left: 1.9em; right: 1.9em; top: 1.45em; width: auto; height: auto; border: 0; border-radius: 0; background: none; font: 600 0.5em/1.2 var(--font-ui); letter-spacing: 0.18em; text-transform: uppercase; color: var(--row); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a long sentence in parts: one card, the part you are on in ink, the others grey, each later part with a small dot on the line */
+#text.thread .chunk.grp { white-space: normal; overflow: visible; margin: 0 -2px 0 0; padding: 0.3em 0.95em 0; font: 400 1em/1.5 var(--font-read); color: var(--row); background: var(--surface); border: 1px solid var(--border); border-top: 0; border-bottom: 0; border-radius: 0; box-shadow: none; animation: none; }
+#text.thread .chunk.grp.is-current { color: var(--ink); }
+#text.thread .chunk.grp-first { margin-top: 0.35em; padding-top: 2.05em; border-top: 1px solid var(--border); border-radius: 18px 18px 0 0; }
+#text.thread .chunk.grp-last { margin-bottom: 0.95em; padding-bottom: 0.85em; border-bottom: 1px solid var(--border); border-radius: 0 0 18px 18px; box-shadow: 0 16px 34px -18px var(--shadow); }
+#text.thread .chunk.grp:not(.grp-first)::before { left: -23px; top: calc(0.3em + 0.75em - 4px); width: 8px; height: 8px; background: var(--paper); border: 1.5px solid var(--acc); }
+#text.thread .chunk.grp.is-current:not(.grp-first)::before, #text.thread .chunk.grp.is-read:not(.grp-first)::before { background: var(--acc); }
+#reader[data-focus="1"] #text.thread .chunk.grp { opacity: 1; border-color: var(--acc); }
+#text.thread .chunk.sweep .w, #text.thread .chunk.voiced .w { background-image: linear-gradient(var(--acc-wash), var(--acc-wash)); }
+#text.thread pre.chunk { white-space: pre; margin: 0.7em -2px 0.7em 0; padding: 10px 12px; font: 0.72rem/1.45 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--row); background: var(--surface); border-radius: 10px; max-height: 3.3em; overflow: hidden; }
+#text.thread pre.chunk::before { display: none; }
+#text.thread pre.chunk.is-current { max-height: none; overflow-x: auto; padding: 12px 14px; font: 0.76rem/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre; color: var(--ink); }
+@keyframes thcard { from { opacity: 0.35; transform: translateY(-8px); } }
+#reader[data-layout="thread"] #page { background-image: none; }
+#reader[data-layout="thread"] .progress { display: none; }
+#reader[data-layout="thread"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 104px; background: linear-gradient(rgba(0, 0, 0, 0), var(--paper) 72%); pointer-events: none; z-index: 2; }
+#reader[data-layout="thread"] .navbtn.go { background: var(--acc); border-color: var(--acc); color: var(--acc-ink); }
+/* focus, in the thread: everything but the card fades back, and the card is outlined in the accent */
+#reader[data-focus="1"] #text.thread .chunk:not(.is-current):not(.grp), #reader[data-focus="1"] #text.thread .sub, #reader[data-focus="1"] #text.thread .kicker, #reader[data-focus="1"] #text.thread .hint, #reader[data-focus="1"] #text.thread h1:not(.is-current) { opacity: 0.22; transition: opacity 0.3s; }
+#reader[data-focus="1"] #text.thread .chunk.is-next { opacity: 0.4; }
+#reader[data-focus="1"] #text.thread .chunk.is-current, #reader[data-focus="1"] #text.thread h1.is-current { border-color: var(--acc); box-shadow: 0 0 0 1px var(--acc), 0 24px 44px -18px var(--shadow); }
+#reader[data-focus="1"] #text.thread .chunk.is-current, #reader[data-focus="1"] #text.thread .chunk.grp { font-size: 1.06em; }
+#reader[data-focus="1"] #text.thread .chunk.grp { box-shadow: none; }
+#reader[data-focus="1"] #text.thread .chunk.grp-last { box-shadow: 0 24px 44px -18px var(--shadow); }
+@media (prefers-reduced-motion: reduce) { #text.thread .chunk.is-current, #text.thread h1.is-current { animation: none; } #text.thread #th-dot, #text.thread #th-fill { transition: none; } }
+/* the colour swatches under Aa */
+.panel .set > .swatches { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px 3px; }
+.swt { appearance: none; border: 0; background: none; padding: 2px 0; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px; width: 44px; font: 500 0.66rem var(--font-ui); color: var(--muted); }
+.swt i { width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--sw); color: var(--sw-ink, transparent); font: 500 0.82rem var(--font-read); font-style: normal; box-shadow: inset 0 0 0 1px rgba(128, 128, 128, 0.4); }
+.swt.c i { width: 28px; height: 28px; margin: 3px; }
+.swt[aria-pressed="true"] { color: var(--ink); font-weight: 700; }
+.swt[aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+.swt:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
+
 @media (prefers-reduced-motion: reduce) { .chunk.sweep .w { animation: none; background-size: 100% 100%; } }
 .prose pre.chunk, .prose pre.chunk.is-current {
   font: 0.8rem/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre; overflow-x: auto; color: var(--ink);
@@ -567,6 +639,7 @@ table.two td { font-size: 1.05rem; }
 .panel .set > span, .panel .set > label { font: italic 400 1rem var(--font-read); color: var(--ink); flex-basis: 100%; margin-bottom: -2px; }
 .panel .set > span.rate { flex-basis: auto; font: 700 0.9rem var(--font-ui); margin: 0; }
 .panel .set + .set { margin-top: 22px; }
+.panel .set-note + .set { margin-top: 22px; }
 .panel select { border-radius: 999px; border: 1.5px solid var(--rule); background: var(--surface); padding: 6px 12px; min-height: 40px; }
 #toc button { padding: 11px 0 11px 14px; border-left: 4px solid transparent; font: 400 1.08rem/1.25 var(--font-read); }
 #toc button.is-here { border-left-color: var(--cta); font: italic 600 1.2rem/1.2 var(--font-read); }

@@ -53,7 +53,7 @@ const ctx = await browser.newContext({ viewport: { width: 390, height: 780 }, ha
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
-await page.addInitScript(() => { window.__t = 0; window.__srNow = () => window.__t; window.__srSkipTitle = !window.__withTitle; });
+await page.addInitScript(() => { window.__t = 0; window.__srNow = () => window.__t; window.__srSkipTitle = !window.__withTitle; window.__srPlain = true; });
 await page.goto('http://127.0.0.1:' + server.address().port + '/');
 const text = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return e ? e.textContent : ''; }, sel);
 const view = () => page.evaluate(() => Array.from(document.querySelectorAll('.view')).find((v) => !v.hidden).id);

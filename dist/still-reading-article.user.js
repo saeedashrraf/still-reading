@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Still Reading? for articles
 // @namespace    still-reading
-// @version      0.19.0
+// @version      0.20.0
 // @description  Offers a Read button on article pages, and lays the article out one sentence at a time. Asks when the pace stops following the text.
 // @match        http://*/*
 // @match        https://*/*
@@ -100,6 +100,14 @@
       i++;
     }
     flush();
+    // Plain text has no heading marks. A short line standing alone, with no full stop, just before a real paragraph, is one.
+    for (let k = 0; k + 1 < blocks.length; k++) {
+      const b = blocks[k];
+      const nx = blocks[k + 1];
+      if (b.type !== 'p' || nx.type !== 'p' || nx.text.length < 120) continue;
+      const words = b.text.split(/\s+/).length;
+      if (b.text.length <= 64 && words >= 1 && words <= 9 && /^[\p{Lu}\d]/u.test(b.text) && !/[.!?,;:…]["'”’)]*$/.test(b.text) && !/[.!?]\s/.test(b.text)) blocks[k] = { type: 'h', level: 2, text: b.text };
+    }
     return blocks;
   }
 
@@ -173,22 +181,27 @@
   }
 
   function chunkParagraph(par, o) {
-    let parts = [];
-    for (const s of splitSentences(par)) parts.push(...splitLong(s, o.maxWords));
+    const parts = [];
+    let sid = 0;
+    for (const s of splitSentences(par)) { // each piece remembers its sentence, so a reader can show a long sentence's parts together
+      const ps = splitLong(s, o.maxWords);
+      ps.forEach((t, k) => parts.push({ t, sid, k, n: ps.length }));
+      sid++;
+    }
     // Merge very short sentences into a neighbour so every step carries a usable amount of reading.
     const merged = [];
     for (let i = 0; i < parts.length; i++) {
       const s = parts[i];
       const prev = merged[merged.length - 1];
-      if (prev !== undefined && wordCount(prev) < o.minWords && wordCount(prev) + wordCount(s) <= o.maxWords) {
-        merged[merged.length - 1] = prev + ' ' + s;
+      if (prev !== undefined && wordCount(prev.t) < o.minWords && wordCount(prev.t) + wordCount(s.t) <= o.maxWords) {
+        merged[merged.length - 1] = { t: prev.t + ' ' + s.t, sid: s.sid, k: s.k, n: s.n };
       } else merged.push(s);
     }
     if (merged.length > 1) {
       const last = merged[merged.length - 1];
       const before = merged[merged.length - 2];
-      if (wordCount(last) < o.minWords && wordCount(before) + wordCount(last) <= o.maxWords) {
-        merged.splice(merged.length - 2, 2, before + ' ' + last);
+      if (wordCount(last.t) < o.minWords && wordCount(before.t) + wordCount(last.t) <= o.maxWords) {
+        merged.splice(merged.length - 2, 2, { t: before.t + ' ' + last.t, sid: before.sid, k: before.k, n: before.n });
       }
     }
     return merged;
@@ -208,10 +221,11 @@
         b.chunks.push(chunks.length - 1);
         return;
       }
-      for (const t of chunkParagraph(stripLinks(b.text), o)) {
+      for (const p of chunkParagraph(stripLinks(b.text), o)) {
+        const t = p.t;
         const m = measure(t);
         if (!m.words) continue;
-        chunks.push({ i: chunks.length, para: bi, text: t, words: m.words, load: m.load, kind: 'text' });
+        chunks.push({ i: chunks.length, para: bi, text: t, words: m.words, load: m.load, kind: 'text', sent: bi + '.' + p.sid, part: p.k, parts: p.n });
         b.chunks.push(chunks.length - 1);
       }
     });
@@ -608,6 +622,192 @@
    * ------------------------------------------------------------------ */
 
   // Up to three: one from each off-rhythm stretch (at most two), the rest from followed sentences spread over the text.
+  /* ------------------------------------------------------------------ *
+   * A research paper from the text of a PDF.
+   * pages: [{ w, h, items: [{ s, x, y, h, w, eol }] }] in the order the PDF stores its text
+   * (x, y in points from the bottom left; h is the type size). Everything here is a rule of thumb
+   * about how papers are laid out. It reports what it left out, so the reader can be told.
+   * ------------------------------------------------------------------ */
+  const PAPER_HEADS = /^(abstract|summary|introduction|related work|background|preliminaries|methods?|methodology|materials and methods|experiments?|experimental setup|evaluation|results|results and discussion|discussion|general discussion|limitations|conclusions?|future work|acknowledge?ments?|references|bibliography|works cited|literature cited|appendix(?: [a-z])?|supplementary material)$/i;
+  const PAPER_REFS = /^(?:(?:\d{1,2}|[ivx]{1,4})\.?\s+)?(references|bibliography|works cited|literature cited|references and notes)$/i;
+  const NUMBERED_HEAD = /^(\d{1,2}(?:\.\d{1,2}){0,2})\.?\s+(\p{Lu}[^.!?]{1,78})$/u;
+  const CAPTION = /^(fig(?:ure)?\.?|table|tab\.|algorithm|listing)\s*\d+\s*[.:|]/i;
+  const SENT_END = /[.!?:]["'”’)\]]*$/;
+
+  // "(Smith et al., 2011; Mills and D'Mello, 2015)": every part names someone and ends in a year.
+  function isCitation(inner) {
+    return inner.split(';').every((part) => /^(?:(?:see|see also|e\.g\.,?|cf\.|also)\s+)*\p{Lu}[\p{L}'’.\- ]*(?:,| and| &| et al\.?)?[\p{L}'’.\-,& ]*[ ,](?:19|20)\d{2}[a-z]?(?:,\s*pp?\.\s*[\d–-]+)?$/u.test(part.trim()));
+  }
+  function stripCitations(text) {
+    let n = 0;
+    let out = text.replace(/\s*\[(?:\d{1,3}(?:\s*[-–,]\s*\d{1,3})*)\]/g, () => { n++; return ''; });
+    out = out.replace(/\s*\(([^()]{4,200})\)/g, (m, inner) => { if (isCitation(inner)) { n++; return ''; } return m; });
+    return { text: out.replace(/\s+([.,;:!?])/g, '$1').replace(/[,;](?=[,;.:!?])/g, '').replace(/ {2,}/g, ' '), n };
+  }
+
+  function paperFromPages(pages, opts) {
+    const o = Object.assign({ citations: true }, opts);
+    // 1. lines
+    const lines = [];
+    let marks = 0;
+    pages.forEach((pg, pi) => {
+      let cur = null;
+      const flush = () => {
+        if (cur) { cur.text = cur.text.replace(/\s+/g, ' ').trim(); if (cur.text) lines.push(cur); }
+        cur = null;
+      };
+      for (const it of pg.items || []) {
+        const str = String(it.s || '').normalize('NFKC').replace(/­/g, '');
+        if (cur && Math.abs(it.y - cur.y) > Math.max(2.5, cur.size * 0.5)) flush();
+        // a raised mark after a word: a footnote sign or a numbered citation
+        if (cur && str.trim() && (it.h || 0) < cur.size * 0.82 && it.y > cur.y + cur.size * 0.2 && /^[\d∗*†‡§¶,\s–-]+$/.test(str)) { marks++; if (it.eol) flush(); continue; }
+        if (str.trim()) {
+          if (!cur) cur = { page: pi, text: '', size: it.h || 10, y: it.y, x: it.x, end: it.x, rel: pg.h ? it.y / pg.h : 0.5 };
+          if (cur.text && !/\s$/.test(cur.text) && it.x - cur.end > cur.size * 0.18) cur.text += ' ';
+          cur.text += str;
+          cur.end = it.x + (it.w || 0);
+        } else if (cur && str && !/\s$/.test(cur.text)) cur.text += ' ';
+        if (it.eol) flush();
+      }
+      flush();
+    });
+    const stats = { pages: pages.length, refs: false, dropped: 0, notes: 0, cites: marks, chars: 0 };
+    if (!lines.length) return { title: '', sections: [], stats };
+    stats.chars = lines.reduce((a, l) => a + l.text.length, 0);
+
+    // 2. the size of body type, and the usual width of a full line
+    const bySize = new Map();
+    for (const l of lines) { const k = Math.round(l.size * 2) / 2; bySize.set(k, (bySize.get(k) || 0) + l.text.length); }
+    const body = Array.from(bySize.entries()).sort((a, b) => b[1] - a[1])[0][0];
+    const fullWidth = median(lines.filter((l) => Math.abs(l.size - body) < 0.6 && l.text.length > 30).map((l) => l.end - l.x)) || 200;
+
+    // 3. running heads, feet and page numbers: the same thing near an edge on several pages, or a bare number
+    const edge = (l) => l.rel > 0.86 || l.rel < 0.13;
+    const edgeKey = (l) => l.text.replace(/\d+/g, '#').toLowerCase();
+    const seen = new Map();
+    for (const l of lines) if (edge(l)) { const k = edgeKey(l); if (!seen.has(k)) seen.set(k, new Set()); seen.get(k).add(l.page); }
+    const pageNo = (l) => (l.rel > 0.85 || l.rel < 0.2) && /^(page\s+)?\d{1,4}(\s*(of|\/)\s*\d{1,4})?$/i.test(l.text);
+    const repeated = (l) => pageNo(l) || (edge(l) && seen.get(edgeKey(l)).size >= Math.min(3, Math.max(2, pages.length)));
+
+    // 4. the title: the largest type on the first page
+    const first = lines.filter((l) => l.page === 0 && !repeated(l));
+    const maxSize = first.reduce((a, l) => Math.max(a, l.size), 0);
+    const titleLines = maxSize >= body * 1.25 ? first.filter((l) => l.size >= maxSize - 0.6).slice(0, 4) : [];
+    const title = titleLines.map((l) => l.text).join(' ');
+    const titleSet = new Set(titleLines);
+
+    const headingOf = (l) => {
+      const t = l.text;
+      const words = t.split(' ').length;
+      if (CAPTION.test(t)) return null;
+      const bare = t.replace(/^(?:\d{1,2}(?:\.\d{1,2}){0,2}|[IVX]{1,4})\.?\s+/, '');
+      if (PAPER_HEADS.test(bare) && words <= 6) return { title: bare, level: /^\d{1,2}\.\d/.test(t) ? 2 : 1 };
+      const m = NUMBERED_HEAD.exec(t);
+      if (m && words <= 12 && (l.size >= body * 1.05 || (l.end - l.x) < fullWidth * 0.8)) return { title: m[2].trim(), level: m[1].includes('.') ? 2 : 1 };
+      if (l.size >= body * 1.12 && words <= 12 && t.length <= 90 && !SENT_END.test(t.replace(/:$/, '.')) === false) return null;
+      if (l.size >= body * 1.12 && words <= 12 && t.length <= 90 && /\p{L}{3}/u.test(t)) return { title: t, level: l.size >= body * 1.3 ? 1 : 2 };
+      return null;
+    };
+    const mathy = (t) => {
+      const solid = t.replace(/\s/g, '');
+      const letters = (solid.match(/\p{L}/gu) || []).length;
+      const toks = t.split(' ');
+      const nums = toks.filter((k) => /^[-+−(]?[\d.,%±]+\)?$/.test(k)).length;
+      const symbols = /[=<>±×÷∑∏∫≤≥≈≠∈→∂√^{}|\\]/.test(t);
+      const word = /\p{L}{4}/u.test(t);
+      return (solid.length < 70 && letters / solid.length < 0.55 && (symbols || !word)) || (toks.length >= 3 && nums / toks.length >= 0.5);
+    };
+
+    // 5. walk the lines: sections, paragraphs, and what is left out
+    const sections = [];
+    let parent = '';
+    let sec = { title: '', level: 1, paras: [] };
+    let para = null;       // { text, last }
+    let cap = null;        // a caption being collected: { text, last, size }
+    let held = [];         // captions that fell in the middle of a paragraph: they go after it
+    let started = false;   // false until the first heading: before it sit authors and addresses
+    const endCap = () => { if (cap) { if (para) held.push(cap.text); else sec.paras.push(cap.text); } cap = null; };
+    const endPara = () => { endCap(); if (para && para.text.trim()) sec.paras.push(para.text.trim()); para = null; for (const c of held) sec.paras.push(c); held = []; };
+    const endSec = () => { endPara(); if (sec.paras.length) sections.push(sec); };
+    const join = (acc, l) => {
+      if (/\p{Ll}-$/u.test(acc.text) && /^\p{Ll}/u.test(l.text)) acc.text = acc.text.slice(0, -1) + l.text; // a word broken across lines
+      else acc.text += ' ' + l.text;
+      acc.last = l;
+    };
+    const frontMatter = lines.some((l) => l.page <= 1 && !titleSet.has(l) && headingOf(l));
+    const live = lines.filter((l) => !repeated(l) && !titleSet.has(l));
+    for (let i = 0; i < live.length; i++) {
+      const l = live[i];
+      const inline = /^abstract\s*[.:—–-]+\s*(\S.*)$/i.exec(l.text);
+      if (inline && l.page === 0) { endSec(); started = true; parent = ''; sec = { title: 'Abstract', level: 1, paras: [] }; para = { text: inline[1], last: l }; continue; }
+      const h = headingOf(l);
+      if (h) {
+        if (PAPER_REFS.test(l.text) || /^(references|bibliography|works cited|literature cited)$/i.test(h.title)) { stats.refs = true; break; }
+        endSec();
+        started = true;
+        if (h.level === 1) parent = h.title;
+        sec = { title: h.level === 2 && parent ? parent + ': ' + h.title : h.title, name: h.title, parent: h.level === 2 ? parent : '', level: h.level, paras: [] };
+        continue;
+      }
+      if (!started && frontMatter) continue; // authors, addresses, dates
+      if (CAPTION.test(l.text)) { endCap(); cap = { text: l.text, last: l, size: l.size }; continue; }
+      if (cap) {
+        const below = l.page === cap.last.page && cap.last.y - l.y > 0 && cap.last.y - l.y < l.size * 1.7 && Math.abs(l.size - cap.size) < 0.4;
+        if (below && (!SENT_END.test(cap.text) || Math.abs(l.x - cap.last.x) < l.size * 0.6)) { join(cap, l); continue; }
+        endCap();
+      }
+      if (l.size <= body * 0.84) { stats.notes++; continue; }         // footnotes and other small print
+      const open = para && !SENT_END.test(para.text);
+      if (mathy(l.text)) { stats.dropped++; if (open && !/\[equation\]$/.test(para.text)) para.text += ' [equation]'; continue; } // an equation, or a row of a table
+      const next = live[i + 1];
+      if (!open && next && mathy(next.text) && !SENT_END.test(l.text) && l.text.split(' ').length <= 8) { stats.dropped++; continue; } // the header row of a table
+      // does this line start a new paragraph?
+      let fresh = !para;
+      if (para) {
+        const p = para.last;
+        const ended = SENT_END.test(para.text);
+        const short = (p.end - p.x) < fullWidth * 0.86;
+        const indent = l.x - p.x;
+        const sameCol = l.page === p.page && Math.abs(indent) < fullWidth * 0.5 && l.y < p.y;
+        if (ended && short) fresh = true;
+        else if (ended && sameCol && indent > l.size * 0.5 && indent < l.size * 4) fresh = true;
+        else if (ended && sameCol && p.y - l.y > l.size * 2.1) fresh = true;
+      }
+      if (fresh) { endPara(); para = { text: l.text, last: l }; } else join(para, l);
+    }
+    endSec();
+
+    // 6. tidy: citation marks out, empty sections out
+    const out = [];
+    for (const sc of sections) {
+      const paras = sc.paras.map((t) => {
+        if (!o.citations) return t;
+        const r = stripCitations(t);
+        stats.cites += r.n;
+        return r.text;
+      }).filter((t) => t.length > 1);
+      if (paras.length) out.push({ title: sc.title || (out.length ? '' : 'Opening'), name: sc.name || sc.title || '', parent: sc.parent || '', level: sc.level, text: paras.join('\n\n') });
+    }
+    return { title, sections: out, stats };
+  }
+  // The sections of a paper as one text the reader can open, with their headings.
+  // Sections under a shared heading keep it: "## Methods" once, then "### Participants", "### Model".
+  function paperText(sections) {
+    let open = '';
+    return sections.map((sc) => {
+      let head = '';
+      if (sc.level === 2 && sc.parent) {
+        if (sc.parent !== open) head += '## ' + sc.parent + '\n\n';
+        head += '### ' + (sc.name || sc.title) + '\n\n';
+        open = sc.parent;
+      } else {
+        if (sc.title) head = '## ' + sc.title + '\n\n';
+        open = sc.level === 1 ? sc.title : open;
+      }
+      return head + sc.text;
+    }).join('\n\n');
+  }
+
   // A figure arrives from Claude as JSON. Only a known shape with enough in it is drawn; anything else is refused.
   function parseFigure(raw) {
     if (typeof raw !== 'string') return null;
@@ -628,6 +828,24 @@
       if (o.kind === 'flow') return { kind: 'flow', title, items };
       const whole = str(o.whole, 60) || title;
       return whole ? { kind: 'parts', title, whole, items } : null;
+    }
+    if (o.kind === 'diagram') {
+      // Mermaid text. Only known kinds of diagram, and nothing that styles, links or scripts.
+      const code = String(typeof o.code === 'string' ? o.code : '').replace(/\r/g, '').split('\n')
+        .filter((ln) => !/^\s*%%/.test(ln) && !/^\s*(click|href|link|style|classDef|linkStyle)\b/i.test(ln)).join('\n').trim().slice(0, 4000);
+      const head = /^(sequenceDiagram|classDiagram|flowchart\s+(TD|TB|BT|LR|RL)|graph\s+(TD|TB|BT|LR|RL)|stateDiagram(-v2)?|erDiagram|mindmap|timeline|journey|gantt|pie|quadrantChart|xychart-beta|gitGraph|requirementDiagram|C4(Context|Container|Component)|sankey-beta|architecture-beta|block-beta|kanban|radar-beta|treemap-beta)(?![\w-])/.exec(code);
+      if (!head || code.split('\n').length < 2 || /<\s*(script|img|iframe|a\b|svg|foreignObject)|javascript:|\bon(click|load|error|mouse\w+|focus)\s*=/i.test(code)) return null;
+      return { kind: 'diagram', title, code, type: head[1].split(/\s|-/)[0] };
+    }
+    if (o.kind === 'table') {
+      const columns = (Array.isArray(o.columns) ? o.columns : []).map((c) => str(String(c), 40)).filter(Boolean).slice(0, 5);
+      const rows = (Array.isArray(o.rows) ? o.rows : []).filter((r) => Array.isArray(r)).map((r) => columns.map((_, k) => str(r[k] === undefined || r[k] === null ? '' : String(r[k]), 90))).filter((r) => r.some(Boolean)).slice(0, 8);
+      return columns.length >= 2 && rows.length >= 1 ? { kind: 'table', title, columns, rows } : null;
+    }
+    if (o.kind === 'bars') {
+      const items = (Array.isArray(o.items) ? o.items : []).map((x) => (x && typeof x === 'object' ? { label: str(x.label, 40), value: typeof x.value === 'number' ? x.value : Number.NaN } : null))
+        .filter((x) => x && x.label && Number.isFinite(x.value) && x.value >= 0).slice(0, 8);
+      return items.length >= 2 && items.some((x) => x.value > 0) ? { kind: 'bars', title, unit: str(o.unit, 16), items } : null;
     }
     if (o.kind === 'compare') {
       const sides = (Array.isArray(o.sides) ? o.sides : [])
@@ -664,7 +882,7 @@
   }
 
   return {
-    splitParagraphs, splitSentences, tokenize, measure, segment, parse, parseBlocks, parseFigure,
+    splitParagraphs, splitSentences, splitLong, tokenize, measure, segment, parse, parseBlocks, parseFigure, paperFromPages, paperText, stripCitations,
     median, mulberry32, hashString, Tracker, DEFAULTS, simulateTimes,
     expectedSeconds, wordBudget, fmtClock, dayStamp, slug, notesFilename, notesMarkdown, allNotesMarkdown,
     measuredProfile, pickQuizTargets,
@@ -874,26 +1092,85 @@
 [hidden]{display:none!important}
 .launch{position:fixed;right:14px;bottom:18px;z-index:2147483646;font:600 15px/1 system-ui,sans-serif;color:#15181D;background:#FFE14D;border:2px solid #15181D;border-radius:999px;padding:12px 18px;box-shadow:0 4px 0 #15181D;cursor:pointer}
 .launch small{font-weight:500;opacity:.75;margin-left:6px}
-.root{position:fixed;inset:0;z-index:2147483647;background:#F5F6F7;color:#15181D;font-family:Georgia,"Iowan Old Style","Times New Roman",serif;--size:19px}
+.root{position:fixed;inset:0;z-index:2147483647;background:var(--paper);color:var(--ink);font-family:Georgia,"Iowan Old Style","Times New Roman",serif;--size:19px}
 .root[data-layout="stacked"] .chunk{display:block;margin-bottom:.5em}
-.stage{display:none;position:absolute;inset:0;z-index:2;background:#15181D;overflow:hidden;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.root[data-focus="1"] .stage{display:block}
-.stage::before,.stage::after{content:"";position:absolute;left:0;right:0;z-index:1;pointer-events:none}
-.stage::before{top:0;height:16%;background:linear-gradient(#15181D 25%,rgba(21,24,29,0))}
-.stage::after{bottom:0;height:26%;background:linear-gradient(rgba(21,24,29,0),#15181D 70%)}
-.stage-col{position:absolute;left:0;right:0;top:0;padding:0 62px 0 24px;transition:transform .55s cubic-bezier(.2,.85,.2,1);will-change:transform}
-.line{font:700 calc(var(--size) * 1.62)/1.16 Georgia,"Iowan Old Style","Times New Roman",serif;letter-spacing:-.018em;color:rgba(245,246,247,.14);padding:.13em 0;transform:scale(.93);transform-origin:0 50%;transition:color .4s,transform .45s cubic-bezier(.2,.85,.2,1);overflow-wrap:anywhere}
-.line.gap{margin-top:1.05em}
-.line.past{color:rgba(245,246,247,.3)}
-.line.same{color:rgba(245,246,247,.62)}
-.line.now{color:#15181D;transform:scale(1)}
-.line span{border-radius:.12em;padding:.02em .16em;margin:0 -.16em;-webkit-box-decoration-break:clone;box-decoration-break:clone;transition:background-color .3s}
-.line.now span{background:var(--hl)}
-.line.ttl{font-style:italic}
-.root[data-focus="1"] .place{background:#15181D;color:#F5F6F7;border-color:#3A404A}
-.root[data-focus="1"] .tabs.top .tab:not(.ink){background:#15181D;color:#F5F6F7;border-color:#F5F6F7}
-.root[data-focus="1"] .tab.ink{border-color:#F5F6F7}
-.root[data-focus="1"] .nb:not(.cta){background:#15181D;color:#F5F6F7;border-color:#F5F6F7}
+.root{--paper:#F5F6F7;--surface:#FFFFFF;--ink:#15181D;--muted:#6B7280;--read:#3A404A;--row:#99A0AB;--line:#DCE0E5;--line-strong:#B4B9C2;--line-read:#8A919B;--dot-read:#B4B9C2;--border:#E3E6EB;--shadow:rgba(21,24,29,.28);--acc:var(--ink);--acc-ink:var(--paper);--acc-halo:rgba(21,24,29,.14);--acc-wash:rgba(21,24,29,.1);--off:#C2255C;--note:#1F4FD8}
+.root[data-th="cream"]{--paper:#F3EDE2;--surface:#FFFCF6;--ink:#2B241B;--muted:#7A6F60;--read:#4A4136;--row:#A3978A;--line:#E2D9C9;--line-strong:#C6BAA6;--line-read:#988C7A;--dot-read:#C6BAA6;--border:#E7DECF;--shadow:rgba(70,45,10,.24);--acc-halo:rgba(43,36,27,.14);--acc-wash:rgba(43,36,27,.1)}
+.root[data-th="sage"]{--paper:#E9EFEA;--surface:#FBFDFB;--ink:#1C2A21;--muted:#5B6B60;--read:#34443A;--row:#8B9B90;--line:#D2DCD4;--line-strong:#AFC0B4;--line-read:#82938A;--dot-read:#AFC0B4;--border:#DAE4DD;--shadow:rgba(20,55,30,.22);--acc-halo:rgba(28,42,33,.14);--acc-wash:rgba(28,42,33,.1)}
+.root[data-th="mist"]{--paper:#EAEFF6;--surface:#FCFDFF;--ink:#17202C;--muted:#5A6679;--read:#333E50;--row:#8A97AA;--line:#D2DAE6;--line-strong:#AEBACB;--line-read:#7F8DA2;--dot-read:#AEBACB;--border:#DCE3ED;--shadow:rgba(20,35,75,.24);--acc-halo:rgba(23,32,44,.14);--acc-wash:rgba(23,32,44,.1)}
+.root[data-th="graphite"]{--paper:#121418;--surface:#1B1E24;--ink:#ECEEF1;--muted:#8F96A1;--read:#B9BFC9;--row:#7A818D;--line:#2C3139;--line-strong:#4A4F58;--line-read:#7A818D;--dot-read:#636B77;--border:#2C3139;--shadow:rgba(0,0,0,.65);--acc-halo:rgba(236,238,241,.14);--acc-wash:rgba(236,238,241,.12);--off:#FF85AD;--note:#8FB0FF}
+.root[data-th="night"]{--paper:#050506;--surface:#131519;--ink:#DDE1E7;--muted:#8A919C;--read:#A4ABB7;--row:#5D6470;--line:#202329;--line-strong:#3A3E46;--line-read:#5D6470;--dot-read:#4C525D;--border:#24272D;--shadow:rgba(0,0,0,.9);--acc-halo:rgba(221,225,231,.14);--acc-wash:rgba(221,225,231,.12);--off:#FF85AD;--note:#8FB0FF}
+.root[data-acc="sun"]{--acc:#FFD93D;--acc-ink:#15181D;--acc-halo:rgba(255,217,61,.32);--acc-wash:rgba(255,217,61,.42)}
+.root[data-acc="apricot"]{--acc:#EE8546;--acc-ink:#2A1406;--acc-halo:rgba(238,133,70,.24);--acc-wash:rgba(238,133,70,.28)}
+.root[data-acc="fern"]{--acc:#2E8F5E;--acc-ink:#FFFFFF;--acc-halo:rgba(46,143,94,.2);--acc-wash:rgba(46,143,94,.2)}
+.root[data-acc="mint"]{--acc:#43CFA0;--acc-ink:#06281C;--acc-halo:rgba(67,207,160,.26);--acc-wash:rgba(67,207,160,.3)}
+.root[data-acc="lilac"]{--acc:#7B5CF0;--acc-ink:#FFFFFF;--acc-halo:rgba(123,92,240,.2);--acc-wash:rgba(123,92,240,.2)}
+.root[data-dark="1"][data-acc="sun"],.root[data-dark="1"][data-acc="apricot"],.root[data-dark="1"][data-acc="mint"]{--acc-wash:rgba(255,255,255,.1)}
+/* focus, in the page layouts: the paragraph you are in stays and the rest fades back */
+.root[data-focus="1"]:not([data-layout="thread"]) .para:not(.is-lit),.root[data-focus="1"]:not([data-layout="thread"]) h2,.root[data-focus="1"]:not([data-layout="thread"]) h3,.root[data-focus="1"]:not([data-layout="thread"]) figure{opacity:.3;transition:opacity .35s}
+/* ---------- thread: the article as a line of sentences; the one you are on opens as a card ---------- */
+.th-fill,.th-dot{display:none}
+.root[data-layout="thread"] .col{position:relative;padding:0 46px 55vh 48px}
+.root[data-layout="thread"] .col::before{content:"";position:absolute;left:28px;top:0;bottom:0;width:2px;border-radius:1px;background:var(--line)}
+.root[data-layout="thread"] .th-fill{display:block;position:absolute;left:28px;top:0;width:2px;height:0;border-radius:1px;background:var(--line-read);transition:height .3s ease}
+.root[data-layout="thread"] .th-dot{display:block;position:absolute;z-index:1;left:22px;top:0;width:14px;height:14px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 5px var(--acc-halo);transition:top .3s cubic-bezier(.2,.8,.2,1)}
+.root[data-layout="thread"] .thread{display:none}
+.root[data-layout="thread"]::after{content:"";position:absolute;left:0;right:0;bottom:0;height:104px;background:linear-gradient(rgba(0,0,0,0),var(--paper) 72%);pointer-events:none;z-index:2}
+.root[data-layout="thread"] .nb.cta{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.root[data-layout="thread"] .band{background:none;color:var(--ink);padding:26px 0 4px}
+.root[data-layout="thread"] .band .site{font:600 10px/1.3 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--row)}
+.root[data-layout="thread"] .band h1{font:italic 600 calc(var(--size)*1.5)/1.16 Georgia,"Iowan Old Style","Times New Roman",serif;letter-spacing:-.015em;color:var(--ink);margin:8px 0 6px;border:1px solid transparent}
+.root[data-layout="thread"] .band h1 span{background:none;color:inherit;padding:0;margin:0}
+.root[data-layout="thread"] .band h1.is-current{background:var(--surface);border-color:var(--border);border-radius:18px;box-shadow:0 16px 34px -18px var(--shadow);padding:.45em .55em .5em;margin:8px -2px 6px 0;animation:thcard .28s cubic-bezier(.2,.8,.2,1)}
+.root[data-layout="thread"] .band .by{font:500 12px/1.3 system-ui,sans-serif;color:var(--row);opacity:1}
+.root[data-layout="thread"] h2.sec{position:relative;background:none;color:var(--ink);font:italic 600 calc(var(--size)*1.1)/1.2 Georgia,"Iowan Old Style","Times New Roman",serif;letter-spacing:-.01em;margin:1.7em 0 .75em;padding:0;border:0}
+.root[data-layout="thread"] h2.sec small{font:600 10px/1 system-ui,sans-serif;font-style:normal;letter-spacing:.2em;text-transform:uppercase;color:var(--row);margin-bottom:6px}
+.root[data-layout="thread"] h2.sec::before{content:attr(data-n);position:absolute;left:-31px;bottom:calc(.6em - 12px);width:24px;height:24px;box-sizing:border-box;border-radius:50%;border:1.5px solid currentColor;background:var(--paper);font:600 11px/21px system-ui,sans-serif;font-style:normal;letter-spacing:0;text-align:center;color:inherit}
+.root[data-layout="thread"] h3,.root[data-layout="thread"] h4{position:relative;font:600 calc(var(--size)*.95)/1.3 Georgia,"Iowan Old Style","Times New Roman",serif;color:var(--ink);margin:1.3em 0 .6em}
+.root[data-layout="thread"] h3::before,.root[data-layout="thread"] h4::before{content:"";position:absolute;left:-25px;top:calc(.65em - 6px);width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:1.5px solid currentColor;background:var(--paper)}
+.root[data-layout="thread"] .ahead{color:var(--row)}
+.root[data-layout="thread"] .para{padding:0;margin:0;background:none;box-shadow:none;color:var(--row);font-style:normal;letter-spacing:inherit}
+.root[data-layout="thread"] .para.li::before{display:none}
+.root[data-layout="thread"] .para.first::first-letter{float:none;font-size:inherit;line-height:inherit;font-weight:inherit;padding:0;color:inherit}
+.root[data-layout="thread"] .chunk{display:block;position:relative;margin:0 0 .62em -26px;padding:0 0 0 26px;font:400 calc(var(--size)*.72)/1.42 Georgia,"Iowan Old Style","Times New Roman",serif;color:var(--row);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:none;border:0;border-radius:0;box-shadow:none;transition:none}
+.root[data-layout="thread"] .chunk::before{content:"";position:absolute;left:3px;top:calc(.71em - 4px);width:8px;height:8px;box-sizing:border-box;border-radius:50%;background:var(--paper);border:1.5px solid var(--line-strong)}
+.root[data-layout="thread"] .chunk.p0{margin-top:1.25em}
+.root[data-layout="thread"] .chunk.p0::before{left:2px;top:calc(.71em - 5px);width:10px;height:10px}
+.root[data-layout="thread"] .chunk.is-read::before{background:var(--dot-read);border-color:var(--dot-read)}
+.root[data-layout="thread"] .chunk.is-off::before{background:var(--off);border-color:var(--off)}
+.root[data-layout="thread"] .chunk.is-marked::before{background:var(--paper);border:2px solid var(--note)}
+.root[data-layout="thread"] .chunk.is-next{white-space:normal;overflow:visible;font-size:calc(var(--size)*.82);line-height:1.52;color:var(--muted)}
+.root[data-layout="thread"] .chunk.is-next::before{top:calc(.76em - 4px)}
+.root[data-layout="thread"] .chunk.is-current{white-space:normal;overflow:visible;margin:.35em -2px .95em 0;padding:2.05em .95em .85em;font-size:var(--size);line-height:1.5;color:var(--ink);background:var(--surface);border:1px solid var(--border);border-radius:18px;box-shadow:0 16px 34px -18px var(--shadow);animation:thcard .28s cubic-bezier(.2,.8,.2,1)}
+.root[data-layout="thread"] .chunk.is-current:not(.grp)::before,.root[data-layout="thread"] .chunk.grp-first::before{content:attr(data-hd);left:1.9em;right:1.9em;top:1.45em;width:auto;height:auto;border:0;border-radius:0;background:none;font:600 .5em/1.2 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--row);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.root[data-layout="thread"] .chunk.is-current .w{color:inherit}
+.root[data-layout="thread"] .chunk.sweep .w,.root[data-layout="thread"] .chunk.voiced .w{background-image:linear-gradient(var(--acc-wash),var(--acc-wash))}
+.root[data-layout="thread"] .chunk.grp{white-space:normal;overflow:visible;margin:0 -2px 0 0;padding:.3em .95em 0;font-size:var(--size);line-height:1.5;color:var(--row);background:var(--surface);border:1px solid var(--border);border-top:0;border-bottom:0;border-radius:0;box-shadow:none;animation:none}
+.root[data-layout="thread"] .chunk.grp.is-current{color:var(--ink)}
+.root[data-layout="thread"] .chunk.grp-first{margin-top:.35em;padding-top:2.05em;border-top:1px solid var(--border);border-radius:18px 18px 0 0}
+.root[data-layout="thread"] .chunk.grp-last{margin-bottom:.95em;padding-bottom:.85em;border-bottom:1px solid var(--border);border-radius:0 0 18px 18px;box-shadow:0 16px 34px -18px var(--shadow)}
+.root[data-layout="thread"] .chunk.grp:not(.grp-first)::before{left:-23px;top:calc(.3em + .75em - 4px);width:8px;height:8px;background:var(--paper);border:1.5px solid var(--acc)}
+.root[data-layout="thread"] .chunk.grp.is-current:not(.grp-first)::before,.root[data-layout="thread"] .chunk.grp.is-read:not(.grp-first)::before{background:var(--acc)}
+.root[data-layout="thread"] .para.pre .chunk{white-space:pre;font:12px/1.45 ui-monospace,monospace;background:var(--surface);border-radius:10px;padding:10px 12px;margin:.7em -2px .7em 0;max-height:3.3em;overflow:hidden}
+.root[data-layout="thread"] .para.pre .chunk::before{display:none}
+.root[data-layout="thread"] .para.pre .chunk.is-current{max-height:none;overflow-x:auto;white-space:pre;font:12.5px/1.5 ui-monospace,monospace;padding:12px 14px}
+.root[data-layout="thread"] figure figcaption{padding:6px 0 0}
+.root[data-layout="thread"] .end{padding:26px 0}
+@keyframes thcard{from{opacity:.35;transform:translateY(-8px)}}
+.root[data-focus="1"][data-layout="thread"] .chunk:not(.is-current):not(.grp),.root[data-focus="1"][data-layout="thread"] h2,.root[data-focus="1"][data-layout="thread"] h3,.root[data-focus="1"][data-layout="thread"] .band .site,.root[data-focus="1"][data-layout="thread"] .band .by,.root[data-focus="1"][data-layout="thread"] .band h1:not(.is-current),.root[data-focus="1"][data-layout="thread"] figure{opacity:.22;transition:opacity .3s}
+.root[data-focus="1"][data-layout="thread"] .chunk.is-next{opacity:.4}
+.root[data-focus="1"][data-layout="thread"] .chunk.is-current,.root[data-focus="1"][data-layout="thread"] .band h1.is-current{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc),0 24px 44px -18px var(--shadow)}
+.root[data-focus="1"][data-layout="thread"] .chunk.grp{border-color:var(--acc);box-shadow:none;font-size:calc(var(--size)*1.06)}
+.root[data-focus="1"][data-layout="thread"] .chunk.grp-last{box-shadow:0 24px 44px -18px var(--shadow)}
+.root[data-focus="1"][data-layout="thread"] .chunk.is-current:not(.grp){font-size:calc(var(--size)*1.06)}
+@media (prefers-reduced-motion:reduce){.root[data-layout="thread"] .chunk.is-current,.root[data-layout="thread"] .band h1.is-current{animation:none}.root[data-layout="thread"] .th-dot,.root[data-layout="thread"] .th-fill{transition:none}}
+.swatches{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px 3px}
+.swt{appearance:none;border:0;background:none;padding:2px 0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px;width:44px;font:500 11px system-ui,sans-serif;color:#C9CDD3}
+.swt i{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--sw);color:var(--sw-ink,transparent);font:500 13px Georgia,serif;font-style:normal;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
+.swt.c i{width:28px;height:28px;margin:3px}
+.swt[aria-pressed="true"]{color:#F5F6F7;font-weight:700}
+.swt[aria-pressed="true"] i{box-shadow:0 0 0 2px #15181D,0 0 0 4px #F5F6F7}
+.swt:focus-visible{outline:3px solid #1F4FD8;outline-offset:2px;border-radius:8px}
 .chunk.is-current.voiced .w{background-image:linear-gradient(var(--hl),var(--hl));background-repeat:no-repeat;background-size:0% 100%}
 .chunk.is-current.voiced{background:transparent;box-shadow:none}
 .chunk.is-current.voiced .w{padding:.12em 0;color:#15181D;transition:background-size .14s linear}
@@ -911,19 +1188,19 @@
 .set-note{font-size:12px;color:#C9CDD3;padding:8px 0}
 .page{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;outline:none}
 .col{max-width:680px;margin:0 auto;padding:0 0 55vh}
-.band{background:#15181D;color:#F5F6F7;padding:54px 56px 26px 22px}
+.band{background:var(--ink);color:var(--paper);padding:54px 56px 26px 22px}
 .band .site{font:600 12px/1 system-ui,sans-serif;color:#FFE14D}
 .band h1{font-size:calc(var(--size)*1.55);line-height:1.15;font-weight:700;margin:12px 0 10px}
-.band .by{font:500 13px/1.3 system-ui,sans-serif;color:#C9CDD3}
-.band h1{color:#F5F6F7;display:block;min-height:1.15em;overflow-wrap:anywhere}
+.band .by{font:500 13px/1.3 system-ui,sans-serif;color:var(--paper);opacity:.72}
+.band h1{color:var(--paper);display:block;min-height:1.15em;overflow-wrap:anywhere}
 .band h1 span{border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone;padding:0 .12em;margin:0 -.12em}
 .band h1.is-current span{background:var(--hl);color:#15181D;transition:background-color .25s}
-h2{font-size:calc(var(--size)*1.15);line-height:1.2;margin:34px 22px 6px;padding-top:14px;border-top:3px solid #15181D}
+h2{font-size:calc(var(--size)*1.15);line-height:1.2;margin:34px 22px 6px;padding-top:14px;border-top:3px solid var(--ink)}
 h3,h4{font-size:var(--size);line-height:1.25;margin:26px 22px 4px}
-.para{position:relative;font-size:var(--size);line-height:1.62;padding:10px 56px 10px 22px;color:#6B7280;transition:color .2s}
-.para.is-lit{color:#15181D;background:#fff;box-shadow:inset 4px 0 0 #FFE14D}
+.para{position:relative;font-size:var(--size);line-height:1.62;padding:10px 56px 10px 22px;color:var(--muted);transition:color .2s}
+.para.is-lit{color:var(--ink);background:var(--surface);box-shadow:inset 4px 0 0 #FFE14D}
 .para.quote{font-style:italic;padding-left:36px}.para.li{padding-left:40px}.para.li::before{content:"";position:absolute;left:24px;top:calc(10px + .62em);width:7px;height:7px;background:#FFE14D;border:1px solid #15181D}
-.para.pre{font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;color:#15181D}
+.para.pre{font:13px/1.5 ui-monospace,monospace;white-space:pre-wrap;color:var(--ink)}
 .chunk{cursor:pointer;border-radius:3px;-webkit-tap-highlight-color:transparent}
 .root{--hl:#FFE14D}
 .chunk.is-current{background:var(--hl);color:#15181D;box-shadow:0 0 0 2px var(--hl);transition:background-color .25s,box-shadow .25s}
@@ -931,15 +1208,15 @@ h3,h4{font-size:var(--size);line-height:1.25;margin:26px 22px 4px}
 .chunk.is-current.sweep .w{background-image:linear-gradient(var(--hl),var(--hl));background-repeat:no-repeat;background-size:0% 100%;padding:.12em 0;color:#15181D;animation:srw ease-in-out both}
 .chunk.is-current.sweep .w:first-child{border-radius:.3em 0 0 .3em}.chunk.is-current.sweep .w:last-child{border-radius:0 .3em .3em 0}
 @keyframes srw{from{background-size:0% 100%}to{background-size:100% 100%}}
-@media (prefers-reduced-motion:reduce){.chunk.is-current.sweep .w{animation:none;background-size:100% 100%}.stage-col,.line{transition:none}}
-.chunk.is-read{color:#3A404A}
-figure{margin:14px 0}figure img{display:block;width:100%;height:auto;background:#E3E6EA}figure figcaption{font:13px/1.4 system-ui,sans-serif;color:#6B7280;padding:6px 22px 0}
-h2.sec{background:#15181D;color:#F5F6F7;border:0;margin:34px 0 8px;padding:18px 56px 16px 22px;font-style:italic}
+@media (prefers-reduced-motion:reduce){.chunk.is-current.sweep .w{animation:none;background-size:100% 100%}}
+.chunk.is-read{color:var(--read)}
+figure{margin:14px 0}figure img{display:block;width:100%;height:auto;background:#E3E6EA}figure figcaption{font:13px/1.4 system-ui,sans-serif;color:var(--muted);padding:6px 22px 0}
+h2.sec{background:var(--ink);color:var(--paper);border:0;margin:34px 0 8px;padding:18px 56px 16px 22px;font-style:italic}
 h2.sec small{display:block;font:600 11px/1 system-ui,sans-serif;font-style:normal;color:#FFE14D;margin-bottom:8px}
-.para.first::first-letter{float:left;font-size:3.1em;line-height:.82;font-weight:700;padding:.06em .08em 0 0;color:#15181D}
+.para.first::first-letter{float:left;font-size:3.1em;line-height:.82;font-weight:700;padding:.06em .08em 0 0;color:var(--ink)}
 .chunk.is-marked{box-shadow:inset 0 -3px 0 #1F4FD8}
 .chunk.is-current.is-marked{box-shadow:0 0 0 2px var(--hl),inset 0 -3px 0 #1F4FD8}
-.tab.pink{background:#C2255C;color:#fff;border-color:#15181D}
+.tab.pink{background:#C2255C;color:#fff;border-color:var(--ink)}
 .ans{font:17px/1.55 Georgia,serif;color:#F5F6F7!important;border-left:3px solid #FFE14D;padding-left:12px}
 .toc{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
 .toc button{text-align:left;font:italic 600 17px/1.25 Georgia,serif;background:#1E2229;color:#F5F6F7;border:1px solid #3A404A;border-radius:10px;padding:11px 12px;cursor:pointer}
@@ -952,15 +1229,15 @@ h2.sec small{display:block;font:600 11px/1 system-ui,sans-serif;font-style:norma
 .fig .parts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .fig .cols{display:grid;grid-template-columns:1fr 1fr;gap:8px}.fig .cols h3{all:unset;display:block;font-weight:700;color:#FFE14D;margin-bottom:6px}.fig .cols li{margin:0 0 6px 16px}
 input.key{width:100%;font:14px ui-monospace,monospace;background:#1E2229;color:#F5F6F7;border:1px solid #3A404A;border-radius:10px;padding:12px;margin-bottom:10px}
-.end{font:14px/1.5 system-ui,sans-serif;color:#6B7280;padding:26px 22px}
+.end{font:14px/1.5 system-ui,sans-serif;color:var(--muted);padding:26px 22px}
 .tabs{position:absolute;right:0;display:flex;flex-direction:column;gap:6px;z-index:3}
 .tabs.top{top:10px}.tabs.mid{bottom:84px}
-.tab{writing-mode:vertical-rl;font:600 12px/1 system-ui,sans-serif;padding:12px 7px;border:2px solid #15181D;border-right:0;border-radius:10px 0 0 10px;background:#F5F6F7;color:#15181D;cursor:pointer}
-.tab.ink{background:#15181D;color:#F5F6F7}
+.tab{writing-mode:vertical-rl;font:600 12px/1 system-ui,sans-serif;padding:12px 7px;border:2px solid var(--ink);border-right:0;border-radius:10px 0 0 10px;background:var(--paper);color:var(--ink);cursor:pointer}
+.tab.ink{background:var(--ink);color:var(--paper)}
 .nav{position:absolute;right:12px;bottom:14px;display:flex;gap:8px;z-index:3}
-.nb{font:600 14px/1 system-ui,sans-serif;padding:11px 16px;border-radius:999px;border:2px solid #15181D;background:#F5F6F7;color:#15181D;cursor:pointer}
-.nb.cta{background:#FFE14D}
-.place{position:absolute;left:12px;bottom:18px;font:600 12px/1 system-ui,sans-serif;background:#F5F6F7;border:1px solid #C9CDD3;border-radius:999px;padding:7px 10px;z-index:3}
+.nb{font:600 14px/1 system-ui,sans-serif;padding:11px 16px;border-radius:999px;border:2px solid var(--ink);background:var(--paper);color:var(--ink);cursor:pointer}
+.nb.cta{background:#FFE14D;color:#15181D}
+.place{position:absolute;left:12px;bottom:18px;font:600 12px/1 system-ui,sans-serif;background:var(--paper);color:var(--ink);border:1px solid var(--line-strong);border-radius:999px;padding:7px 10px;z-index:3}
 .thread{position:absolute;left:0;top:0;width:4px;background:#FFE14D;z-index:3}
 .sheet{position:absolute;inset:0;z-index:5;background:rgba(21,24,29,.45);display:flex;align-items:flex-end;justify-content:center}
 .card{width:100%;max-width:680px;max-height:86%;overflow:auto;background:#15181D;color:#F5F6F7;border-radius:22px 22px 0 0;padding:24px 18px 18px;font-family:system-ui,sans-serif}
@@ -1017,10 +1294,7 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
   const backBtn = btn('nb', 'Back', () => step(-1));
   const nextBtn = btn('nb cta', 'Next', () => step(1));
   nav.append(backBtn, nextBtn);
-  const stage = el('div', 'stage'); stage.setAttribute('aria-hidden', 'true');
-  const stageCol = el('div', 'stage-col'); stage.appendChild(stageCol);
-  stage.addEventListener('click', () => step(1));
-  root.append(page, stage, thread, tabsTop, tabsMid, place, nav, panel, sheetEl);
+  root.append(page, thread, tabsTop, tabsMid, place, nav, panel, sheetEl);
   shadow.append(launch, root);
 
   /* ---------- sound ---------- */
@@ -1037,35 +1311,6 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
     } catch (e) { /* no sound on this device */ }
   }
 
-  /* ---------- phrases: a sentence cut where a reader would breathe, in pieces of similar length ---------- */
-  const JOIN = /^(and|or|but|nor|so|yet|that|which|who|whom|whose|when|where|while|because|although|though|if|unless|until|since|as|than|to|of|in|on|at|for|with|by|from|into|onto|about|after|before|through|over|under|between|against|during|without|within|across|per)$/i;
-  const WEAK = /^(the|a|an|this|that|these|those|its|his|her|their|our|your|my|is|are|was|were|be|been|has|have|had|will|would|can|could|may|might|must|should|not|no|very|more|most|also|just|about|some|any|each|every)$/i;   // words that should not end a line
-  const bare = (w) => w.replace(/[^A-Za-z']/g, '');
-  function phrases(text, max) {
-    const MAX = max || 22;
-    const words = String(text).split(/\s+/).filter(Boolean);
-    const out = []; let cur = [];
-    const len = (a) => a.join(' ').length;
-    const cut = () => {                                                        // close the line, but never on a word that leans on the next one
-      const carry = [];
-      while (cur.length > 1 && (WEAK.test(bare(cur[cur.length - 1])) || JOIN.test(bare(cur[cur.length - 1]))) && !/[,;:.!?]$/.test(cur[cur.length - 1])) carry.unshift(cur.pop());
-      out.push(cur.join(' ')); cur = carry;
-    };
-    for (let i = 0; i < words.length; i++) {
-      const w = words[i]; const left = words.length - i;
-      if (cur.length && (len(cur) + 1 + w.length > MAX || (len(cur) >= 9 && left >= 2 && JOIN.test(bare(w))))) cut();
-      cur.push(w);
-      if (/[,;:—–)]["'”’]?$/.test(w) && len(cur) >= 7 && left > 2) { out.push(cur.join(' ')); cur = []; }
-    }
-    if (cur.length) { if (out.length && len(cur) < 6 && out[out.length - 1].length + 1 + len(cur) <= MAX + 6) out[out.length - 1] += ' ' + cur.join(' '); else out.push(cur.join(' ')); }
-    for (let i = 0; i < out.length && out.length > 1; i++) {                   // a very short line joins a neighbour
-      if (out[i].length >= 9) continue;
-      if (i > 0 && !/[,;:—–]$/.test(out[i - 1]) && out[i - 1].length + 1 + out[i].length <= MAX + 5) { out[i - 1] += ' ' + out[i]; out.splice(i, 1); i--; }
-      else if (i < out.length - 1 && !/[,;:—–]$/.test(out[i]) && out[i].length + 1 + out[i + 1].length <= MAX + 5) { out[i] += ' ' + out[i + 1]; out.splice(i + 1, 1); i--; }
-    }
-    return out.length ? out : [String(text)];
-  }
-
   /* ---------- a session ---------- */
   let art = null, S = null;
   function build(a) {
@@ -1080,8 +1325,9 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
     for (const b of a.blocks) {
       if (b.type === 'h') {
         const h = el(b.level <= 2 ? 'h2' : 'h3', b.level <= 2 ? 'sec' : '');
-        if (b.level <= 2) h.appendChild(el('small', '', (heads.filter((x) => x.level <= 2).length + 1) + ' of ' + nSec));
-        h.appendChild(document.createTextNode(b.text)); heads.push({ text: b.text, level: b.level, at: chunks.length }); col.appendChild(h); continue;
+        const n = heads.filter((x) => x.level <= 2).length + 1;
+        if (b.level <= 2) { h.appendChild(el('small', '', 'Part ' + n + ' of ' + nSec)); h.dataset.n = String(n); }
+        h.appendChild(document.createTextNode(b.text)); heads.push({ text: b.text, level: b.level, at: chunks.length, el: h }); col.appendChild(h); continue;
       }
       if (b.type === 'img') {
         const f = el('figure'); const im = el('img'); im.src = b.src; im.alt = b.alt; im.loading = 'lazy'; im.referrerPolicy = 'no-referrer-when-downgrade';
@@ -1090,14 +1336,15 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
       const p = el('div', 'para ' + b.type);
       const pi = paras.length; const mine = [];
       if (b.type === 'pre') {
-        const m = C.measure(b.text); const sp = el('span', 'chunk', b.text);
-        chunks.push({ i: chunks.length, para: pi, text: b.text, words: m.words, load: Math.max(m.load, 1), kind: 'block', el: sp }); mine.push(chunks.length - 1); p.appendChild(sp);
+        const m = C.measure(b.text); const sp = el('span', 'chunk p0', b.text);
+        chunks.push({ i: chunks.length, para: pi, text: b.text, words: m.words, load: Math.max(m.load, 1), kind: 'block', el: sp, where: [pi + 1, 1, 1] }); mine.push(chunks.length - 1); p.appendChild(sp);
       } else {
-        for (const c of C.parse(b.text.replace(/^[#>|`\-*\d.\s]+(?=\S)/, (m) => (/^[#>|`\-*]/.test(m) ? '' : m))).chunks) {
-          const sp = el('span', 'chunk', c.text);
-          chunks.push({ i: chunks.length, para: pi, text: c.text, words: c.words, load: c.load, kind: 'text', el: sp }); mine.push(chunks.length - 1);
+        const cs = C.parse(b.text.replace(/^[#>|`\-*\d.\s]+(?=\S)/, (m) => (/^[#>|`\-*]/.test(m) ? '' : m)), { maxWords: partWords() }).chunks;
+        cs.forEach((c, k) => {
+          const sp = el('span', 'chunk' + (k === 0 ? ' p0' : ''), c.text);
+          chunks.push({ i: chunks.length, para: pi, text: c.text, words: c.words, load: c.load, kind: 'text', el: sp, sent: pi + '.' + c.sent, part: c.part, parts: c.parts, where: [pi + 1, k + 1, cs.length] }); mine.push(chunks.length - 1);
           p.append(sp, document.createTextNode(' '));
-        }
+        });
       }
       if (!mine.length) continue;
       if (!paras.length && b.type === 'p') p.classList.add('first');
@@ -1105,9 +1352,11 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
       col.appendChild(p);
     }
     const end = el('p', 'end', 'End of the article. Laid out by Still Reading? from the page you opened; check the original if something looks missing.');
-    col.appendChild(end);
+    const fill = el('div', 'th-fill'), dot = el('div', 'th-dot');
+    fill.setAttribute('aria-hidden', 'true'); dot.setAttribute('aria-hidden', 'true');
+    col.append(end, fill, dot);
     chunks.forEach((c) => c.el.addEventListener('click', () => jump(c.i)));
-    return { a, h1, chunks, paras, heads: heads.filter((h) => h.at < chunks.length), ph: 0, phr: new Map(), lines: [], sFrom: 0, sTo: -9, phTimers: [], painted: -2, paintKey: '', voiceWords: false, hue: -1, marks: new Set(), drifted: 0, tracker: new C.Tracker(chunks), cur: -1, t0: now(), began: now(), asked: 0, lastAsk: -99, timed: new Set(), away: false, done: false };
+    return { a, h1, chunks, paras, heads: heads.filter((h) => h.at < chunks.length), fill, dot, grp: [], nextEl: null, suffix: null, painted: -2, paintKey: '', voiceWords: false, hue: -1, marks: new Set(), drifted: 0, tracker: new C.Tracker(chunks), cur: -1, t0: now(), began: now(), asked: 0, lastAsk: -99, timed: new Set(), away: false, done: false };
   }
   function paint() {
     S.h1.classList.toggle('is-current', S.cur < 0);
@@ -1134,53 +1383,89 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
       }
       S.painted = S.cur; S.paintKey = key;
     }
-    paintStage();
     root.style.setProperty('--hl', voice.colours !== false ? HUES[S.hue] : HUES[0]);
     S.chunks.forEach((c) => { c.el.classList.toggle('is-current', c.i === S.cur); c.el.classList.toggle('is-read', c.i < S.cur); c.el.classList.toggle('is-marked', S.marks.has(c.i)); });
     tocTab.hidden = !S.heads.length; listenTab.hidden = !canSpeak; listenTab.textContent = speaking ? 'Pause' : 'Listen';
     const pi = S.cur < 0 ? -1 : S.chunks[S.cur].para;
     S.paras.forEach((p, i) => p.el.classList.toggle('is-lit', i === pi));
-    place.textContent = S.cur < 0 ? 'Title · ' + S.chunks.length + ' sentences' : (S.cur + 1) + ' of ' + S.chunks.length;
+    place.textContent = isThread() ? (S.cur < 0 ? 'Title ' : (S.cur + 1) + ' / ' + S.chunks.length + ' ') + timeLeft() : S.cur < 0 ? 'Title · ' + S.chunks.length + ' sentences' : (S.cur + 1) + ' of ' + S.chunks.length;
+    paintThread();
     thread.style.height = (S.cur < 0 ? 0 : ((S.cur + 1) / S.chunks.length) * 100) + '%';
     backBtn.disabled = S.cur < 0;
     nextBtn.textContent = S.cur >= S.chunks.length - 1 ? 'Finish' : 'Next';
   }
-  const phrasesOf = (c) => { if (!S.phr.has(c)) S.phr.set(c, phrases(c < 0 ? S.a.title : S.chunks[c].text)); return S.phr.get(c); };
-  /** Focus: the screen goes to ink and the text is set as large lines, one phrase each. The phrase you are on is lit; the rest wait, dimmed. */
-  function fillStage() {
-    stageCol.textContent = ''; S.lines = [];
-    S.sFrom = Math.max(-1, S.cur - 40); S.sTo = Math.min(S.chunks.length - 1, S.cur + 40);
-    for (let c = S.sFrom; c <= S.sTo; c++) {
-      if (c >= 0 && S.chunks[c].kind !== 'text') { const d = el('div', 'line gap'); d.appendChild(el('span', '', 'Code: read it with focus off.')); stageCol.appendChild(d); S.lines.push({ el: d, c, p: 0 }); S.phr.set(c, ['']); continue; }
-      phrasesOf(c).forEach((t, p) => {
-        const d = el('div', 'line' + (p === 0 ? ' gap' : '') + (c < 0 ? ' ttl' : ''));
-        d.appendChild(el('span', '', t)); stageCol.appendChild(d); S.lines.push({ el: d, c, p });
-      });
-    }
+  /* ---------- the thread ---------- */
+  const isThread = () => root.dataset.layout === 'thread';
+  const partWords = () => (isThread() && voice.parts !== false ? 28 : 45);   // the thread shows a long sentence in parts
+  function groupOf(i) {
+    const c = S.chunks[i];
+    if (!c || !(c.parts > 1)) return null;
+    let a = i, b = i;
+    while (a > 0 && S.chunks[a - 1].sent === c.sent) a--;
+    while (b < S.chunks.length - 1 && S.chunks[b + 1].sent === c.sent) b++;
+    return a < b ? [a, b] : null;
   }
-  function paintStage() {
-    if (!S || root.dataset.focus !== '1') return;
-    if (!stageCol.firstChild || S.cur < S.sFrom || S.cur > S.sTo || (S.cur === S.sTo && S.sTo < S.chunks.length - 1)) fillStage();
-    S.ph = Math.max(0, Math.min(phrasesOf(S.cur).length - 1, S.ph));
-    let now = null;
-    for (const l of S.lines) {
-      const isNow = l.c === S.cur && l.p === S.ph;
-      l.el.classList.toggle('now', isNow);
-      l.el.classList.toggle('same', l.c === S.cur && !isNow);
-      l.el.classList.toggle('past', l.c < S.cur || (l.c === S.cur && l.p < S.ph));
-      if (isNow) now = l;
+  function headerFor(i) {
+    const c = S.chunks[i];
+    if (c.kind !== 'text') return 'Code · not timed';
+    const g = groupOf(i);
+    if (g) return 'Sentence ' + (g[0] + 1) + '  ·  part ' + (c.part + 1) + ' of ' + c.parts;
+    const w = c.where;
+    return w[2] > 1 ? 'Sentence ' + (i + 1) + '  ·  ¶' + w[0] + ' · ' + w[1] + ' of ' + w[2] : 'Sentence ' + (i + 1) + '  ·  ¶' + w[0];
+  }
+  function timeLeft() {
+    if (!S.suffix) { S.suffix = new Array(S.chunks.length + 1).fill(0); for (let j = S.chunks.length - 1; j >= 0; j--) S.suffix[j] = S.suffix[j + 1] + (S.chunks[j].words || 0); }
+    const w = S.suffix[Math.max(0, S.cur)];
+    let wpm = 230;
+    try { if (S.tracker.ready) { const x = S.tracker.wpm(); if (x > 90 && x < 600) wpm = x; } } catch (e) { /* keep the usual pace */ }
+    if (!w) return '';
+    return '· ' + Math.max(1, Math.round(w / wpm)) + (S.cur < 0 ? ' min read' : ' min left');
+  }
+  const cardEl = () => (S.cur < 0 ? S.h1 : S.grp.length ? S.grp[0] : S.chunks[S.cur].el);
+  /** The dot on the line sits beside the card; the line is filled down to it. Offsets, not screen positions: the card may still be sliding in. */
+  function placeDot() {
+    if (!S || !isThread()) return;
+    const card = cardEl();
+    let y = 0;
+    for (let n = card; n && n !== col; n = n.offsetParent) y += n.offsetTop;
+    y = Math.round(y + (card === S.h1 ? 22 : 12));
+    S.dot.style.top = y + 'px'; S.fill.style.height = (y + 7) + 'px';
+  }
+  function paintThread() {
+    if (S.nextEl) { S.nextEl.classList.remove('is-next'); S.nextEl = null; }
+    for (const e of S.grp) e.classList.remove('grp', 'grp-first', 'grp-last');
+    S.grp = [];
+    if (!isThread()) return;
+    const i = S.cur, g = i < 0 ? null : groupOf(i);
+    if (g) {
+      for (let j = g[0]; j <= g[1]; j++) { S.chunks[j].el.classList.add('grp'); S.grp.push(S.chunks[j].el); }
+      S.chunks[g[0]].el.classList.add('grp-first'); S.chunks[g[1]].el.classList.add('grp-last');
     }
-    if (now) stageCol.style.transform = 'translateY(' + Math.round(stage.clientHeight * 0.33 - now.el.offsetTop) + 'px)';
+    const nx = S.chunks[(g ? g[1] : i) + 1];
+    if (nx) { nx.el.classList.add('is-next'); S.nextEl = nx.el; }
+    if (i >= 0) (g ? S.chunks[g[0]].el : S.chunks[i].el).dataset.hd = headerFor(i);
+    try { // pink dots where the pace stopped following the text, as the model now sees it
+      const T = S.tracker;
+      if (T.ready) { const s = T.compute(); for (let j = Math.max(0, i - 30); j <= Math.min(i, s.N - 1); j++) { const ob = T.obs[j]; S.chunks[j].el.classList.toggle('is-off', !!ob && ob.kind === 'read' && s.smoothed[j] >= T.o.offAt); } }
+    } catch (e) { /* no record yet */ }
+    for (const h of S.heads) h.el.classList.toggle('ahead', h.at > i);
+    placeDot();
   }
   function scrollToCur() {
     if (!S) return;
     if (S.cur < 0) { page.scrollTop = 0; return; }
-    const r = S.chunks[S.cur].el.getBoundingClientRect(), pr = page.getBoundingClientRect();
-    const top = page.scrollTop + (r.top - pr.top) - page.clientHeight * 0.28;
+    const card = isThread() ? cardEl() : S.chunks[S.cur].el;
+    const r = card.getBoundingClientRect(), pr = page.getBoundingClientRect();
+    let top = page.scrollTop + (r.top - pr.top) - page.clientHeight * 0.28;
+    if (isThread()) { // the card moves down the line; the page stays until it nears the bottom
+      const y = r.top - pr.top, h = page.clientHeight, eb = S.grp.length ? S.grp[S.grp.length - 1].getBoundingClientRect().bottom : r.bottom;
+      if (y >= h * 0.1 && y <= h * 0.52 && eb - pr.top <= h * 0.86) return;
+      top = page.scrollTop + y - h * 0.3;
+    }
     const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (page.scrollTo && !calm) page.scrollTo({ top: Math.max(0, top), behavior: 'smooth' }); else page.scrollTop = Math.max(0, top);
   }
-  function setCur(i, lastPhrase) { S.cur = i; S.ph = lastPhrase ? phrasesOf(i).length - 1 : 0; S.t0 = now(); S.away = false; paint(); scrollToCur(); }
+  function setCur(i) { S.cur = i; S.t0 = now(); S.away = false; paint(); scrollToCur(); }
   function record(kind) {
     const i = S.cur;
     if (i < 0 || S.timed.has(i)) return;
@@ -1192,11 +1477,6 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
     if (!S || !sheetEl.hidden) return;
     if (!panel.hidden) togglePanel(false);
     if (speaking) listenStop();
-    if (root.dataset.focus === '1') {                    // in focus, a step is a phrase; the sentence is timed as a whole when its last phrase is left
-      const n = phrasesOf(S.cur).length;
-      if (d > 0 && S.ph < n - 1) { S.ph++; click(880); paintStage(); return; }
-      if (d < 0 && S.ph > 0) { S.ph--; click(660); paintStage(); return; }
-    }
     if (d > 0) {
       const first = !S.timed.has(S.cur);
       record();
@@ -1204,7 +1484,7 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
       click(880);
       setCur(S.cur + 1);
       if (first && S.tracker.ready && S.tracker.flagNow() && S.cur - S.lastAsk > 8) ask();
-    } else if (S.cur >= 0) { click(660); setCur(S.cur - 1, root.dataset.focus === '1'); }
+    } else if (S.cur >= 0) { click(660); setCur(S.cur - 1); }
   }
   function jump(i) {
     if (!S || !sheetEl.hidden || i === S.cur) return;
@@ -1253,21 +1533,27 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
   let speaking = false, voiceJob = 0;
   const VKEY = 'still-reading-article:settings';
   const SIZES = [13, 14.6, 16.6, 17.9, 19, 20.8, 22.7, 25];      // the same eight steps as the Claude version
-  const voice = { name: '', rate: 1, size: 4, layout: 'flowing', sound: true, sweep: false, colours: true, hlSpeed: 0.7, follow: true, focus: !window.__srPlain /* tests written for the plain page */, short: false, wide: true, v: 2 };
+  const voice = { name: '', rate: 1, size: 4, layout: window.__srPlain ? 'flowing' : 'thread' /* __srPlain: tests written for the page layout */, sound: true, sweep: false, colours: true, hlSpeed: 0.7, follow: true, focus: false, short: false, wide: true, theme: '', accent: '', parts: true, v: 3 };
   // settings saved before the two smaller sizes and the still highlight became the start: move them over once
-  const takeSaved = (o) => { if (!o || typeof o !== 'object') return; if (!(o.v >= 2)) { o.size = (Number.isInteger(o.size) ? o.size : 2) + 2; o.sweep = false; o.v = 2; } Object.assign(voice, o); };
+  const takeSaved = (o) => { if (!o || typeof o !== 'object') return; if (!(o.v >= 2)) { o.size = (Number.isInteger(o.size) ? o.size : 2) + 2; o.sweep = false; o.v = 2; } if (!(o.v >= 3)) { if (o.layout !== 'stacked' && !window.__srPlain) o.layout = 'thread'; o.focus = false; o.v = 3; } Object.assign(voice, o); };
   const hlSpeed = () => { const x = Number(voice.hlSpeed); return x >= 0.3 && x <= 1.5 ? Math.round(x * 10) / 10 : 0.7; };
   const HUES = ['#FFE14D', '#9BE8B4', '#9AD4FF', '#FFC08A', '#D6B8FF'];      // highlighter colours that keep ink text readable; pink and strong blue mean other things here
+  const THEMES = [['paper', 'Paper', '#F5F6F7', '#15181D'], ['cream', 'Cream', '#F3EDE2', '#2B241B'], ['sage', 'Sage', '#E9EFEA', '#1C2A21'], ['mist', 'Mist', '#EAEFF6', '#17202C'], ['graphite', 'Graphite', '#121418', '#ECEEF1'], ['night', 'Night', '#050506', '#DDE1E7']];
+  const ACCENTS = [['ink', 'Ink', '#15181D'], ['sun', 'Sun', '#FFD93D'], ['apricot', 'Apricot', '#EE8546'], ['fern', 'Fern', '#2E8F5E'], ['mint', 'Mint', '#43CFA0'], ['lilac', 'Lilac', '#7B5CF0']];
+  const themeNow = () => (THEMES.some((t) => t[0] === voice.theme) ? voice.theme : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'graphite' : 'paper');
   const applySettings = () => {
     voice.size = Math.max(0, Math.min(SIZES.length - 1, Number.isInteger(voice.size) ? voice.size : 4));
+    const th = themeNow();
+    root.dataset.th = th; root.dataset.dark = th === 'graphite' || th === 'night' ? '1' : '0';
+    root.dataset.acc = ACCENTS.some((a) => a[0] === voice.accent) ? voice.accent : 'ink';
     root.dataset.focus = voice.focus !== false ? '1' : '0'; root.dataset.short = voice.short === true ? '1' : '0'; root.dataset.wide = voice.wide !== false ? '1' : '0';
-    root.style.setProperty('--size', SIZES[voice.size] + 'px'); root.dataset.layout = voice.layout === 'stacked' ? 'stacked' : 'flowing'; sound = voice.sound !== false;
+    root.style.setProperty('--size', SIZES[voice.size] + 'px'); root.dataset.layout = voice.layout === 'stacked' || voice.layout === 'flowing' ? voice.layout : 'thread'; sound = voice.sound !== false;
   };
   try {
     if (ext) ext.get(VKEY, (r) => { if (r && r[VKEY]) takeSaved(r[VKEY]); applySettings(); });
     else if (GMX && GMX.getValue) Promise.resolve(GMX.getValue(VKEY, '')).then((v) => { try { if (v) takeSaved(JSON.parse(v)); } catch (e) { /* keep the defaults */ } applySettings(); }, () => {});
   } catch (e) { /* keep the defaults */ }
-  const afterSettings = () => { if (S) { S.paintKey = ''; stageCol.textContent = ''; paint(); scrollToCur(); } };
+  const afterSettings = () => { if (S) { S.paintKey = ''; paint(); scrollToCur(); } };
   const saveVoice = () => { try { if (ext) ext.set({ [VKEY]: voice }); else if (GMX && GMX.setValue) GMX.setValue(VKEY, JSON.stringify(voice)); } catch (e) { /* this visit only */ } };
   const pageLang = () => (document.documentElement.lang || navigator.language || 'en').toLowerCase();
   // Phones ship several grades of voice. The names give them away: the natural-sounding ones say so, and the ones fetched over the network are usually better.
@@ -1287,8 +1573,17 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
     const seg = (id, text, run, pressed) => { const b = btn('seg', text, () => { run(); saveVoice(); applySettings(); afterSettings(); paintPanel(); }); b.id = id; if (pressed !== undefined) b.setAttribute('aria-pressed', String(pressed)); return b; };
     const down = seg('size-down', 'A−', () => { voice.size--; }); down.setAttribute('aria-label', 'Smaller text'); down.disabled = voice.size <= 0;
     const up = seg('size-up', 'A+', () => { voice.size++; }); up.setAttribute('aria-label', 'Larger text'); up.disabled = voice.size >= SIZES.length - 1;
+    const swatch = (cls, data, label, bg, ink, pressed, run) => { const b = btn('swt' + cls, '', () => { run(); saveVoice(); applySettings(); afterSettings(); paintPanel(); }); b.dataset[data[0]] = data[1]; b.setAttribute('aria-pressed', String(pressed)); b.style.setProperty('--sw', bg); if (ink) b.style.setProperty('--sw-ink', ink); const i = el('i', '', ink ? 'Aa' : ''); i.setAttribute('aria-hidden', 'true'); b.append(i, el('span', '', label)); return b; };
+    const group = (label, kids) => { const d = el('div', 'swatches'); d.setAttribute('role', 'group'); d.setAttribute('aria-label', label); d.append(...kids); return d; };
+    panel.appendChild(row('Theme', group('Theme', THEMES.map(([k, n, bg, ink]) => swatch('', ['th', k], n, bg, ink, themeNow() === k, () => { voice.theme = k; })))));
+    panel.appendChild(row('Accent', group('Accent', ACCENTS.map(([k, n, c]) => swatch(' c', ['acc', k], n, c, '', (root.dataset.acc || 'ink') === k, () => { voice.accent = k; })))));
     panel.appendChild(row('Text size', down, up));
-    panel.appendChild(row('Layout', seg('layout-flowing', 'Paragraphs', () => { voice.layout = 'flowing'; }, voice.layout !== 'stacked'), seg('layout-stacked', 'One sentence per line', () => { voice.layout = 'stacked'; }, voice.layout === 'stacked')));
+    const lay = root.dataset.layout;
+    panel.appendChild(row('Layout', seg('layout-thread', 'Thread', () => { voice.layout = 'thread'; }, lay === 'thread'), seg('layout-flowing', 'Paragraphs', () => { voice.layout = 'flowing'; }, lay === 'flowing'), seg('layout-stacked', 'One sentence per line', () => { voice.layout = 'stacked'; }, lay === 'stacked')));
+    if (lay === 'thread') {
+      panel.appendChild(row('Long sentences', seg('parts-split', 'Split into parts', () => { voice.parts = true; panel.dataset.partsNote = '1'; }, voice.parts !== false), seg('parts-whole', 'Keep whole', () => { voice.parts = false; panel.dataset.partsNote = '1'; }, voice.parts === false)));
+      if (panel.dataset.partsNote === '1') { const n = el('p', 'set-note', 'This applies from the next article you open.'); n.id = 'parts-note'; panel.appendChild(n); }
+    }
     if (canSpeak) {
       const sel = el('select'); sel.id = 'voice'; sel.setAttribute('aria-label', 'Voice');
       const opt = (v, t) => { const o = el('option', '', t); o.value = v; if (voice.name === v) o.selected = true; sel.appendChild(o); };
@@ -1302,7 +1597,8 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
       panel.appendChild(el('p', 'set-note', 'These are the voices this phone and browser offer. Claude\'s own voices only work inside Claude, so they cannot be used on other websites. For better ones on Android: Settings, then Text-to-speech output, then install voice data for your language.'));
     } else panel.appendChild(el('p', 'set-note', 'Reading aloud is not offered in this browser. Your phone can also read any screen aloud: on Android, Select to Speak under Accessibility; on an iPhone, Speak Screen.'));
     panel.appendChild(row('Reading aids', seg('aid-focus', 'Focus', () => { voice.focus = voice.focus === false; }, voice.focus !== false), seg('aid-short', 'Short lines', () => { voice.short = voice.short !== true; }, voice.short === true), seg('aid-wide', 'Wider spacing', () => { voice.wide = voice.wide === false; }, voice.wide !== false)));
-    { const hl = [seg('hl-sweep', 'Word by word', () => { voice.sweep = voice.sweep !== true; }, voice.sweep === true), seg('hl-colours', 'Changing colours', () => { voice.colours = voice.colours === false; }, voice.colours !== false)];
+    { const hl = [seg('hl-sweep', 'Word by word', () => { voice.sweep = voice.sweep !== true; }, voice.sweep === true)];
+      if (root.dataset.layout !== 'thread') hl.push(seg('hl-colours', 'Changing colours', () => { voice.colours = voice.colours === false; }, voice.colours !== false)); // in the thread the accent marks your place
       if (canSpeak) hl.push(seg('hl-voice', 'Follow the voice', () => { voice.follow = voice.follow === false; }, voice.follow !== false));
       panel.appendChild(row('Highlight', ...hl)); }
     { const v = hlSpeed();
@@ -1332,23 +1628,12 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
       if (!S.voiceWords) { S.voiceWords = true; paint(); }                    // this voice reports its words: follow them instead of a timer
       const share = (Number(ev && ev.charIndex) || 0) / Math.max(1, S.chunks[i].text.length);
       { const ws = S.chunks[i].el.querySelectorAll('.w'); let seen = 0; const total = S.chunks[i].text.length; for (const w of ws) { w.classList.toggle('said', seen <= share * total + 0.5); seen += w.textContent.length; } }
-      for (const t of S.phTimers) clearTimeout(t); S.phTimers = [];
-      const ps = phrasesOf(i); let seenP = 0, at = 0;
-      for (let k = 0; k < ps.length; k++) { if (seenP <= share * S.chunks[i].text.length + 0.5) at = k; seenP += ps[k].length + 1; }
-      if (at !== S.ph) { S.ph = at; paintStage(); }
     };
-    // until this voice is known to report its words, move through the phrases at its speaking pace
-    for (const t of S.phTimers) clearTimeout(t); S.phTimers = [];
-    if (voice.follow !== false && !S.voiceWords) {
-      const text = i < 0 ? S.a.title : S.chunks[i].text; const ps = phrasesOf(i);
-      const ms = (text.split(/\s+/).length / (170 * (voice.rate || 1))) * 60000; let before = 0;
-      ps.forEach((p, k) => { if (k) S.phTimers.push(setTimeout(() => { if (speaking && job === voiceJob && S && S.cur === i) { S.ph = k; paintStage(); } }, ms * before / Math.max(1, text.length))); before += p.length + 1; });
-    }
     u.onend = () => { if (speaking && job === voiceJob) speakFrom(i + 1); };
     u.onerror = () => { if (job === voiceJob) listenStop(); };
     try { synth().speak(u); } catch (e) { listenStop(); }
   }
-  function listenStop() { speaking = false; voiceJob++; if (S) { for (const t of S.phTimers) clearTimeout(t); S.phTimers = []; } try { synth().cancel(); } catch (e) { /* nothing to stop */ } if (S) { S.t0 = now(); if (S.cur >= 0 && !S.timed.has(S.cur)) { S.timed.add(S.cur); S.tracker.record(S.cur, 0, 'skip'); } paint(); } }
+  function listenStop() { speaking = false; voiceJob++; try { synth().cancel(); } catch (e) { /* nothing to stop */ } if (S) { S.t0 = now(); if (S.cur >= 0 && !S.timed.has(S.cur)) { S.timed.add(S.cur); S.tracker.record(S.cur, 0, 'skip'); } paint(); } }
   function listenToggle() { if (!S || !canSpeak || !sheetEl.hidden) return; if (speaking) return listenStop(); speaking = true; S.paintKey = ''; paint(); speakFrom(S.cur); }
   function ask() {
     S.asked++; S.lastAsk = S.cur;
@@ -1491,6 +1776,7 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
   function open() {
     art = extract();
     if (!longEnough(art)) return false;
+    applySettings(); // the layout decides how long sentences are cut
     S = build(art);
     hold(); applySettings(); togglePanel(false);
     root.hidden = false; launch.hidden = true;
@@ -1533,8 +1819,8 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
   setTimeout(offer, 1500);                              // pages that fill in their text a moment after loading
   setInterval(mount, 1000);                             // sites that change the address without loading a new page
   window.__srArticle = {
-    shadow, open, close, offer, extract, phrases,
+    shadow, open, close, offer, extract,
     step, jump, listenToggle, voice: () => voice,
-    state: () => (S ? { open: !root.hidden, cur: S.cur, n: S.chunks.length, paras: S.paras.length, asked: S.asked, sheet: !sheetEl.hidden, done: S.done, clicks, sound, hue: S.hue, ph: S.ph, phrases: phrasesOf(S.cur).length, settings: Object.assign({}, voice), sent: S.sent || 0, title: S.a.title, speaking, marks: S.marks.size, heads: S.heads.length, drifted: S.drifted, answered: S.answered || 0 } : { open: false, offered: !launch.hidden, clicks }),
+    state: () => (S ? { open: !root.hidden, cur: S.cur, n: S.chunks.length, paras: S.paras.length, asked: S.asked, sheet: !sheetEl.hidden, done: S.done, clicks, sound, hue: S.hue, layout: root.dataset.layout, theme: root.dataset.th, accent: root.dataset.acc, grp: S.grp.length, settings: Object.assign({}, voice), sent: S.sent || 0, title: S.a.title, speaking, marks: S.marks.size, heads: S.heads.length, drifted: S.drifted, answered: S.answered || 0 } : { open: false, offered: !launch.hidden, clicks }),
   };
 })();

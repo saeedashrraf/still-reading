@@ -164,22 +164,27 @@
   }
 
   function chunkParagraph(par, o) {
-    let parts = [];
-    for (const s of splitSentences(par)) parts.push(...splitLong(s, o.maxWords));
+    const parts = [];
+    let sid = 0;
+    for (const s of splitSentences(par)) { // each piece remembers its sentence, so a reader can show a long sentence's parts together
+      const ps = splitLong(s, o.maxWords);
+      ps.forEach((t, k) => parts.push({ t, sid, k, n: ps.length }));
+      sid++;
+    }
     // Merge very short sentences into a neighbour so every step carries a usable amount of reading.
     const merged = [];
     for (let i = 0; i < parts.length; i++) {
       const s = parts[i];
       const prev = merged[merged.length - 1];
-      if (prev !== undefined && wordCount(prev) < o.minWords && wordCount(prev) + wordCount(s) <= o.maxWords) {
-        merged[merged.length - 1] = prev + ' ' + s;
+      if (prev !== undefined && wordCount(prev.t) < o.minWords && wordCount(prev.t) + wordCount(s.t) <= o.maxWords) {
+        merged[merged.length - 1] = { t: prev.t + ' ' + s.t, sid: s.sid, k: s.k, n: s.n };
       } else merged.push(s);
     }
     if (merged.length > 1) {
       const last = merged[merged.length - 1];
       const before = merged[merged.length - 2];
-      if (wordCount(last) < o.minWords && wordCount(before) + wordCount(last) <= o.maxWords) {
-        merged.splice(merged.length - 2, 2, before + ' ' + last);
+      if (wordCount(last.t) < o.minWords && wordCount(before.t) + wordCount(last.t) <= o.maxWords) {
+        merged.splice(merged.length - 2, 2, { t: before.t + ' ' + last.t, sid: before.sid, k: before.k, n: before.n });
       }
     }
     return merged;
@@ -199,10 +204,11 @@
         b.chunks.push(chunks.length - 1);
         return;
       }
-      for (const t of chunkParagraph(stripLinks(b.text), o)) {
+      for (const p of chunkParagraph(stripLinks(b.text), o)) {
+        const t = p.t;
         const m = measure(t);
         if (!m.words) continue;
-        chunks.push({ i: chunks.length, para: bi, text: t, words: m.words, load: m.load, kind: 'text' });
+        chunks.push({ i: chunks.length, para: bi, text: t, words: m.words, load: m.load, kind: 'text', sent: bi + '.' + p.sid, part: p.k, parts: p.n });
         b.chunks.push(chunks.length - 1);
       }
     });
@@ -859,7 +865,7 @@
   }
 
   return {
-    splitParagraphs, splitSentences, tokenize, measure, segment, parse, parseBlocks, parseFigure, paperFromPages, paperText, stripCitations,
+    splitParagraphs, splitSentences, splitLong, tokenize, measure, segment, parse, parseBlocks, parseFigure, paperFromPages, paperText, stripCitations,
     median, mulberry32, hashString, Tracker, DEFAULTS, simulateTimes,
     expectedSeconds, wordBudget, fmtClock, dayStamp, slug, notesFilename, notesMarkdown, allNotesMarkdown,
     measuredProfile, pickQuizTargets,

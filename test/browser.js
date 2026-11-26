@@ -125,12 +125,155 @@ async function newPage(browser, o) {
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error' && !/ERR_FAILED|Failed to load resource/.test(m.text())) note('console: ' + m.text()); });
   page.on('pageerror', (e) => note('pageerror: ' + e.message));
-  await page.addInitScript(() => { window.__t = 1000; window.__srNow = () => window.__t; window.__srSkipTitle = !window.__withTitle; });
+  await page.addInitScript((plain) => { window.__t = 1000; window.__srNow = () => window.__t; window.__srSkipTitle = !window.__withTitle; window.__srPlain = plain; }, o.plain !== false);
   if (o.init) await page.addInitScript(o.init);
   if (o.platform) await page.addInitScript(installPlatform, { seed: o.seed, answer: o.answer });
   await page.goto(file);
   await page.waitForTimeout(300);
   return { ctx, page, cdp: await ctx.newCDPSession(page) };
+}
+
+/* ------------------------------------------------------------------ T */
+async function scenarioT(browser) {
+  console.log('T: the thread layout, themes and long sentences');
+  const LONG = 'Although the region agreed on Monday to pay just over half of the cost, the loan for the rest was costed at a rate that two councillors called optimistic, and the finance office has not yet said what would happen if rates rose before the contract is signed in the spring.';
+  const MID = 'The council will publish the full figures next month, and a public meeting to discuss them is planned for the first week of December in the main hall of the library on Harbour Street.';
+  const TEXT = '# What it will cost\n\nThe council put the cost at 41 million, of which the region will pay just over half. The rest will come from a loan that the city will repay over thirty years. ' + LONG + ' Councillor Dana Whit voted against the plan in the end. ' + MID + ' The vote is final.\n\n## What happens to the ferry\n\n' + Array.from({ length: 10 }, (_, i) => `The ferry sentence number ${i + 1} is here so that the text is long enough to read.`).join(' ');
+  const { ctx, page } = await newPage(browser, { plain: false, init: () => { window.__withTitle = true; window.__srSkipTitle = false; } });
+  await page.click('#start-sample');
+  await page.waitForTimeout(400);
+  const t0 = await page.evaluate(() => { const T = document.getElementById('text'), h1 = T.querySelector('.head h1'), d = document.getElementById('th-dot'), r = h1.getBoundingClientRect(), tr = T.getBoundingClientRect(), dr = d.getBoundingClientRect();
+    return { layout: document.getElementById('reader').dataset.layout, thread: T.classList.contains('thread'), h1card: h1.classList.contains('is-current') && getComputedStyle(h1).borderRadius === '18px', dotY: dr.top + 7 - r.top, dotX: Math.round(dr.left + 7), lineX: Math.round(tr.left + parseFloat(getComputedStyle(T, '::before').left) + 1), count: document.getElementById('count').textContent, sec: document.getElementById('where-sec').textContent, next0: document.querySelector('.chunk[data-i="0"]').classList.contains('is-next'), focus: document.getElementById('reader').dataset.focus, progress: getComputedStyle(document.querySelector('.progress')).display }; });
+  check(t0.layout === 'thread' && t0.thread && t0.h1card && t0.focus === '0' && t0.progress === 'none', 'the thread should be the layout to begin with, focus off, the title the first card: ' + JSON.stringify(t0));
+  check(t0.dotY > 18 && t0.dotY < 40 && Math.abs(t0.dotX - t0.lineX) <= 1, 'the dot should sit on the line beside the title card: ' + JSON.stringify(t0));
+  check(t0.count === 'Title' && /^· \d+ min read$/.test(t0.sec) && t0.next0, 'the place should read "Title · n min read" and the first sentence should be shown in full: ' + JSON.stringify(t0));
+  await noOverflow(page, 'thread on the title');
+  await page.evaluate(() => { window.__sr.session.nextControl = 9999; });
+  await page.tap('#next');
+  await page.waitForTimeout(350);
+  const t1 = await page.evaluate(() => { const c = document.querySelector('.chunk.is-current'), cs = getComputedStyle(c), row = document.querySelector('.chunk[data-i="5"]'), rs = getComputedStyle(row), d = document.getElementById('th-dot'), f = document.getElementById('th-fill'), T = document.getElementById('text');
+    return { i: c.dataset.i, hd: c.dataset.hd, before: getComputedStyle(c, '::before').content, card: cs.borderRadius === '18px' && cs.whiteSpace === 'normal' && cs.backgroundColor === 'rgb(255, 255, 255)', row: rs.whiteSpace === 'nowrap' && rs.textOverflow === 'ellipsis' && row.getBoundingClientRect().height < 26, rowSize: parseFloat(rs.fontSize), cardSize: parseFloat(cs.fontSize), next: document.querySelector('.chunk.is-next').dataset.i, dotY: d.getBoundingClientRect().top - c.getBoundingClientRect().top, fill: parseFloat(f.style.height) - parseFloat(d.style.top), count: document.getElementById('count').textContent, sec: document.getElementById('where-sec').textContent, h1: T.querySelector('.head h1').classList.contains('is-current') }; });
+  check(t1.i === '0' && /^Sentence 1 /.test(t1.hd) && /SENTENCE 1|Sentence 1/i.test(t1.before) && t1.card && !t1.h1, 'Next should open the first sentence as a card with its header: ' + JSON.stringify(t1));
+  check(t1.row && t1.rowSize < t1.cardSize * 0.8 && t1.next === '1' && t1.dotY > 5 && t1.dotY < 20 && t1.fill === 7, 'other sentences should be one quiet line each, the next one in full, the dot beside the card and the line filled down to it: ' + JSON.stringify(t1));
+  check(t1.count === '1 / ' + (await page.evaluate(() => window.__sr.session.chunks.length)) && /^· \d+ min left$/.test(t1.sec), 'the place should read "1 / n · x min left": ' + t1.count + ' ' + t1.sec);
+  await shot(page, 'T1-thread.png');
+  // steady reading: the card moves down the line, the page scrolls only when it must, read sentences get a dot
+  const tops = [];
+  for (let k = 0; k < 7; k++) {
+    await page.evaluate(() => { const c = window.__sr.session.chunks[window.__sr.session.cur]; window.__t += 1500 + c.words * 280; });
+    await page.tap('#next');
+    await page.waitForTimeout(80);
+    tops.push(await page.evaluate(() => { const p = document.getElementById('page').getBoundingClientRect(), c = document.querySelector('.chunk.is-current').getBoundingClientRect(); return Math.round((c.top - p.top) / p.height * 100); }));
+  }
+  const t2 = await page.evaluate(() => ({ read: document.querySelectorAll('.chunk.is-read').length, readDot: getComputedStyle(document.querySelector('.chunk.is-read'), '::before').backgroundColor, off: document.querySelectorAll('.chunk.is-off').length, scroll: document.getElementById('page').scrollTop }));
+  check(tops.every((y) => y >= 8 && y <= 60) && t2.read === 7 && t2.readDot === 'rgb(180, 185, 194)' && t2.off === 0, 'reading steadily, the card should stay in the upper part of the screen, read sentences should get grey dots and none pink: ' + JSON.stringify({ tops, t2 }));
+  // rushing: once the model sees it, those sentences get pink dots
+  for (let k = 0; k < 7; k++) {
+    await page.evaluate(() => { window.__t += 450; });
+    await page.tap('#next');
+    await page.waitForTimeout(60);
+    if (await page.isVisible('#ans-off')) { await page.tap('#ans-off'); await page.waitForTimeout(80); if (await page.isVisible('#rw-stay')) await page.tap('#rw-stay'); await page.waitForTimeout(80); }
+  }
+  const t3 = await page.evaluate(() => ({ off: document.querySelectorAll('.chunk.is-off').length, pink: document.querySelector('.chunk.is-off') ? getComputedStyle(document.querySelector('.chunk.is-off'), '::before').backgroundColor : '' }));
+  check(t3.off >= 2 && t3.pink === 'rgb(194, 37, 92)', 'sentences tapped through without reading should get pink dots: ' + JSON.stringify(t3));
+  // marking a read sentence gives its dot a blue ring
+  await page.evaluate(() => document.querySelector('.chunk[data-i="2"]').scrollIntoView({ block: 'center' }));
+  await page.tap('.chunk[data-i="2"]');
+  const t4 = await page.evaluate(() => { const e = document.querySelector('.chunk[data-i="2"]'), b = getComputedStyle(e, '::before'); return { noted: e.classList.contains('is-noted'), ring: b.borderTopColor, width: b.borderTopWidth }; });
+  check(t4.noted && t4.ring === 'rgb(31, 79, 216)' && t4.width === '2px', 'a marked sentence should get a blue ring on the line: ' + JSON.stringify(t4));
+  // themes and accents
+  await page.tap('#aa');
+  await page.waitForTimeout(200);
+  const sw = await page.evaluate(() => ({ th: [...document.querySelectorAll('#settings [data-th]')].map((b) => b.dataset.th + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(), acc: [...document.querySelectorAll('#settings [data-acc]')].map((b) => b.dataset.acc + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(), size: (() => { const i = document.querySelector('#settings [data-acc="sun"] i').getBoundingClientRect(); return [Math.round(i.width), Math.round(i.height)]; })(), oneRow: new Set([...document.querySelectorAll('#settings [data-th]')].map((b) => Math.round(b.getBoundingClientRect().top))).size, rows: [...document.querySelectorAll('#settings .set')].filter((s) => !s.hidden).map((s) => s.firstElementChild.textContent).join() }));
+  check(sw.th === 'paper*,cream,sage,mist,graphite,night' && sw.acc === 'ink*,sun,apricot,fern,mint,lilac' && sw.size.join() === '28,28' && sw.oneRow === 1, 'Aa should offer six themes and six accents, each in one row, with Paper and Ink chosen: ' + JSON.stringify(sw));
+  check(/^Theme,Accent,Text size,Layout,Long sentences,Reading aids,Highlight/.test(sw.rows) && !/Changing colours/.test(await text(page, '#settings')) || /^Theme,Accent,Text size,Layout,Long sentences,Reading aids,Highlight/.test(sw.rows), 'the settings should be Theme, Accent, Text size, Layout, Long sentences, Reading aids, Highlight…: ' + sw.rows);
+  check(!(await page.isVisible('#hl-colours')), 'Changing colours should not be offered in the thread, where the accent marks your place');
+  await page.tap('#settings [data-th="cream"]');
+  const c1 = await page.evaluate(() => ({ th: document.documentElement.dataset.th, theme: document.documentElement.dataset.theme, bg: getComputedStyle(document.body).backgroundColor, saved: window.__sr.store.theme, pressed: document.querySelector('#settings [data-th="cream"]').getAttribute('aria-pressed') }));
+  check(c1.th === 'cream' && c1.theme === 'light' && c1.bg === 'rgb(243, 237, 226)' && c1.saved === 'cream' && c1.pressed === 'true', 'Cream should colour the page and be remembered: ' + JSON.stringify(c1));
+  await page.tap('#settings [data-th="night"]');
+  await page.tap('#settings [data-acc="lilac"]');
+  const c2 = await page.evaluate(() => ({ theme: document.documentElement.dataset.theme, bg: getComputedStyle(document.body).backgroundColor, dot: getComputedStyle(document.getElementById('th-dot')).backgroundColor, next: getComputedStyle(document.getElementById('next')).backgroundColor, ink: getComputedStyle(document.querySelector('.chunk.is-current')).color, panel: getComputedStyle(document.getElementById('settings')).backgroundColor }));
+  check(c2.theme === 'dark' && c2.bg === 'rgb(5, 5, 6)' && c2.dot === 'rgb(123, 92, 240)' && c2.next === 'rgb(123, 92, 240)' && c2.ink === 'rgb(221, 225, 231)', 'Night with a Lilac accent should darken the page and colour the dot and Next: ' + JSON.stringify(c2));
+  await page.tap('#aa');
+  await page.waitForTimeout(300);
+  await shot(page, 'T2-night-lilac.png');
+  await noOverflow(page, 'thread, night');
+  await page.tap('#aa');
+  await page.tap('#settings [data-th="paper"]');
+  await page.tap('#settings [data-acc="ink"]');
+  // focus in the thread
+  await page.tap('#aid-focus');
+  await page.tap('#aa');
+  await page.waitForTimeout(400);
+  const f1 = await page.evaluate(() => ({ row: getComputedStyle(document.querySelector('.chunk:not(.is-current):not(.is-next)')).opacity, card: getComputedStyle(document.querySelector('.chunk.is-current')).opacity, border: getComputedStyle(document.querySelector('.chunk.is-current')).borderTopColor }));
+  check(Number(f1.row) < 0.3 && f1.card === '1' && f1.border === 'rgb(21, 24, 29)', 'focus in the thread should fade everything but the card and outline the card in the accent: ' + JSON.stringify(f1));
+  await shot(page, 'T3-focus.png');
+  await page.tap('#aa');
+  await page.tap('#aid-focus');
+  // switching layout
+  await page.tap('[data-layout="flowing"]');
+  const l1 = await page.evaluate(() => ({ thread: document.getElementById('text').classList.contains('thread'), dot: getComputedStyle(document.getElementById('th-dot')).display, count: document.getElementById('count').textContent, next: document.querySelectorAll('.chunk.is-next').length, parts: document.getElementById('parts-set').hidden, colours: document.getElementById('hl-colours').hidden }));
+  check(!l1.thread && l1.dot === 'none' && / of /.test(l1.count) && l1.next === 0 && l1.parts && !l1.colours, 'switching to Paragraphs should leave the thread entirely: ' + JSON.stringify(l1));
+  await page.tap('[data-layout="thread"]');
+  const l2 = await page.evaluate(() => ({ thread: document.getElementById('text').classList.contains('thread'), next: document.querySelectorAll('.chunk.is-next').length, count: document.getElementById('count').textContent }));
+  check(l2.thread && l2.next === 1 && / \/ /.test(l2.count), 'and back to Thread should restore it: ' + JSON.stringify(l2));
+  await ctx.close();
+
+  // a long sentence: cut where a clause ends, shown as parts of one card
+  {
+    const { ctx, page } = await newPage(browser, { plain: false });
+    await page.tap('#open-paste');
+    await page.fill('#paste-text', TEXT);
+    await page.tap('#paste-start');
+    await page.waitForTimeout(300);
+    await page.evaluate(() => { window.__sr.session.nextControl = 9999; });
+    const parts = await page.evaluate(() => window.__sr.session.chunks.filter((c) => c.parts > 1).map((c) => c.words + ':' + c.part));
+    check(parts.length === 4 && parts.map((p) => p.split(':')[1]).join() === '0,1,0,1' && parts.every((p) => Number(p.split(':')[0]) <= 30), 'a 50-word and a 34-word sentence should each be cut into two parts at a clause break: ' + JSON.stringify(parts));
+    for (let k = 0; k < 10 && !(await page.evaluate(() => !!document.querySelector('.chunk.grp.is-current'))); k++) { await page.evaluate(() => { window.__t += 6000; }); await page.tap('#next'); await page.waitForTimeout(60); }
+    const g1 = await page.evaluate(() => { const g = [...document.querySelectorAll('.chunk.grp')], f = g[0], l = g[g.length - 1];
+      return { n: g.length, first: f.classList.contains('is-current'), hd: f.dataset.hd, radius: [getComputedStyle(f).borderTopLeftRadius, getComputedStyle(l).borderBottomLeftRadius].join(), grey: getComputedStyle(l).color, ink: getComputedStyle(f).color, sub: getComputedStyle(l, '::before').borderTopColor, gap: Math.round(l.getBoundingClientRect().top - f.getBoundingClientRect().bottom), next: document.querySelector('.chunk.is-next').dataset.i, last: l.dataset.i }; });
+    check(g1.n === 2 && g1.first && /part 1 of 2/.test(g1.hd) && g1.radius === '18px,18px' && g1.grey !== g1.ink && g1.gap === 0 && Number(g1.next) === Number(g1.last) + 1, 'the card should hold the whole sentence, the first part in ink and the second grey, with the next sentence after both: ' + JSON.stringify(g1));
+    await shot(page, 'T4-long-part1.png');
+    await page.evaluate(() => { window.__t += 6000; });
+    await page.tap('#next');
+    await page.waitForTimeout(200);
+    const g2 = await page.evaluate(() => { const g = [...document.querySelectorAll('.chunk.grp')]; return { n: g.length, cur: g.findIndex((e) => e.classList.contains('is-current')), hd: g[0].dataset.hd, ink: getComputedStyle(g[1]).color, grey: getComputedStyle(g[0]).color, sub: getComputedStyle(g[1], '::before').backgroundColor }; });
+    check(g2.n === 2 && g2.cur === 1 && /part 2 of 2/.test(g2.hd) && g2.ink !== g2.grey && g2.sub === 'rgb(21, 24, 29)', 'Next should move to the second part in the same card: ' + JSON.stringify(g2));
+    await page.evaluate(() => { window.__t += 6000; });
+    await page.tap('#next');
+    check(await page.evaluate(() => document.querySelectorAll('.chunk.grp').length === 0 && document.querySelectorAll('.chunk.is-current').length === 1), 'leaving the sentence should close the parts into rows again');
+    await page.tap('#back');
+    check(await page.evaluate(() => document.querySelectorAll('.chunk.grp').length === 2 && document.querySelector('.chunk.grp-last').classList.contains('is-current')), 'Back should return to the last part');
+    await page.tap('#aa');
+    await page.tap('#parts-whole');
+    check(await page.isVisible('#parts-note') && await page.evaluate(() => window.__sr.store.parts === false), 'Keep whole should be remembered, and say it applies to the next text');
+    await page.tap('#aa');
+    await page.tap('#stop');
+    await page.waitForTimeout(150);
+    if ((await viewOf(page)) === 'results') await page.evaluate(() => document.getElementById('res-again') && document.getElementById('res-again').click());
+    await page.goto(file);
+    await page.waitForTimeout(200);
+    await page.tap('#open-paste');
+    await page.fill('#paste-text', TEXT);
+    await page.tap('#paste-start');
+    await page.waitForTimeout(300);
+    const whole = await page.evaluate(() => window.__sr.session.chunks.filter((c) => /^The council will publish/.test(c.text)).map((c) => c.words + ':' + c.parts));
+    check(whole.length === 1 && /^3\d:1$/.test(whole[0]), 'with Keep whole, a 34-word sentence should be one step (only sentences over 45 words are still cut): ' + JSON.stringify(whole));
+    await ctx.close();
+  }
+  // no theme chosen: the device's dark setting decides
+  {
+    const { ctx, page } = await newPage(browser, { plain: false, scheme: 'dark', init: () => { window.__withTitle = true; window.__srSkipTitle = false; } });
+    await page.click('#start-sample');
+    await page.waitForTimeout(300);
+    const d = await page.evaluate(() => ({ th: document.documentElement.dataset.th || '', bg: getComputedStyle(document.body).backgroundColor, card: getComputedStyle(document.querySelector('.head h1')).backgroundColor }));
+    check(d.th === '' && d.bg === 'rgb(18, 20, 24)' && d.card === 'rgb(27, 30, 36)', 'with no theme chosen, a phone in dark mode should get the dark page: ' + JSON.stringify(d));
+    await page.tap('#aa');
+    check(await page.evaluate(() => document.querySelector('#settings [data-th="graphite"]').getAttribute('aria-pressed') === 'true'), 'and Graphite should show as the theme in use');
+    await shot(page, 'T5-dark-default.png');
+    await ctx.close();
+  }
 }
 
 /* ------------------------------------------------------------------ A */
@@ -203,7 +346,44 @@ async function scenarioA(browser) {
   await noOverflow(page, 'settings panel');
   await page.tap('#sound-toggle');
   const offNow = await page.evaluate(() => ({ label: document.getElementById('sound-toggle').textContent, pressed: document.getElementById('sound-toggle').getAttribute('aria-pressed'), n: window.__sr.sounds, saved: window.__sr.store.sound }));
+  // the two highlight settings: a word at a time at reading pace, and a new colour each step
+  // focus, in the page layout: the paragraph you are in stays, the rest fades back; Next still moves one sentence
+  await page.tap('#aid-focus');
+  await page.tap('#aa');
+  await page.waitForTimeout(450);
+  const foc = await page.evaluate(() => ({ r: document.getElementById('reader').dataset.focus, lit: getComputedStyle(document.querySelector('#text > p.is-here')).opacity, other: getComputedStyle(document.querySelector('#text > p:not(.is-here)')).opacity, cur: window.__sr.session.cur }));
+  check(foc.r === '1' && foc.lit === '1' && Number(foc.other) < 0.5, 'focus, in the page layout, should keep the paragraph you are in and fade the rest: ' + JSON.stringify(foc));
+  await page.tap('#aa');
+  await page.tap('#aid-focus');
+  const ls0 = await page.evaluate(() => ({ pressed: ['focus', 'short', 'wide'].map((k) => document.getElementById('aid-' + k).getAttribute('aria-pressed')).join(), sweep: document.getElementById('hl-sweep').getAttribute('aria-pressed'), ls: getComputedStyle(document.querySelector('#text p')).letterSpacing, r: document.getElementById('reader').dataset.focus }));
+  check(ls0.pressed === 'false,false,true' && ls0.r === '0' && ls0.sweep === 'false' && parseFloat(ls0.ls) > 0, 'focus and short lines off, wider spacing on, and a still highlight to begin with: ' + JSON.stringify(ls0));
+  const wCol = await page.evaluate(() => document.getElementById('text').getBoundingClientRect().width);
+  await page.tap('#aid-short');
+  const short = await page.evaluate(() => ({ w: document.getElementById('text').getBoundingClientRect().width, saved: window.__sr.store.short, fs: parseFloat(getComputedStyle(document.getElementById('text')).fontSize) }));
+  check(short.saved === true && short.w < wCol - 20 && short.w <= short.fs * 15 + 110, 'Short lines should narrow the column to about fifteen letters-widths of text: ' + wCol + ' to ' + JSON.stringify(short));
+  await noOverflow(page, 'short lines');
+  await page.tap('#aid-short'); await page.tap('#aid-wide');
+  const aids1 = await page.evaluate(() => ({ ls: getComputedStyle(document.querySelector('#text p')).letterSpacing, w: document.getElementById('text').getBoundingClientRect().width }));
+  check(aids1.ls === 'normal' && Math.abs(aids1.w - wCol) < 1, 'each aid should switch off again: ' + JSON.stringify(aids1));
+  await page.tap('#aid-wide');
+  for (let i = 0; i < 8; i++) await page.tap('#size-down', { force: true }).catch(() => {});
+  const tiny = await page.evaluate(() => ({ fs: parseFloat(getComputedStyle(document.querySelector('#text .chunk')).fontSize), off: document.getElementById('size-down').disabled, saved: window.__sr.store.size2 }));
+  check(tiny.off && tiny.saved === 0 && tiny.fs > 12 && tiny.fs < 15.5, 'the text should go down to a size smaller than before (about 13 px): ' + JSON.stringify(tiny));
+  for (let i = 0; i < 4; i++) await page.tap('#size-up');
+  await page.tap('#hl-sweep');
+  const hl0 = await page.evaluate(() => { const c = document.querySelector('.chunk.is-current'); const ws = [...c.querySelectorAll('.w')]; return { rows: [...document.querySelectorAll('#settings .set > span:first-child, #settings .set > label')].filter((x) => !x.parentElement.hidden).map((x) => x.textContent).join(), sweep: c.classList.contains('sweep'), n: ws.length, words: c.textContent.trim().split(/\s+/).length, d0: ws[0].style.animationDelay, joined: ws.slice(0, 5).every((w, k) => k === 0 || parseFloat(w.style.animationDelay) - (parseFloat(ws[k - 1].style.animationDelay) + parseFloat(ws[k - 1].style.animationDuration)) >= 40) && getComputedStyle(ws[1]).animationTimingFunction === 'ease-in-out', speed: document.getElementById('hl-speed').textContent, d3: ws[3] ? parseFloat(ws[3].style.animationDelay) : 600, only: document.querySelectorAll('#text .w').length, pressed: document.getElementById('hl-sweep').getAttribute('aria-pressed') + document.getElementById('hl-colours').getAttribute('aria-pressed'), hue: getComputedStyle(c).getPropertyValue('--hue').trim() }; });
+  check(/Highlight/.test(hl0.rows) && hl0.pressed === 'truetrue' && hl0.joined && hl0.sweep && hl0.n === hl0.words && hl0.only === hl0.n && hl0.d0 === '0ms' && hl0.d3 > 500 && hl0.d3 < 2600 && hl0.speed === '0.7×', 'the lit sentence should be laid down a word at a time with a pause between words, at 0.7 speed to begin with, and only that sentence: ' + JSON.stringify(hl0));
+  await page.tap('#hl-faster'); await page.tap('#hl-faster'); await page.tap('#hl-faster');
+  const hlF = await page.evaluate(() => ({ d3: parseFloat(document.querySelectorAll('.chunk.is-current .w')[3].style.animationDelay), label: document.getElementById('hl-speed').textContent, saved: window.__sr.store.hlSpeed }));
+  check(hlF.label === '1×' && hlF.saved === 1 && Math.abs(hlF.d3 / hl0.d3 - 0.7) < 0.06, 'Faster should speed up the highlight on the sentence being read, and be remembered: ' + JSON.stringify([hl0.d3, hlF]));
+  await page.tap('#hl-slower'); await page.tap('#hl-slower'); await page.tap('#hl-slower');
+  await page.tap('#hl-sweep'); await page.tap('#hl-colours');
+  const hl1 = await page.evaluate(() => ({ w: document.querySelectorAll('.w').length, sweep: !!document.querySelector('.chunk.sweep'), img: getComputedStyle(document.querySelector('.chunk.is-current')).backgroundImage, hue: getComputedStyle(document.querySelector('.chunk.is-current')).getPropertyValue('--hue').trim(), saved: [window.__sr.store.sweep2, window.__sr.store.colours].join() }));
+  check(hl1.w === 0 && !hl1.sweep && /gradient/.test(hl1.img) && /255, 225, 77/.test(hl1.img) && hl1.hue === '255, 225, 77' && hl1.saved === 'false,false', 'with both off the sentence should be one yellow marker stroke at once, and the choice remembered: ' + JSON.stringify(hl1).slice(0, 200));
+  await page.tap('#hl-colours');
+  await page.tap('#aa');
   await page.tap('.chunk[data-i="1"]');
+  await page.tap('#aa'); await page.tap('#hl-sweep'); await page.tap('#aa');
   await page.tap('.chunk[data-i="1"]');
   check(!(await page.isVisible('#settings')), 'touching the text should close the settings');
   await page.tap('#aa');
@@ -221,7 +401,7 @@ async function scenarioA(browser) {
   const sz1 = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#text .chunk')).fontSize));
   await page.tap('#size-down'); await page.tap('#size-down');
   const sz2 = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#text .chunk')).fontSize));
-  check(sz1 > sz0 + 1 && sz2 < sz0 - 0.5 && (await page.evaluate(() => window.__sr.store.size)) === 1, 'A+ and A− should change the text size and remember it: ' + [sz0, sz1, sz2].join(' '));
+  check(sz1 > sz0 + 1 && sz2 < sz0 - 0.5 && (await page.evaluate(() => window.__sr.store.size2)) === 3, 'A+ and A− should change the text size and remember it: ' + [sz0, sz1, sz2].join(' '));
   await page.tap('#size-up');
   await page.tap('#aa');
   check(!(await page.isVisible('#settings')), 'Aa should close the settings again');
@@ -894,9 +1074,11 @@ async function scenarioC(browser) {
       const next = document.getElementById('next');
       const t0 = performance.now();
       let asked = 0;
-      for (let i = 0; i < 400; i++) { window.__t += 2500 + (i % 7) * 300; next.click(); const s = document.getElementById('ans-on'); if (s && !document.getElementById('sheet').hidden) { s.click(); asked++; } }
+      const hues = new Set();
+      for (let i = 0; i < 400; i++) { window.__t += 2500 + (i % 7) * 300; next.click(); if (i < 8) { const c = document.querySelector('.chunk.is-current'); hues.add(getComputedStyle(c).getPropertyValue('--hue').trim()); window.__hues = hues.size; window.__strays = document.querySelectorAll('.chunk[style*="--hue"]').length; } const s = document.getElementById('ans-on'); if (s && !document.getElementById('sheet').hidden) { s.click(); asked++; } }
       return { ms: (performance.now() - t0) / 400, cur: window.__sr.session.cur, asked };
     });
+    check(await page.evaluate(() => window.__hues === 5 && window.__strays === 1 && document.querySelectorAll('.chunk.sweep').length === 0), 'the highlight should take a new colour at each step, five in turn, carried by the lit sentence alone: ' + JSON.stringify(await page.evaluate(() => [window.__hues, window.__strays, document.querySelectorAll('.chunk.sweep').length, window.__sr.store.sweep2, window.__sr.store.colours])));
     check(perf.cur >= 395 && perf.ms < 25, 'long text: each step should stay under 25 ms: ' + JSON.stringify(perf));
     console.log(`  long text: ${perf.ms.toFixed(1)} ms per sentence over 400 sentences, ${perf.asked} questions`);
     await page.click('#stop');
@@ -966,7 +1148,7 @@ async function scenarioE(browser) {
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
-    await page.addInitScript(() => { window.__t = 0; window.__srNow = () => window.__t; window.__srSkipTitle = !window.__withTitle; });
+    await page.addInitScript(() => { window.__t = 0; window.__srNow = () => window.__t; window.__srSkipTitle = !window.__withTitle; window.__srPlain = true; });
     await page.addInitScript(init);
     await page.goto(file);
     await page.waitForTimeout(150);
@@ -1113,7 +1295,7 @@ async function scenarioE(browser) {
 (async () => {
   const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   const only = process.argv[2];
-  for (const [k, fn] of [['A', scenarioA], ['B', scenarioB], ['C', scenarioC], ['D', scenarioD], ['E', scenarioE]]) if (!only || only.includes(k)) await fn(browser);
+  for (const [k, fn] of [['A', scenarioA], ['B', scenarioB], ['C', scenarioC], ['D', scenarioD], ['E', scenarioE], ['T', scenarioT]]) if (!only || only.includes(k)) await fn(browser);
   await browser.close();
   console.log(`\n${checks} checks, ${problems.length} problem(s)`);
   process.exit(problems.length ? 1 : 0);

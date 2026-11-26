@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Still Reading? for X and Facebook
 // @namespace    still-reading
-// @version      0.19.0
+// @version      0.20.0
 // @description  Shows the X and Facebook feeds as a plain reading column, and asks when posts go by faster than they can be read.
 // @match        https://x.com/*
 // @match        https://twitter.com/*
@@ -105,6 +105,14 @@
       i++;
     }
     flush();
+    // Plain text has no heading marks. A short line standing alone, with no full stop, just before a real paragraph, is one.
+    for (let k = 0; k + 1 < blocks.length; k++) {
+      const b = blocks[k];
+      const nx = blocks[k + 1];
+      if (b.type !== 'p' || nx.type !== 'p' || nx.text.length < 120) continue;
+      const words = b.text.split(/\s+/).length;
+      if (b.text.length <= 64 && words >= 1 && words <= 9 && /^[\p{Lu}\d]/u.test(b.text) && !/[.!?,;:…]["'”’)]*$/.test(b.text) && !/[.!?]\s/.test(b.text)) blocks[k] = { type: 'h', level: 2, text: b.text };
+    }
     return blocks;
   }
 
@@ -178,22 +186,27 @@
   }
 
   function chunkParagraph(par, o) {
-    let parts = [];
-    for (const s of splitSentences(par)) parts.push(...splitLong(s, o.maxWords));
+    const parts = [];
+    let sid = 0;
+    for (const s of splitSentences(par)) { // each piece remembers its sentence, so a reader can show a long sentence's parts together
+      const ps = splitLong(s, o.maxWords);
+      ps.forEach((t, k) => parts.push({ t, sid, k, n: ps.length }));
+      sid++;
+    }
     // Merge very short sentences into a neighbour so every step carries a usable amount of reading.
     const merged = [];
     for (let i = 0; i < parts.length; i++) {
       const s = parts[i];
       const prev = merged[merged.length - 1];
-      if (prev !== undefined && wordCount(prev) < o.minWords && wordCount(prev) + wordCount(s) <= o.maxWords) {
-        merged[merged.length - 1] = prev + ' ' + s;
+      if (prev !== undefined && wordCount(prev.t) < o.minWords && wordCount(prev.t) + wordCount(s.t) <= o.maxWords) {
+        merged[merged.length - 1] = { t: prev.t + ' ' + s.t, sid: s.sid, k: s.k, n: s.n };
       } else merged.push(s);
     }
     if (merged.length > 1) {
       const last = merged[merged.length - 1];
       const before = merged[merged.length - 2];
-      if (wordCount(last) < o.minWords && wordCount(before) + wordCount(last) <= o.maxWords) {
-        merged.splice(merged.length - 2, 2, before + ' ' + last);
+      if (wordCount(last.t) < o.minWords && wordCount(before.t) + wordCount(last.t) <= o.maxWords) {
+        merged.splice(merged.length - 2, 2, { t: before.t + ' ' + last.t, sid: before.sid, k: before.k, n: before.n });
       }
     }
     return merged;
@@ -213,10 +226,11 @@
         b.chunks.push(chunks.length - 1);
         return;
       }
-      for (const t of chunkParagraph(stripLinks(b.text), o)) {
+      for (const p of chunkParagraph(stripLinks(b.text), o)) {
+        const t = p.t;
         const m = measure(t);
         if (!m.words) continue;
-        chunks.push({ i: chunks.length, para: bi, text: t, words: m.words, load: m.load, kind: 'text' });
+        chunks.push({ i: chunks.length, para: bi, text: t, words: m.words, load: m.load, kind: 'text', sent: bi + '.' + p.sid, part: p.k, parts: p.n });
         b.chunks.push(chunks.length - 1);
       }
     });
@@ -613,6 +627,192 @@
    * ------------------------------------------------------------------ */
 
   // Up to three: one from each off-rhythm stretch (at most two), the rest from followed sentences spread over the text.
+  /* ------------------------------------------------------------------ *
+   * A research paper from the text of a PDF.
+   * pages: [{ w, h, items: [{ s, x, y, h, w, eol }] }] in the order the PDF stores its text
+   * (x, y in points from the bottom left; h is the type size). Everything here is a rule of thumb
+   * about how papers are laid out. It reports what it left out, so the reader can be told.
+   * ------------------------------------------------------------------ */
+  const PAPER_HEADS = /^(abstract|summary|introduction|related work|background|preliminaries|methods?|methodology|materials and methods|experiments?|experimental setup|evaluation|results|results and discussion|discussion|general discussion|limitations|conclusions?|future work|acknowledge?ments?|references|bibliography|works cited|literature cited|appendix(?: [a-z])?|supplementary material)$/i;
+  const PAPER_REFS = /^(?:(?:\d{1,2}|[ivx]{1,4})\.?\s+)?(references|bibliography|works cited|literature cited|references and notes)$/i;
+  const NUMBERED_HEAD = /^(\d{1,2}(?:\.\d{1,2}){0,2})\.?\s+(\p{Lu}[^.!?]{1,78})$/u;
+  const CAPTION = /^(fig(?:ure)?\.?|table|tab\.|algorithm|listing)\s*\d+\s*[.:|]/i;
+  const SENT_END = /[.!?:]["'”’)\]]*$/;
+
+  // "(Smith et al., 2011; Mills and D'Mello, 2015)": every part names someone and ends in a year.
+  function isCitation(inner) {
+    return inner.split(';').every((part) => /^(?:(?:see|see also|e\.g\.,?|cf\.|also)\s+)*\p{Lu}[\p{L}'’.\- ]*(?:,| and| &| et al\.?)?[\p{L}'’.\-,& ]*[ ,](?:19|20)\d{2}[a-z]?(?:,\s*pp?\.\s*[\d–-]+)?$/u.test(part.trim()));
+  }
+  function stripCitations(text) {
+    let n = 0;
+    let out = text.replace(/\s*\[(?:\d{1,3}(?:\s*[-–,]\s*\d{1,3})*)\]/g, () => { n++; return ''; });
+    out = out.replace(/\s*\(([^()]{4,200})\)/g, (m, inner) => { if (isCitation(inner)) { n++; return ''; } return m; });
+    return { text: out.replace(/\s+([.,;:!?])/g, '$1').replace(/[,;](?=[,;.:!?])/g, '').replace(/ {2,}/g, ' '), n };
+  }
+
+  function paperFromPages(pages, opts) {
+    const o = Object.assign({ citations: true }, opts);
+    // 1. lines
+    const lines = [];
+    let marks = 0;
+    pages.forEach((pg, pi) => {
+      let cur = null;
+      const flush = () => {
+        if (cur) { cur.text = cur.text.replace(/\s+/g, ' ').trim(); if (cur.text) lines.push(cur); }
+        cur = null;
+      };
+      for (const it of pg.items || []) {
+        const str = String(it.s || '').normalize('NFKC').replace(/­/g, '');
+        if (cur && Math.abs(it.y - cur.y) > Math.max(2.5, cur.size * 0.5)) flush();
+        // a raised mark after a word: a footnote sign or a numbered citation
+        if (cur && str.trim() && (it.h || 0) < cur.size * 0.82 && it.y > cur.y + cur.size * 0.2 && /^[\d∗*†‡§¶,\s–-]+$/.test(str)) { marks++; if (it.eol) flush(); continue; }
+        if (str.trim()) {
+          if (!cur) cur = { page: pi, text: '', size: it.h || 10, y: it.y, x: it.x, end: it.x, rel: pg.h ? it.y / pg.h : 0.5 };
+          if (cur.text && !/\s$/.test(cur.text) && it.x - cur.end > cur.size * 0.18) cur.text += ' ';
+          cur.text += str;
+          cur.end = it.x + (it.w || 0);
+        } else if (cur && str && !/\s$/.test(cur.text)) cur.text += ' ';
+        if (it.eol) flush();
+      }
+      flush();
+    });
+    const stats = { pages: pages.length, refs: false, dropped: 0, notes: 0, cites: marks, chars: 0 };
+    if (!lines.length) return { title: '', sections: [], stats };
+    stats.chars = lines.reduce((a, l) => a + l.text.length, 0);
+
+    // 2. the size of body type, and the usual width of a full line
+    const bySize = new Map();
+    for (const l of lines) { const k = Math.round(l.size * 2) / 2; bySize.set(k, (bySize.get(k) || 0) + l.text.length); }
+    const body = Array.from(bySize.entries()).sort((a, b) => b[1] - a[1])[0][0];
+    const fullWidth = median(lines.filter((l) => Math.abs(l.size - body) < 0.6 && l.text.length > 30).map((l) => l.end - l.x)) || 200;
+
+    // 3. running heads, feet and page numbers: the same thing near an edge on several pages, or a bare number
+    const edge = (l) => l.rel > 0.86 || l.rel < 0.13;
+    const edgeKey = (l) => l.text.replace(/\d+/g, '#').toLowerCase();
+    const seen = new Map();
+    for (const l of lines) if (edge(l)) { const k = edgeKey(l); if (!seen.has(k)) seen.set(k, new Set()); seen.get(k).add(l.page); }
+    const pageNo = (l) => (l.rel > 0.85 || l.rel < 0.2) && /^(page\s+)?\d{1,4}(\s*(of|\/)\s*\d{1,4})?$/i.test(l.text);
+    const repeated = (l) => pageNo(l) || (edge(l) && seen.get(edgeKey(l)).size >= Math.min(3, Math.max(2, pages.length)));
+
+    // 4. the title: the largest type on the first page
+    const first = lines.filter((l) => l.page === 0 && !repeated(l));
+    const maxSize = first.reduce((a, l) => Math.max(a, l.size), 0);
+    const titleLines = maxSize >= body * 1.25 ? first.filter((l) => l.size >= maxSize - 0.6).slice(0, 4) : [];
+    const title = titleLines.map((l) => l.text).join(' ');
+    const titleSet = new Set(titleLines);
+
+    const headingOf = (l) => {
+      const t = l.text;
+      const words = t.split(' ').length;
+      if (CAPTION.test(t)) return null;
+      const bare = t.replace(/^(?:\d{1,2}(?:\.\d{1,2}){0,2}|[IVX]{1,4})\.?\s+/, '');
+      if (PAPER_HEADS.test(bare) && words <= 6) return { title: bare, level: /^\d{1,2}\.\d/.test(t) ? 2 : 1 };
+      const m = NUMBERED_HEAD.exec(t);
+      if (m && words <= 12 && (l.size >= body * 1.05 || (l.end - l.x) < fullWidth * 0.8)) return { title: m[2].trim(), level: m[1].includes('.') ? 2 : 1 };
+      if (l.size >= body * 1.12 && words <= 12 && t.length <= 90 && !SENT_END.test(t.replace(/:$/, '.')) === false) return null;
+      if (l.size >= body * 1.12 && words <= 12 && t.length <= 90 && /\p{L}{3}/u.test(t)) return { title: t, level: l.size >= body * 1.3 ? 1 : 2 };
+      return null;
+    };
+    const mathy = (t) => {
+      const solid = t.replace(/\s/g, '');
+      const letters = (solid.match(/\p{L}/gu) || []).length;
+      const toks = t.split(' ');
+      const nums = toks.filter((k) => /^[-+−(]?[\d.,%±]+\)?$/.test(k)).length;
+      const symbols = /[=<>±×÷∑∏∫≤≥≈≠∈→∂√^{}|\\]/.test(t);
+      const word = /\p{L}{4}/u.test(t);
+      return (solid.length < 70 && letters / solid.length < 0.55 && (symbols || !word)) || (toks.length >= 3 && nums / toks.length >= 0.5);
+    };
+
+    // 5. walk the lines: sections, paragraphs, and what is left out
+    const sections = [];
+    let parent = '';
+    let sec = { title: '', level: 1, paras: [] };
+    let para = null;       // { text, last }
+    let cap = null;        // a caption being collected: { text, last, size }
+    let held = [];         // captions that fell in the middle of a paragraph: they go after it
+    let started = false;   // false until the first heading: before it sit authors and addresses
+    const endCap = () => { if (cap) { if (para) held.push(cap.text); else sec.paras.push(cap.text); } cap = null; };
+    const endPara = () => { endCap(); if (para && para.text.trim()) sec.paras.push(para.text.trim()); para = null; for (const c of held) sec.paras.push(c); held = []; };
+    const endSec = () => { endPara(); if (sec.paras.length) sections.push(sec); };
+    const join = (acc, l) => {
+      if (/\p{Ll}-$/u.test(acc.text) && /^\p{Ll}/u.test(l.text)) acc.text = acc.text.slice(0, -1) + l.text; // a word broken across lines
+      else acc.text += ' ' + l.text;
+      acc.last = l;
+    };
+    const frontMatter = lines.some((l) => l.page <= 1 && !titleSet.has(l) && headingOf(l));
+    const live = lines.filter((l) => !repeated(l) && !titleSet.has(l));
+    for (let i = 0; i < live.length; i++) {
+      const l = live[i];
+      const inline = /^abstract\s*[.:—–-]+\s*(\S.*)$/i.exec(l.text);
+      if (inline && l.page === 0) { endSec(); started = true; parent = ''; sec = { title: 'Abstract', level: 1, paras: [] }; para = { text: inline[1], last: l }; continue; }
+      const h = headingOf(l);
+      if (h) {
+        if (PAPER_REFS.test(l.text) || /^(references|bibliography|works cited|literature cited)$/i.test(h.title)) { stats.refs = true; break; }
+        endSec();
+        started = true;
+        if (h.level === 1) parent = h.title;
+        sec = { title: h.level === 2 && parent ? parent + ': ' + h.title : h.title, name: h.title, parent: h.level === 2 ? parent : '', level: h.level, paras: [] };
+        continue;
+      }
+      if (!started && frontMatter) continue; // authors, addresses, dates
+      if (CAPTION.test(l.text)) { endCap(); cap = { text: l.text, last: l, size: l.size }; continue; }
+      if (cap) {
+        const below = l.page === cap.last.page && cap.last.y - l.y > 0 && cap.last.y - l.y < l.size * 1.7 && Math.abs(l.size - cap.size) < 0.4;
+        if (below && (!SENT_END.test(cap.text) || Math.abs(l.x - cap.last.x) < l.size * 0.6)) { join(cap, l); continue; }
+        endCap();
+      }
+      if (l.size <= body * 0.84) { stats.notes++; continue; }         // footnotes and other small print
+      const open = para && !SENT_END.test(para.text);
+      if (mathy(l.text)) { stats.dropped++; if (open && !/\[equation\]$/.test(para.text)) para.text += ' [equation]'; continue; } // an equation, or a row of a table
+      const next = live[i + 1];
+      if (!open && next && mathy(next.text) && !SENT_END.test(l.text) && l.text.split(' ').length <= 8) { stats.dropped++; continue; } // the header row of a table
+      // does this line start a new paragraph?
+      let fresh = !para;
+      if (para) {
+        const p = para.last;
+        const ended = SENT_END.test(para.text);
+        const short = (p.end - p.x) < fullWidth * 0.86;
+        const indent = l.x - p.x;
+        const sameCol = l.page === p.page && Math.abs(indent) < fullWidth * 0.5 && l.y < p.y;
+        if (ended && short) fresh = true;
+        else if (ended && sameCol && indent > l.size * 0.5 && indent < l.size * 4) fresh = true;
+        else if (ended && sameCol && p.y - l.y > l.size * 2.1) fresh = true;
+      }
+      if (fresh) { endPara(); para = { text: l.text, last: l }; } else join(para, l);
+    }
+    endSec();
+
+    // 6. tidy: citation marks out, empty sections out
+    const out = [];
+    for (const sc of sections) {
+      const paras = sc.paras.map((t) => {
+        if (!o.citations) return t;
+        const r = stripCitations(t);
+        stats.cites += r.n;
+        return r.text;
+      }).filter((t) => t.length > 1);
+      if (paras.length) out.push({ title: sc.title || (out.length ? '' : 'Opening'), name: sc.name || sc.title || '', parent: sc.parent || '', level: sc.level, text: paras.join('\n\n') });
+    }
+    return { title, sections: out, stats };
+  }
+  // The sections of a paper as one text the reader can open, with their headings.
+  // Sections under a shared heading keep it: "## Methods" once, then "### Participants", "### Model".
+  function paperText(sections) {
+    let open = '';
+    return sections.map((sc) => {
+      let head = '';
+      if (sc.level === 2 && sc.parent) {
+        if (sc.parent !== open) head += '## ' + sc.parent + '\n\n';
+        head += '### ' + (sc.name || sc.title) + '\n\n';
+        open = sc.parent;
+      } else {
+        if (sc.title) head = '## ' + sc.title + '\n\n';
+        open = sc.level === 1 ? sc.title : open;
+      }
+      return head + sc.text;
+    }).join('\n\n');
+  }
+
   // A figure arrives from Claude as JSON. Only a known shape with enough in it is drawn; anything else is refused.
   function parseFigure(raw) {
     if (typeof raw !== 'string') return null;
@@ -633,6 +833,24 @@
       if (o.kind === 'flow') return { kind: 'flow', title, items };
       const whole = str(o.whole, 60) || title;
       return whole ? { kind: 'parts', title, whole, items } : null;
+    }
+    if (o.kind === 'diagram') {
+      // Mermaid text. Only known kinds of diagram, and nothing that styles, links or scripts.
+      const code = String(typeof o.code === 'string' ? o.code : '').replace(/\r/g, '').split('\n')
+        .filter((ln) => !/^\s*%%/.test(ln) && !/^\s*(click|href|link|style|classDef|linkStyle)\b/i.test(ln)).join('\n').trim().slice(0, 4000);
+      const head = /^(sequenceDiagram|classDiagram|flowchart\s+(TD|TB|BT|LR|RL)|graph\s+(TD|TB|BT|LR|RL)|stateDiagram(-v2)?|erDiagram|mindmap|timeline|journey|gantt|pie|quadrantChart|xychart-beta|gitGraph|requirementDiagram|C4(Context|Container|Component)|sankey-beta|architecture-beta|block-beta|kanban|radar-beta|treemap-beta)(?![\w-])/.exec(code);
+      if (!head || code.split('\n').length < 2 || /<\s*(script|img|iframe|a\b|svg|foreignObject)|javascript:|\bon(click|load|error|mouse\w+|focus)\s*=/i.test(code)) return null;
+      return { kind: 'diagram', title, code, type: head[1].split(/\s|-/)[0] };
+    }
+    if (o.kind === 'table') {
+      const columns = (Array.isArray(o.columns) ? o.columns : []).map((c) => str(String(c), 40)).filter(Boolean).slice(0, 5);
+      const rows = (Array.isArray(o.rows) ? o.rows : []).filter((r) => Array.isArray(r)).map((r) => columns.map((_, k) => str(r[k] === undefined || r[k] === null ? '' : String(r[k]), 90))).filter((r) => r.some(Boolean)).slice(0, 8);
+      return columns.length >= 2 && rows.length >= 1 ? { kind: 'table', title, columns, rows } : null;
+    }
+    if (o.kind === 'bars') {
+      const items = (Array.isArray(o.items) ? o.items : []).map((x) => (x && typeof x === 'object' ? { label: str(x.label, 40), value: typeof x.value === 'number' ? x.value : Number.NaN } : null))
+        .filter((x) => x && x.label && Number.isFinite(x.value) && x.value >= 0).slice(0, 8);
+      return items.length >= 2 && items.some((x) => x.value > 0) ? { kind: 'bars', title, unit: str(o.unit, 16), items } : null;
     }
     if (o.kind === 'compare') {
       const sides = (Array.isArray(o.sides) ? o.sides : [])
@@ -669,7 +887,7 @@
   }
 
   return {
-    splitParagraphs, splitSentences, tokenize, measure, segment, parse, parseBlocks, parseFigure,
+    splitParagraphs, splitSentences, splitLong, tokenize, measure, segment, parse, parseBlocks, parseFigure, paperFromPages, paperText, stripCitations,
     median, mulberry32, hashString, Tracker, DEFAULTS, simulateTimes,
     expectedSeconds, wordBudget, fmtClock, dayStamp, slug, notesFilename, notesMarkdown, allNotesMarkdown,
     measuredProfile, pickQuizTargets,
