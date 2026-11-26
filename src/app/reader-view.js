@@ -7,6 +7,7 @@ import { jumpTo, setCurrent } from './session.js';
 import { applyLayout, applySize } from './settings.js';
 import { paintSweep } from './highlight.js';
 import { TH, cardEl, isThread, paintThread, timeLeft } from './thread.js';
+import { scrollTarget } from '../reader/thread.js';
 import { closePanels, paintHl, togglePanel } from './settings-panel.js';
 
 export const page = $('page');
@@ -134,16 +135,20 @@ export function scrollToCurrent() {
   if (!el) return;
   const pr = page.getBoundingClientRect();
   const er = el.getBoundingClientRect();
-  let target = page.scrollTop + (er.top - pr.top) - page.clientHeight * 0.26;
-  if (isThread()) {
-    // the card moves down the line, and the page only follows when the card nears the bottom (or has left the top)
-    const h = page.clientHeight,
-      top = er.top - pr.top;
-    const bottom =
-      (TH.group.length ? TH.group[TH.group.length - 1].getBoundingClientRect().bottom : er.bottom) - pr.top;
-    if (top >= h * 0.1 && top <= h * 0.52 && bottom <= h * 0.86) return;
-    target = page.scrollTop + top - h * 0.3;
-  }
+  const thread = isThread();
+  // in the thread the card moves down the line, and the page only follows when the card nears the bottom (or has
+  // left the top)
+  const target = scrollTarget({
+    thread,
+    scrollTop: page.scrollTop,
+    top: er.top - pr.top,
+    bottom: thread
+      ? (TH.group.length ? TH.group[TH.group.length - 1].getBoundingClientRect().bottom : er.bottom) - pr.top
+      : 0,
+    height: page.clientHeight,
+    lead: 0.26, // outside the thread the sentence goes a quarter down (the article reader: 0.28)
+  });
+  if (target === null) return;
   const topPos = app.S.cur === 0 && (app.S.onTitle || !app.S.title) ? 0 : Math.max(0, target);
   if (typeof page.scrollTo === 'function') page.scrollTo({ top: topPos, behavior: reduceMotion() ? 'auto' : 'smooth' });
   else page.scrollTop = topPos;

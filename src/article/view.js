@@ -2,6 +2,7 @@
  * reader runs), the article built into them (build(), which also makes the session object), paint(), which shows
  * where you are, and scrolling the current sentence into view. */
 import C from '../core/index.js';
+import { scrollTarget } from '../reader/thread.js';
 import { openHelp } from './help.js';
 import { HUES, paintWords } from './highlight.js';
 import { close, open } from './main.js';
@@ -179,16 +180,19 @@ export function scrollToCur() {
   }
   const r = (isThread() ? cardEl() : state.S.chunks[state.S.cur].el).getBoundingClientRect(),
     pr = page.getBoundingClientRect();
-  let top = page.scrollTop + (r.top - pr.top) - page.clientHeight * 0.28;
-  if (isThread()) {
-    // the card moves down the line, and the page only follows when the card nears the bottom (or has left the top)
-    const h = page.clientHeight,
-      y = r.top - pr.top,
-      g = state.S.th.group;
-    const bottom = (g.length ? g[g.length - 1].getBoundingClientRect().bottom : r.bottom) - pr.top;
-    if (y >= h * 0.1 && y <= h * 0.52 && bottom <= h * 0.86) return;
-    top = page.scrollTop + y - h * 0.3;
-  }
+  const thread = isThread(),
+    g = state.S.th.group;
+  // in the thread the card moves down the line, and the page only follows when the card nears the bottom (or has
+  // left the top)
+  const top = scrollTarget({
+    thread,
+    scrollTop: page.scrollTop,
+    top: r.top - pr.top,
+    bottom: thread ? (g.length ? g[g.length - 1].getBoundingClientRect().bottom : r.bottom) - pr.top : 0,
+    height: page.clientHeight,
+    lead: 0.28, // outside the thread the sentence goes a little over a quarter down (the Claude version: 0.26)
+  });
+  if (top === null) return;
   const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (page.scrollTo && !calm) page.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
   else page.scrollTop = Math.max(0, top);
