@@ -384,7 +384,7 @@
   }
 
   const SOURCE_NAME = { sample: 'Sample text', paste: 'Your text', ask: "Claude's answer", chat: 'From your chat', paper: 'Paper' };
-  const SIZES = [1.04, 1.12, 1.19, 1.3, 1.42, 1.56];
+  const SIZES = [0.82, 0.92, 1.04, 1.12, 1.19, 1.3, 1.42, 1.56]; // the first two were added later: 'size2' counts from the new start
   const CAPTION_RE = /^((?:Fig(?:ure)?\.?|Table|Tab\.|Algorithm|Listing)\s*\d+)\s*[.:|]\s*/i;
   let toc = []; // { text, level, first: index of the first sentence under it, el }
   // Sentence text as markup, with the gap an equation left shown as a small tag.
@@ -435,6 +435,7 @@
     });
     $('text').innerHTML = h;
     chunkEls = Array.from($('text').querySelectorAll('.chunk'));
+    sweepEl = null; hueEl = null;
     toc = toc.filter((e) => e.first >= 0);
     $('toc-btn').hidden = toc.length < 2;
     $('toc-list').innerHTML = toc.map((e, k) => `<li><button type="button" data-toc="${k}" class="${e.level === 3 ? 'l3' : ''}"><span>${inlineHTML(e.text)}</span><span></span></button></li>`).join('');
@@ -448,10 +449,14 @@
     $('text').classList.toggle('stacked', layout === 'stacked');
     for (const b of $('settings').querySelectorAll('[data-layout]')) b.setAttribute('aria-pressed', String(b.dataset.layout === layout));
   }
+  /* reading aids: focus (everything but the lit sentence fades), short lines, slightly wider spacing */
+  const aidOn = (k) => { const v = loadStore()[k]; return k === 'short' || (k === 'focus' && window.__srPlain) ? v === true : v !== false; }; // __srPlain: tests written for the plain page
+  function applyAids() { const r = $('reader'); for (const k of ['focus', 'short', 'wide']) r.dataset[k] = aidOn(k) ? '1' : '0'; }
   function applySize() {
     const st = loadStore();
-    const k = clamp(Number.isInteger(st.size) ? st.size : 2, 0, SIZES.length - 1);
+    const k = clamp(Number.isInteger(st.size2) ? st.size2 : (Number.isInteger(st.size) ? st.size : 2) + 2, 0, SIZES.length - 1);
     $('text').style.setProperty('--read-size', SIZES[k] + 'rem');
+    applyAids();
     $('size-down').disabled = k === 0;
     $('size-up').disabled = k === SIZES.length - 1;
     return k;
@@ -488,9 +493,135 @@
     else page.scrollTop = topPos;
   }
 
+  /* the highlight: laid down a word at a time at reading pace, and in a new colour each step. Both are settings. */
+  const HUES = ['255, 225, 77', '155, 232, 180', '154, 212, 255', '255, 192, 138', '214, 184, 255']; // pink and strong blue mean other things here
+  let sweepEl = null, sweepHTML = '', hueAt = -1, hueFor = '', hueEl = null;
+  const hlSpeed = () => { const x = Number(loadStore().hlSpeed); return x >= 0.3 && x <= 1.5 ? Math.round(x * 10) / 10 : 0.7; };
+  function paceMs() {
+    if (VOICE.on) return 60000 / (170 * rateNow());
+    let wpm = 230;
+    try { if (S.tracker && S.tracker.ready) { const x = S.tracker.wpm(); if (x > 90 && x < 600) wpm = x; } } catch (e) { /* keep the usual pace */ }
+    return 60000 / wpm;
+  }
+  /* phrases: a sentence cut where a reader would breathe, in pieces of similar length */
+  const JOIN = /^(and|or|but|nor|so|yet|that|which|who|whom|whose|when|where|while|because|although|though|if|unless|until|since|as|than|to|of|in|on|at|for|with|by|from|into|onto|about|after|before|through|over|under|between|against|during|without|within|across|per)$/i;
+  const WEAK = /^(the|a|an|this|that|these|those|its|his|her|their|our|your|my|is|are|was|were|be|been|has|have|had|will|would|can|could|may|might|must|should|not|no|very|more|most|also|just|about|some|any|each|every)$/i;   // words that should not end a line
+  const bare = (w) => w.replace(/[^A-Za-z']/g, '');
+  function phrases(text, max) {
+    const MAX = max || 22;
+    const words = String(text).split(/\s+/).filter(Boolean);
+    const out = []; let cur = [];
+    const len = (a) => a.join(' ').length;
+    const cut = () => {                                                        // close the line, but never on a word that leans on the next one
+      const carry = [];
+      while (cur.length > 1 && (WEAK.test(bare(cur[cur.length - 1])) || JOIN.test(bare(cur[cur.length - 1]))) && !/[,;:.!?]$/.test(cur[cur.length - 1])) carry.unshift(cur.pop());
+      out.push(cur.join(' ')); cur = carry;
+    };
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i]; const left = words.length - i;
+      if (cur.length && (len(cur) + 1 + w.length > MAX || (len(cur) >= 9 && left >= 2 && JOIN.test(bare(w))))) cut();
+      cur.push(w);
+      if (/[,;:—–)]["'”’]?$/.test(w) && len(cur) >= 7 && left > 2) { out.push(cur.join(' ')); cur = []; }
+    }
+    if (cur.length) { if (out.length && len(cur) < 6 && out[out.length - 1].length + 1 + len(cur) <= MAX + 6) out[out.length - 1] += ' ' + cur.join(' '); else out.push(cur.join(' ')); }
+    for (let i = 0; i < out.length && out.length > 1; i++) {                   // a very short line joins a neighbour
+      if (out[i].length >= 9) continue;
+      if (i > 0 && !/[,;:—–]$/.test(out[i - 1]) && out[i - 1].length + 1 + out[i].length <= MAX + 5) { out[i - 1] += ' ' + out[i]; out.splice(i, 1); i--; }
+      else if (i < out.length - 1 && !/[,;:—–]$/.test(out[i]) && out[i].length + 1 + out[i + 1].length <= MAX + 5) { out[i] += ' ' + out[i + 1]; out.splice(i + 1, 1); i--; }
+    }
+    return out.length ? out : [String(text)];
+  }
+
+  const stage = { lines: [], from: 0, to: -9, phr: new Map(), timers: [], doc: null };
+  const focusOn = () => $('reader').dataset.focus === '1';
+  const phraseKey = () => (S.onTitle && S.cur === 0 ? -1 : S.cur);
+  function phrasesOf(c) {
+    if (stage.doc !== S) { stage.doc = S; stage.phr = new Map(); stage.lines = []; stage.to = -9; $('stage-col').textContent = ''; }
+    if (!stage.phr.has(c)) stage.phr.set(c, c < 0 ? phrases(S.title || '') : S.chunks[c].kind === 'block' ? ['Code or a table: read it with focus off.'] : phrases(speakable(S.chunks[c].text)));
+    return stage.phr.get(c);
+  }
+  /** Focus: the screen goes to ink and the text is set as large lines, one phrase each. */
+  function fillStage() {
+    const col = $('stage-col'); col.textContent = ''; stage.lines = [];
+    stage.from = Math.max(S.title ? -1 : 0, S.cur - 40); stage.to = Math.min(S.chunks.length - 1, S.cur + 40);
+    for (let c = stage.from; c <= stage.to; c++) {
+      phrasesOf(c).forEach((t, p) => {
+        const d = document.createElement('div'); d.className = 'line' + (p === 0 ? ' first' : '') + (c < 0 ? ' ttl' : '');
+        const sp = document.createElement('span'); sp.textContent = t; d.appendChild(sp); col.appendChild(d); stage.lines.push({ el: d, c, p });
+      });
+    }
+  }
+  function paintStage() {
+    if (!S || !focusOn()) return;
+    const c = phraseKey();
+    phrasesOf(c);
+    if (!$('stage-col').firstChild || c < stage.from || c > stage.to || (c === stage.to && stage.to < S.chunks.length - 1)) fillStage();
+    S.ph = Math.max(0, Math.min(phrasesOf(c).length - 1, S.ph || 0));
+    $('stage').style.setProperty('--hue', loadStore().colours !== false ? HUES[Math.max(0, hueAt)] : HUES[0]);
+    $('stage').style.setProperty('--stage-size', getComputedStyle($('text')).getPropertyValue('--read-size') || '1.19rem');
+    let now = null;
+    for (const l of stage.lines) {
+      const isNow = l.c === c && l.p === S.ph;
+      l.el.classList.toggle('now', isNow); l.el.classList.toggle('same', l.c === c && !isNow); l.el.classList.toggle('past', l.c < c || (l.c === c && l.p < S.ph));
+      if (isNow) now = l;
+    }
+    if (now) $('stage-col').style.transform = 'translateY(' + Math.round($('stage').clientHeight * 0.33 - now.el.offsetTop) + 'px)';
+  }
+  /** While a voice reads and does not report its words, move through the phrases at its speaking pace. */
+  function phraseClock() {
+    for (const t of stage.timers) clearTimeout(t); stage.timers = [];
+    if (!S || !focusOn() || !VOICE.on || VOICE.words || loadStore().follow === false) return;
+    const c = phraseKey(); const ps = phrasesOf(c); const text = ps.join(' ');
+    const ms = (text.split(/\s+/).length / (170 * rateNow())) * 60000; let before = 0; const my = VOICE.token;
+    ps.forEach((p, k) => { if (k) stage.timers.push(setTimeout(() => { if (VOICE.on && my === VOICE.token && S && phraseKey() === c) { S.ph = k; paintStage(); } }, ms * before / Math.max(1, text.length))); before += p.length + 1; });
+  }
+  function syncStage() { paintStage(); phraseClock(); }
+  function paintSweep(i, onTitle) { paintSweep0(i, onTitle); syncStage(i, onTitle); }
+  function paintSweep0(i, onTitle) {
+    const st = loadStore();
+    const key = S.title + '|' + i + '|' + onTitle;
+    if (key !== hueFor) { hueFor = key; hueAt = (hueAt + 1) % HUES.length; }
+    const lit = onTitle ? $('text').querySelector('.head h1') : chunkEls[i];
+    if (hueEl && hueEl !== lit) hueEl.style.removeProperty('--hue');
+    if (lit) lit.style.setProperty('--hue', st.colours !== false ? HUES[hueAt] : HUES[0]);
+    hueEl = lit || null;
+    if (sweepEl) { if (sweepEl.isConnected && sweepEl.querySelector('.w')) sweepEl.innerHTML = sweepHTML; sweepEl.classList.remove('sweep', 'voiced'); sweepEl = null; }
+    const el = chunkEls[i];
+    $('text').classList.toggle('on-title', !!onTitle);
+    // while listening the highlight follows the voice: word by word as the device reports them, or timed at the voice's pace when it does not
+    const follow = VOICE.on && st.follow !== false;
+    const mode = follow ? (VOICE.words ? 'voice' : 'timed') : st.sweep2 === true ? 'sweep' : '';
+    if (onTitle || !el || el.tagName === 'PRE' || !mode || (mode !== 'voice' && reduceMotion())) return;
+    sweepHTML = el.innerHTML;
+    const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); const nodes = [];
+    while (tw.nextNode()) nodes.push(tw.currentNode);
+    const words = [];
+    for (const n of nodes) {
+      const frag = document.createDocumentFragment();
+      for (const p of n.nodeValue.match(/\S+\s*|\s+/g) || []) {
+        if (/\S/.test(p)) { const sp = document.createElement('span'); sp.className = 'w'; sp.textContent = p; words.push(sp); frag.appendChild(sp); } else frag.appendChild(document.createTextNode(p));
+      }
+      n.parentNode.replaceChild(frag, n);
+    }
+    sweepEl = el;
+    if (mode === 'voice') { el.classList.add('voiced'); return; }
+    const total = words.reduce((a, w) => a + w.textContent.length, 0) || 1; const gap = follow ? paceMs() : paceMs() / hlSpeed(); let at = 0;
+    // each word gets a slot as long as it takes to read (or say): the wipe takes the first part, the rest is a pause before the next word
+    for (const w of words) { const slot = gap * words.length * w.textContent.length / total; w.style.animationDelay = Math.round(at) + 'ms'; w.style.animationDuration = Math.max(60, Math.round(slot * (follow ? 0.9 : 0.6))) + 'ms'; at += slot; }
+    el.classList.add('sweep');
+  }
+  /** The voice has reached this share of the sentence: fill the words up to there. */
+  function markSaid(share) {
+    if (S && focusOn()) { for (const t of stage.timers) clearTimeout(t); stage.timers = []; const ps = phrasesOf(phraseKey()); const total = ps.join(' ').length; let seen = 0, at = 0; for (let k = 0; k < ps.length; k++) { if (seen <= share * total + 0.5) at = k; seen += ps[k].length + 1; } if (at !== S.ph) { S.ph = at; paintStage(); } }
+    if (!sweepEl || !sweepEl.classList.contains('voiced')) return;
+    const ws = sweepEl.querySelectorAll('.w'); let total = 0; for (const w of ws) total += w.textContent.length;
+    let seen = 0;
+    for (const w of ws) { w.classList.toggle('said', seen <= share * total + 0.5); seen += w.textContent.length; }
+  }
   function setCurrent(i) {
     const n = S.chunks.length;
     S.cur = i;
+    S.ph = S.phLast ? 999 : 0; S.phLast = false; // focus: start at the first phrase, or the last when stepping back
     S.away = document.hidden === true;
     const onTitle = !!S.onTitle && i === 0;
     if (!onTitle) S.onTitle = false;
@@ -500,6 +631,7 @@
     });
     const h1 = $('text').querySelector('.head h1');
     if (h1) h1.classList.toggle('is-current', onTitle);
+    paintSweep(i, onTitle);
     const was = $('text').querySelector('.is-here');
     const now = onTitle ? null : chunkEls[i] ? (chunkEls[i].tagName === 'PRE' ? chunkEls[i] : chunkEls[i].parentElement) : null;
     if (was && was !== now) was.classList.remove('is-here');
@@ -539,6 +671,7 @@
 
   function onNext() {
     if (!S || S.done || S.sheet) return;
+    if (focusOn() && !VOICE.on && (S.ph || 0) < phrasesOf(phraseKey()).length - 1) { S.ph = (S.ph || 0) + 1; SOUND.next(); paintStage(); return; } // in focus, a step is a phrase; the sentence is timed when its last phrase is left
     if (S.onTitle) { // from the title to the first sentence: nothing to time yet
       S.onTitle = false;
       if (!VOICE.on) SOUND.next();
@@ -568,6 +701,8 @@
 
   function onBack() {
     if (!S || S.done || S.sheet) return;
+    if (focusOn() && !VOICE.on && S.ph > 0) { S.ph--; SOUND.back(); paintStage(); return; }
+    if (focusOn() && !VOICE.on && (S.cur > 0 || (S.title && !S.onTitle))) S.phLast = true;
     if (S.cur === 0 && S.title && !S.onTitle) { // back from the first sentence to the title
       S.onTitle = true;
       if (!VOICE.on) SOUND.back();
@@ -676,7 +811,9 @@
     if (!titleFirst) heardUpTo(i);
     const which = voiceNow();
     const rate = rateNow();
+    if (which !== VOICE.wordsFor) { VOICE.wordsFor = which; VOICE.words = false; } // whether a voice reports its words is learned per voice
     if (which.startsWith('c:') && VOICE.tts) {
+      VOICE.words = false;
       // Claude's voice: a paragraph at a time, one line per sentence, so the highlight can follow
       const idx = [];
       for (let k = i; k < n && S.chunks[k].para === S.chunks[i].para && S.chunks[k].kind !== 'block'; k++) idx.push(k);
@@ -707,6 +844,11 @@
       const u = new U(texts[k]);
       u.rate = rate;
       if (v) { u.voice = v; u.lang = v.lang; }
+      if (k === texts.length - 1) u.onboundary = (ev) => {
+        if (my !== VOICE.token || !VOICE.on || !S || (ev && ev.name && ev.name !== 'word') || loadStore().follow === false) return;
+        if (!VOICE.words) { VOICE.words = true; paintSweep(S.cur, false); }
+        markSaid((Number(ev && ev.charIndex) || 0) / Math.max(1, texts[k].length));
+      };
       u.onend = () => { if (my !== VOICE.token || !VOICE.on) return; if (k + 1 < texts.length) sayNext(k + 1); else if (i + 1 >= n) listenEnd(); else speakFrom(i + 1); };
       u.onerror = (ev) => { if (my === VOICE.token && ev && ev.error !== 'interrupted' && ev.error !== 'canceled') listenStop('The device voice stopped.'); };
       try { sy.speak(u); } catch (e) { listenStop(); }
@@ -1363,6 +1505,28 @@
       return;
     }
     const store = loadStore();
+    if (b.id === 'hl-slower' || b.id === 'hl-faster') {
+      store.hlSpeed = Math.round(clamp(hlSpeed() + (b.id === 'hl-faster' ? 0.1 : -0.1), 0.3, 1.5) * 10) / 10;
+      saveStore(store);
+      paintHl();
+      paintSweep(S.cur, !!S.onTitle && S.cur === 0);
+      return;
+    }
+    if (b.id === 'aid-focus' || b.id === 'aid-short' || b.id === 'aid-wide') {
+      const k = b.id.slice(4);
+      store[k] = !aidOn(k);
+      saveStore(store);
+      applyAids(); paintHl(); syncStage(); scrollToCurrent();
+      return;
+    }
+    if (b.id === 'hl-sweep' || b.id === 'hl-colours' || b.id === 'hl-voice') {
+      const k = b.id === 'hl-sweep' ? 'sweep2' : b.id === 'hl-voice' ? 'follow' : 'colours';
+      store[k] = k === 'sweep2' ? store[k] !== true : store[k] === false;
+      saveStore(store);
+      paintHl();
+      paintSweep(S.cur, !!S.onTitle && S.cur === 0);
+      return;
+    }
     if (b.id === 'rate-down' || b.id === 'rate-up') {
       store.rate = Math.round(clamp(rateNow() + (b.id === 'rate-up' ? 0.1 : -0.1), 0.7, 1.5) * 10) / 10;
       saveStore(store);
@@ -1371,7 +1535,7 @@
       return;
     }
     if (b.id === 'size-down' || b.id === 'size-up') {
-      store.size = clamp(applySize() + (b.id === 'size-up' ? 1 : -1), 0, SIZES.length - 1);
+      store.size2 = clamp(applySize() + (b.id === 'size-up' ? 1 : -1), 0, SIZES.length - 1);
       saveStore(store);
       applySize();
       scrollToCurrent();
@@ -1383,7 +1547,9 @@
     scrollToCurrent();
   });
   const paintSound = () => { $('sound-toggle').setAttribute('aria-pressed', String(soundOn())); $('sound-toggle').textContent = soundOn() ? 'Sound on' : 'Sound off'; };
-  $('aa').addEventListener('click', () => { paintSound(); paintListen(); togglePanel('aa', 'settings'); });
+  const paintHl = () => { const st = loadStore(); $('hl-sweep').setAttribute('aria-pressed', String(st.sweep2 === true)); $('hl-voice').setAttribute('aria-pressed', String(st.follow !== false)); $('hl-voice').hidden = $('voice-set').hidden; for (const k of ['focus', 'short', 'wide']) $('aid-' + k).setAttribute('aria-pressed', String(aidOn(k))); $('hl-colours').setAttribute('aria-pressed', String(st.colours !== false)); const v = hlSpeed(); $('hl-speed').textContent = v + '×'; $('hl-slower').disabled = v <= 0.3 || st.sweep2 !== true; $('hl-faster').disabled = v >= 1.5 || st.sweep2 !== true; };
+  $('stage').addEventListener('click', () => onNext());
+  $('aa').addEventListener('click', () => { paintSound(); paintHl(); paintListen(); togglePanel('aa', 'settings'); });
   $('listen').addEventListener('click', listenToggle);
   $('voice').addEventListener('change', () => { loadStore().voice = $('voice').value; saveStore(); if (VOICE.on) speakFrom(S.cur); });
   try { const sy = synthOf(); if (sy && 'onvoiceschanged' in sy) sy.onvoiceschanged = () => paintListen(); } catch (e) { /* the list stays as it is */ }

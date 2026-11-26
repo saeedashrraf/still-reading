@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Still Reading? for X and Facebook
 // @namespace    still-reading
-// @version      0.9.0
+// @version      0.19.0
 // @description  Shows the X and Facebook feeds as a plain reading column, and asks when posts go by faster than they can be read.
 // @match        https://x.com/*
 // @match        https://twitter.com/*

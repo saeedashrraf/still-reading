@@ -8,15 +8,15 @@ const server = http.createServer((req, res) => {
   if (req.url.startsWith('/pic/')) { res.setHeader('content-type', 'image/svg+xml'); return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"><rect width="800" height="450" fill="#89a"/></svg>'); }
   res.setHeader('content-type', 'text/html');
   if (req.url.startsWith('/strict')) res.setHeader('content-security-policy', "default-src 'self'; style-src 'self'; script-src 'self' 'unsafe-inline'; require-trusted-types-for 'script'");
-  res.end(fs.readFileSync(path.join(__dirname, 'fixtures', req.url.startsWith('/shop') ? 'shop.html' : 'news.html')));
+  res.end(fs.readFileSync(path.join(__dirname, 'fixtures', req.url.startsWith('/shop') ? 'shop.html' : req.url.startsWith('/arch') ? 'arch.html' : 'news.html')));
 });
 (async () => {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = 'http://127.0.0.1:' + server.address().port;
   const src = fs.readFileSync(path.join(dir, 'article.js'), 'utf8');
   check(!/innerHTML|outerHTML|insertAdjacentHTML|eval\(|document\.write/.test(src), 'the script should build its page without HTML strings');
-  check((src.match(/https?:\/\/[a-z0-9.-]+/g) || []).every((u) => u === 'https://claude.ai'), 'the only address in the script should be claude.ai');
-  check(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(src), 'the script should not send anything itself');
+  check((src.match(/https?:\/\/[a-z0-9.-]+/g) || []).every((u) => u === 'https://claude.ai' || u === 'https://api.anthropic.com'), 'the only addresses in the script should be claude.ai and api.anthropic.com');
+  check((src.match(/fetch\(/g) || []).length === 1 && /fetch\(API,/.test(src) && !/XMLHttpRequest\(|sendBeacon|WebSocket/.test(src) && !/localStorage|sessionStorage|document\.cookie/.test(src), 'the script should send only to Anthropic, and keep nothing in the page\'s own storage');
   const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
   const cs = manifest.content_scripts.find((c) => c.js.includes('article.js'));
   check(cs && cs.js[0] === 'core.js' && cs.exclude_matches.some((m) => m.includes('x.com')) && cs.exclude_matches.some((m) => m.includes('claude.ai')), 'the manifest should load the article reader everywhere but the feed sites and Claude');
@@ -26,7 +26,7 @@ const server = http.createServer((req, res) => {
     const page = await ctx.newPage(); const errors = [];
     page.on('pageerror', (e) => errors.push(String(e))); page.on('console', (m) => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push(m.text()); });
     await page.goto(base + url);
-    await page.evaluate(() => { window.__t = 0; window.__srNow = () => window.__t; });
+    await page.evaluate(() => { window.__t = 0; window.__srNow = () => window.__t; window.__srPlain = true; });
     const before = errors.length;
     if (strict) { const c = await ctx.newCDPSession(page); for (const f of ['core.js', 'article.js']) { const r = await c.send('Runtime.evaluate', { expression: fs.readFileSync(path.join(dir, f), 'utf8') }); if (r.exceptionDetails) errors.push(f + ': ' + r.exceptionDetails.text); } }
     else { await page.addScriptTag({ path: path.join(dir, 'core.js') }); await page.addScriptTag({ path: path.join(dir, 'article.js') }); }
@@ -52,7 +52,7 @@ const server = http.createServer((req, res) => {
     await sh(page, (r) => r.querySelector('.launch').click());
     let s = await st(page);
     check(s.open && s.cur === -1 && s.n >= 18 && s.paras === 11, 'the reader should open on the title: ' + JSON.stringify(s));
-    check(await sh(page, (r) => r.querySelector('.band h1').classList.contains('is-current') && r.querySelector('.launch').hidden) && await page.evaluate(() => document.documentElement.style.overflow === 'hidden'), 'the title should be lit, the button hidden and the page behind held still');
+    check(await sh(page, (r) => { const h = r.querySelector('.band h1'), sp = h.querySelector('span'), q = sp.getBoundingClientRect(); return h.classList.contains('is-current') && sp.textContent === 'City council votes to rebuild the old harbour bridge' && q.height > 20 && q.top >= 0 && q.bottom < 400 && getComputedStyle(sp).backgroundColor === 'rgb(255, 225, 77)' && r.querySelector('.launch').hidden; }) && await page.evaluate(() => document.documentElement.style.overflow === 'hidden' && document.body.style.display === 'none'), 'the title should be lit, the button hidden and the page behind put away');
     check(await sh(page, (r) => r.querySelector('figure img').complete && r.querySelector('figure img').naturalWidth === 800 && r.querySelectorAll('.col h2').length === 2), 'the picture and headings should be drawn in the reader');
     await next(page, 3);
     s = await st(page);
@@ -98,10 +98,55 @@ const server = http.createServer((req, res) => {
     await sh(page, (r) => [...r.querySelectorAll('.card .btn')].find((b) => b.textContent === 'Back to the text').click());
     // sound, size, tapping a sentence, keys
     const c0 = (await st(page)).clicks;
-    await sh(page, (r) => [...r.querySelectorAll('.tab')].find((b) => /Sound/.test(b.textContent)).click());
-    check(!(await st(page)).sound && await sh(page, (r) => [...r.querySelectorAll('.tab')].some((b) => b.textContent === 'Sound off')), 'the sound tab should turn the clicks off');
     await sh(page, (r) => [...r.querySelectorAll('.tab')].find((b) => b.textContent === 'Aa').click());
-    check(await sh(page, (r) => r.querySelector('.root').dataset.size === '2' && getComputedStyle(r.querySelector('.para')).fontSize === '22px'), 'Aa should make the text larger');
+    check(await sh(page, (r) => !r.querySelector('.panel').hidden && (() => { const rows = [...r.querySelectorAll('.panel .set > span:first-child')].map((x) => x.textContent).join(); return rows === 'Text size,Layout,Voice,Reading aids,Highlight,Highlight speed,Clicks' || (rows === 'Text size,Layout,Reading aids,Highlight,Highlight speed,Clicks' && /Reading aloud is not offered/.test(r.querySelector('.set-note').textContent)); })()), 'Aa should open the same settings as the Claude version: text size, layout, voice or a note, clicks');
+    check(await sh(page, (r) => { const p = r.querySelector('.panel').getBoundingClientRect(); return p.left >= 0 && p.right <= 390; }), 'the settings should fit a phone');
+    await sh(page, (r) => r.querySelector('#sound-toggle').click());
+    check(!(await st(page)).sound && await sh(page, (r) => r.querySelector('#sound-toggle').textContent === 'Sound off' && r.querySelector('#sound-toggle').getAttribute('aria-pressed') === 'false'), 'Clicks should turn the sound off');
+    await sh(page, (r) => r.querySelector('#size-up').click());
+    check(await sh(page, (r) => getComputedStyle(r.querySelector('.para')).fontSize === '20.8px'), 'A+ should make the text one step larger');
+    for (let i = 0; i < 5; i++) await sh(page, (r) => r.querySelector('#size-up').click());
+    check(await sh(page, (r) => getComputedStyle(r.querySelector('.para')).fontSize === '25px' && r.querySelector('#size-up').disabled && !r.querySelector('#size-down').disabled), 'the size should stop at the largest step');
+    for (let i = 0; i < 9; i++) await sh(page, (r) => r.querySelector('#size-down').click());
+    check(await sh(page, (r) => getComputedStyle(r.querySelector('.para')).fontSize === '13px' && r.querySelector('#size-down').disabled), 'and go down to 13 px, two steps smaller than before');
+    for (let i = 0; i < 4; i++) await sh(page, (r) => r.querySelector('#size-up').click());
+    // reading aids
+    const colW = await sh(page, (r) => r.querySelector('.col').getBoundingClientRect().width);
+    await sh(page, (r) => r.querySelector('#aid-short').click());
+    check(await sh(page, (r) => r.querySelector('.col').getBoundingClientRect().width) < colW - 20 && await sh(page, (r) => r.querySelector('.col').getBoundingClientRect().width <= 19 * 15 + 80), 'Short lines should narrow the column to about fifteen letter-widths of text');
+    await sh(page, (r) => r.querySelector('#aid-short').click());
+    check(await sh(page, (r) => parseFloat(getComputedStyle(r.querySelector('.para')).letterSpacing) > 0 && r.querySelector('#aid-wide').getAttribute('aria-pressed') === 'true'), 'wider spacing should be on to begin with');
+    await sh(page, (r) => r.querySelector('#aid-wide').click());
+    check(await sh(page, (r) => getComputedStyle(r.querySelector('.para')).letterSpacing === 'normal'), 'and switch off');
+    await sh(page, (r) => r.querySelector('#aid-wide').click());
+    await sh(page, (r) => r.querySelector('#aid-focus').click());
+    await page.waitForTimeout(500);
+    await sh(page, (r) => [...r.querySelectorAll('.tab')].find((b) => b.textContent === 'Aa').click());
+    await page.waitForTimeout(700);
+    const fo = await sh(page, (r) => { const st = r.querySelector('.stage'), now = r.querySelectorAll('.line.now'), c = r.querySelector('.chunk.is-current'), q = now[0].getBoundingClientRect(), same = [...r.querySelectorAll('.line.now, .line.same')].map((l) => l.textContent); return { one: now.length, first: now[0].textContent, joined: same.join(' ') === c.textContent, n: same.length, longest: Math.max(...[...r.querySelectorAll('.line')].map((l) => l.textContent.length)), big: parseFloat(getComputedStyle(now[0]).fontSize) / parseFloat(getComputedStyle(c).fontSize), weight: getComputedStyle(now[0]).fontWeight, y: (q.top + q.bottom) / 2 / 844, left: q.left < 40, align: getComputedStyle(now[0]).textAlign, bg: getComputedStyle(st).backgroundColor, full: st.getBoundingClientRect().height === 844 && st.getBoundingClientRect().width === 390, ink: getComputedStyle(now[0]).color, mark: getComputedStyle(now[0].querySelector('span')).backgroundColor, dim: getComputedStyle(r.querySelector('.line:not(.now):not(.same):not(.past)')).color, right: Math.max(...[...r.querySelectorAll('.line span')].map((x) => x.getBoundingClientRect().right)) }; });
+    check(fo.one === 1 && fo.joined && fo.n >= 2 && fo.longest <= 30 && fo.first.length >= 6, 'Focus should set the text as phrases, one lit at a time, which together are exactly the sentence: ' + JSON.stringify(fo));
+    check(fo.bg === 'rgb(21, 24, 29)' && fo.full && fo.big >= 1.5 && Number(fo.weight) >= 700 && fo.y > 0.25 && fo.y < 0.45 && fo.left && (fo.align === 'start' || fo.align === 'left') && fo.ink === 'rgb(21, 24, 29)' && /^rgb\(\d/.test(fo.mark) && fo.mark !== fo.bg && /0\.14/.test(fo.dim) && fo.right <= 390 - 40, 'the stage should be the whole screen in ink, with large bold left-aligned lines, the lit phrase in ink on highlighter at a fixed height and the rest dimmed, clear of the edge tabs: ' + JSON.stringify(fo));
+    const f0 = await st(page);
+    await page.evaluate(() => window.__srArticle.step(1));
+    const f1 = await st(page);
+    check(f1.cur === f0.cur && f1.ph === f0.ph + 1 && f1.clicks === f0.clicks + 1 && await sh(page, (r) => r.querySelectorAll('.line.past.same').length === 1), 'in focus, Next should light the next phrase of the same sentence, with a click: ' + JSON.stringify([f0.ph, f1.ph, f1.phrases]));
+    await sh(page, (r) => r.querySelector('.stage').click());
+    check((await st(page)).ph === Math.min(f1.ph + 1, f1.phrases - 1) || (await st(page)).cur === f1.cur + 1, 'tapping the stage should step too');
+    for (let i = 0; i < 12 && (await st(page)).cur === f0.cur; i++) await page.evaluate(() => { window.__t += 1500; window.__srArticle.step(1); });
+    const f2 = await st(page);
+    check(f2.cur === f0.cur + 1 && f2.ph === 0, 'after the last phrase, Next should move to the first phrase of the next sentence: ' + JSON.stringify(f2).slice(0, 80));
+    await page.evaluate(() => window.__srArticle.step(-1));
+    const f3 = await st(page);
+    check(f3.cur === f0.cur && f3.ph === f3.phrases - 1, 'and Back from there should return to the last phrase of the sentence before');
+    for (let i = 0; i < 12 && (await st(page)).ph > 0; i++) await page.evaluate(() => window.__srArticle.step(-1));
+    await sh(page, (r) => [...r.querySelectorAll('.tab')].find((b) => b.textContent === 'Aa').click());
+    await sh(page, (r) => r.querySelector('#aid-focus').click());
+    check(await sh(page, (r) => getComputedStyle(r.querySelector('.stage')).display === 'none' && r.querySelector('.page').getBoundingClientRect().top === 0), 'and switch off, giving the page back');
+    await sh(page, (r) => r.querySelector('#layout-stacked').click());
+    check(await sh(page, (r) => r.querySelector('.root').dataset.layout === 'stacked' && getComputedStyle(r.querySelector('.chunk')).display === 'block' && r.querySelector('#layout-stacked').getAttribute('aria-pressed') === 'true'), 'One sentence per line should stack the sentences');
+    await sh(page, (r) => r.querySelector('#layout-flowing').click());
+    await sh(page, (r) => r.querySelector('.page').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+    check(await sh(page, (r) => r.querySelector('.panel').hidden), 'touching the text should close the settings');
     await sh(page, (r) => r.querySelectorAll('.chunk')[3].click());
     check((await st(page)).cur === 3, 'tapping a sentence should move the light to it');
     await page.keyboard.press('ArrowRight'); await page.keyboard.press(' '); await page.keyboard.press('ArrowLeft');
@@ -114,7 +159,7 @@ const server = http.createServer((req, res) => {
     s = await st(page);
     check(s.done && s.sheet && await sh(page, (r) => /reached the end/.test(r.querySelector('.card h2').textContent) && /guess from timing/.test(r.querySelector('.card p').textContent)), 'finishing should say how the read went, as a guess');
     await sh(page, (r) => r.querySelector('.card .btn.cta').click());
-    check(!(await st(page)).open && await page.evaluate(() => document.documentElement.style.overflow === '') && await sh(page, (r) => r.querySelector('.root').hidden && !r.querySelector('.launch').hidden), 'closing should give the page back as it was, with the Read button');
+    check(!(await st(page)).open && await page.evaluate(() => document.documentElement.style.overflow === '' && document.body.style.display === '' && document.querySelector('meta[name=viewport]').content === 'width=device-width,initial-scale=1') && await sh(page, (r) => r.querySelector('.root').hidden && !r.querySelector('.launch').hidden), 'closing should give the page back as it was, with the Read button');
     check(await page.evaluate(() => document.querySelector('article h1').textContent.startsWith('City council') && document.querySelectorAll('article p').length >= 9), 'the original page should be untouched');
     check(errors.length === 0, 'no errors: ' + errors.join(' / '));
   }
@@ -133,6 +178,169 @@ const server = http.createServer((req, res) => {
     const ok = await s.page.evaluate(() => !!window.__srArticle && window.__srArticle.open());
     check(ok && await sh(s.page, (r) => getComputedStyle(r.querySelector('.band')).backgroundColor === 'rgb(21, 24, 29)' && r.querySelectorAll('.chunk').length > 15), 'on a page with a strict content policy the reader should still open and be styled');
     check(s.before >= 1 && s.errors.length === s.before, 'on a strict page the reader should add no errors to the page\'s own: ' + s.errors.slice(s.before).join(' / '));
+  }
+  console.log('C. an archive copy: plain boxes, no paragraph tags, laid out for a desk');
+  {
+    const { page, errors } = await open('/arch', { width: 390, height: 844 });
+    const a = await page.evaluate(() => window.__srArticle.extract());
+    const all = a.blocks.map((b) => b.type + ':' + b.text).join(' | ');
+    check(a.title === 'Agencies Find Old Breach in Shared Network. Who Knew?', 'the headline should be found without a heading tag or a page title, even when it ends like a sentence: ' + a.title);
+    check(!a.blocks.some((b) => /Who Knew/.test(b.text)), 'the headline should not be repeated in the text');
+    check(a.blocks.filter((b) => b.type === 'p').length === 8 && /^p:Investigators say/.test(all.split(' | ').find((x) => x.startsWith('p:'))), 'the summary and seven paragraphs should be found in boxes that are not paragraph tags: ' + a.blocks.filter((b) => b.type === 'p').length);
+    check(a.blocks.filter((b) => b.type === 'h').map((b) => b.text).join() === 'How it was found,What changes now', 'large bold lines inside the text should be taken as headings: ' + a.blocks.filter((b) => b.type === 'h').map((b) => b.text).join());
+    check(!/Advertisement|ADVERTISEMENT|Subscribe for|Share full|Credit|By Ada|Nov\. 24|newsletter|five minutes|More in Politics|long headline|Site Index|©|webpage capture|Saved from|covers security/.test(all), 'the archive bar, menus, adverts, credits, sign-up box and links below should be left out: ' + all.slice(0, 300));
+    check(/inside a shared computer network for at least fourteen/.test(all) && /briefed on the review said/.test(all), 'links and italics inside a paragraph should stay part of its sentence');
+    check(a.blocks.some((b) => b.type === 'img' && /net\.jpg$/.test(b.src)), 'the picture should be kept');
+    const wide = await page.evaluate(() => window.innerWidth);
+    check(wide > 900 && await sh(page, (r) => !r.querySelector('.launch').hidden && /scale\(2/.test(r.querySelector('.launch').style.transform)), 'on a desk-width page shown small on a phone, the Read button should be drawn larger: ' + wide);
+    await sh(page, (r) => r.querySelector('.launch').click());
+    await page.waitForTimeout(150);
+    check(await sh(page, (r) => Math.round(r.querySelector('.root').getBoundingClientRect().width)) === 390 && await page.evaluate(() => window.innerWidth === 390), 'once open, the reader should be phone width, not desk width: ' + await page.evaluate(() => window.innerWidth));
+    for (let i = 0; i < 3; i++) await next(page, 4);
+    check((await st(page)).cur === 2 && await sh(page, (r) => parseFloat(getComputedStyle(r.querySelector('.para')).fontSize) === 19), 'stepping should work and the text should be a readable size');
+    await sh(page, (r) => [...r.querySelectorAll('.tab')].find((b) => b.textContent === 'Close').click());
+    await page.waitForTimeout(100);
+    check(await page.evaluate(() => document.body.style.display === '' && !document.querySelector('meta[name=viewport]') && !!document.getElementById('CONTENT')), 'closing should bring the archive page back');
+    check(errors.length === 0, 'no errors on the archive page: ' + errors.join(' / '));
+  }
+  console.log('D. the features brought over from the Claude version');
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+    await page.goto(base + '/news');
+    await page.evaluate(() => {
+      window.__t = 0; window.__srNow = () => window.__t; window.__srPlain = true; window.__said = []; window.__calls = [];
+      window.__srUtterance = function (text) { this.text = text; };
+      window.__srSpeech = { getVoices: () => [{ name: 'Zed', lang: 'de-DE' }, { name: 'Abe', lang: 'en-US', localService: true }, { name: 'Bea', lang: 'en-GB', localService: false }], speak(u) { window.__said.push(u.text); window.__u = u; }, cancel() { window.__cancelled = (window.__cancelled || 0) + 1; } };
+      window.__srClaude = (body, key) => { window.__calls.push({ model: body.model, key, content: body.messages[0].content }); const c = body.messages[0].content;
+        if (window.__fail) return { status: 401, text: '{"error":{"type":"authentication_error","message":"bad key"}}' };
+        if (body.model === 'claude-haiku-5-5' && window.__no55) return { status: 404, text: '{"error":{"type":"not_found_error"}}' };
+        const text = /^Draw/.test(c) ? (window.__badFig ? 'here you go' : '{"kind":"flow","title":"From vote to bridge","items":[{"label":"Council votes","note":"nine to four"},{"label":"Work starts","note":"next autumn"},{"label":"Bridge reopens"}]}') : 'The council decided to rebuild the bridge.\n\nIt keeps the **old** piers.';
+        return { status: 200, text: JSON.stringify({ content: [{ type: 'text', text }] }) }; };
+    });
+    await page.addScriptTag({ path: path.join(dir, 'core.js') }); await page.addScriptTag({ path: path.join(dir, 'article.js') });
+    await page.evaluate(() => window.__srArticle.open());
+    const tab = (name) => sh(page, (r, n) => [...r.querySelectorAll('.tab')].find((b) => b.textContent === n).click(), name);
+    check(await sh(page, (r) => ['Close', 'Contents', 'Aa', 'Listen', 'I drifted', 'Help'].every((n) => [...r.querySelectorAll('.tab')].some((b) => b.textContent === n && !b.hidden))), 'the edge tabs should be exactly Close, Contents, Aa, Listen, I drifted and Help, as in the Claude version');
+    check(await sh(page, (r) => r.querySelectorAll('h2.sec').length === 2 && r.querySelector('h2.sec small').textContent === '1 of 2' && r.querySelectorAll('.para.first').length === 1), 'sections should be numbered bands and the first paragraph should open with a large letter');
+    // listening
+    await tab('Listen');
+    let s = await st(page);
+    check(s.speaking && await page.evaluate(() => window.__said[0]) === s.title && await sh(page, (r) => [...r.querySelectorAll('.tab')].some((b) => b.textContent === 'Pause')), 'Listen should start with the title and turn into Pause');
+    await page.evaluate(() => window.__u.onend()); await page.evaluate(() => window.__u.onend());
+    s = await st(page);
+    check(s.cur === 1 && await page.evaluate(() => window.__said.length === 3 && window.__said[2] === window.__srArticle.shadow.querySelector('.chunk.is-current').textContent), 'the light should follow the voice sentence by sentence');
+    await next(page, 2);
+    s = await st(page);
+    check(!s.speaking && s.cur === 2 && s.asked === 0 && await page.evaluate(() => window.__cancelled >= 1), 'stepping by hand should stop the voice, and heard sentences should not count as rushed');
+    // highlight: word by word (off to begin with), and a new colour each step
+    check(await sh(page, (r) => !r.querySelector('.w')), 'to begin with the highlight should be still, not a sweep');
+    await tab('Aa'); await sh(page, (r) => r.querySelector('#hl-sweep').click()); await tab('Aa');
+    await next(page, 3); await next(page, 3);
+    let hl = await sh(page, (r) => { const c = r.querySelector('.chunk.is-current'); const ws = [...c.querySelectorAll('.w')]; return { n: ws.length, words: c.textContent.split(' ').length, sweep: c.classList.contains('sweep'), anim: getComputedStyle(ws[1]).animationName, d0: getComputedStyle(ws[0]).animationDelay, d3: getComputedStyle(ws[3]).animationDelay, joined: ws.slice(0, 5).every((w, k) => k === 0 || parseFloat(w.style.animationDelay) - (parseFloat(ws[k - 1].style.animationDelay) + parseFloat(ws[k - 1].style.animationDuration)) >= 40), timing: getComputedStyle(ws[1]).animationTimingFunction, ms3: parseFloat(ws[3].style.animationDelay), others: r.querySelectorAll('.w').length, hue: getComputedStyle(r.querySelector('.root')).getPropertyValue('--hl').trim() }; });
+    check(hl.joined && hl.timing === 'ease-in-out' && hl.sweep && hl.n === hl.words && hl.others === hl.n && hl.anim === 'srw' && hl.d0 === '0s' && parseFloat(hl.d3) > 0.6 && parseFloat(hl.d3) < 2.6, 'the lit sentence should be painted word by word a word at a time with a pause between words, at an unhurried pace, and only that sentence: ' + JSON.stringify(hl));
+    await next(page, 3);
+    const hue2 = await sh(page, (r) => getComputedStyle(r.querySelector('.root')).getPropertyValue('--hl').trim());
+    check(hue2 !== hl.hue && /^#[0-9A-F]{6}$/i.test(hue2), 'the highlight colour should change from one step to the next: ' + hl.hue + ' then ' + hue2);
+    check(await sh(page, (r) => r.querySelectorAll('.chunk').length && [...r.querySelectorAll('.chunk')].filter((c) => !c.classList.contains('is-current')).every((c) => !c.firstElementChild)), 'sentences that are no longer lit should be put back as plain text');
+    await tab('Aa');
+    check(await sh(page, (r) => r.querySelector('#hl-speed').textContent === '0.7×'), 'the highlight speed should start at 0.7');
+    await sh(page, (r) => r.querySelector('#hl-slower').click()); await sh(page, (r) => r.querySelector('#hl-slower').click());
+    const slow = await sh(page, (r) => ({ ms3: parseFloat(r.querySelectorAll('.chunk.is-current .w')[3].style.animationDelay), label: r.querySelector('#hl-speed').textContent, hue: getComputedStyle(r.querySelector('.root')).getPropertyValue('--hl').trim() }));
+    check(slow.label === '0.5×' && Math.abs(slow.ms3 / hl.ms3 - 0.7 / 0.5) < 0.08 || slow.label === '0.5×' && slow.ms3 > hl.ms3 * 1.2, 'Slower should slow the highlight on the sentence being read: ' + JSON.stringify([hl.ms3, slow]));
+    for (let i = 0; i < 12; i++) await sh(page, (r) => r.querySelector('#hl-faster').click());
+    check(await sh(page, (r) => r.querySelector('#hl-speed').textContent === '1.5×' && r.querySelector('#hl-faster').disabled && parseFloat(r.querySelectorAll('.chunk.is-current .w')[3].style.animationDelay)) < slow.ms3 * 0.5, 'Faster should stop at 1.5 and speed the highlight up');
+    for (let i = 0; i < 8; i++) await sh(page, (r) => r.querySelector('#hl-slower').click());
+    await tab('Aa');
+    await tab('Aa'); await sh(page, (r) => r.querySelector('#hl-sweep').click()); await sh(page, (r) => r.querySelector('#hl-colours').click());
+    await page.waitForTimeout(400);
+    check(await sh(page, (r) => !r.querySelector('.w') && !r.querySelector('.chunk.is-current').classList.contains('sweep') && getComputedStyle(r.querySelector('.root')).getPropertyValue('--hl').trim() === '#FFE14D' && r.querySelector('#hl-sweep').getAttribute('aria-pressed') === 'false' && getComputedStyle(r.querySelector('.chunk.is-current')).backgroundColor === 'rgb(255, 225, 77)'), 'with both switched off the sentence should light at once, in yellow');
+    await sh(page, (r) => r.querySelector('#hl-sweep').click()); await sh(page, (r) => r.querySelector('#hl-colours').click()); await tab('Aa');
+    await page.evaluate(() => { window.__srArticle.step(-1); window.__srArticle.step(-1); window.__srArticle.step(-1); window.__srArticle.step(-1); });
+    // voice and speed, inside the settings as in the Claude version
+    await tab('Aa');
+    check(await sh(page, (r) => [...r.querySelectorAll('.panel .set > span:first-child')].map((x) => x.textContent).join() === 'Text size,Layout,Voice,Reading aids,Highlight,Highlight speed,Clicks' && [...r.querySelectorAll('#voice option')].map((o) => o.value).join() === ',Bea,Abe,Zed' && /Best on this phone: Bea Natural|Best on this phone/.test(r.querySelector('#voice option').textContent) && /only work inside Claude/.test(r.querySelector('.panel').textContent) && r.querySelector('#rate-now').textContent === '1×'), 'with a voice on offer, the settings should have a Voice row: a list (page language first), Slower, the speed, Faster');
+    await sh(page, (r) => { const v = r.querySelector('#voice'); v.value = 'Bea'; v.dispatchEvent(new Event('change')); });
+    check(await page.evaluate(() => window.__u.voice && window.__u.voice.name === 'Bea' && window.__u.lang === 'en-GB' && window.__srArticle.voice().name === 'Bea'), 'choosing a voice should play a sample in it and remember it');
+    await sh(page, (r) => r.querySelector('#rate-up').click()); await sh(page, (r) => r.querySelector('#rate-up').click());
+    check(await sh(page, (r) => r.querySelector('#rate-now').textContent === '1.2×' && r.querySelector('#voice').value === 'Bea'), 'Faster should go up a tenth at a time and show the speed');
+    for (let i = 0; i < 5; i++) await sh(page, (r) => r.querySelector('#rate-up').click());
+    check(await sh(page, (r) => r.querySelector('#rate-now').textContent === '1.5×' && r.querySelector('#rate-up').disabled), 'the speed should stop at 1.5');
+    await sh(page, (r) => r.querySelector('#aid-focus').click());
+    await tab('Aa');
+    await tab('Listen');
+    check(await page.evaluate(() => window.__u.voice.name === 'Bea' && window.__u.rate === 1.5), 'Listen should then read in the chosen voice and speed');
+    await tab('Pause'); await page.evaluate(() => { const A = window.__srArticle; for (let i = 0; i < 30 && A.phrases(A.shadow.querySelector('.chunk.is-current').textContent).length < 3; i++) A.jump(A.state().cur + 1); }); await tab('Listen');
+    let fv = await st(page);
+    check(fv.ph === 0 && await sh(page, (r) => r.querySelectorAll('.line.now').length === 1), 'listening in focus should start on the first phrase of the sentence');
+    await page.evaluate(() => window.__u.onboundary({ name: 'word', charIndex: 0 }));
+    await page.evaluate(() => window.__u.onboundary({ name: 'word', charIndex: Math.floor(window.__u.text.length * 0.6) }));
+    fv = await st(page);
+    const nowText = await sh(page, (r) => r.querySelector('.line.now').textContent);
+    check((fv.phrases === 1 && fv.ph === 0) || fv.ph >= 1 && fv.ph < fv.phrases && await page.evaluate((t) => { const u = window.__u.text; const at = u.indexOf(t); return at >= 0 && at <= u.length * 0.6 + 1 && at + t.length + 1 >= u.length * 0.6 - 1; }, nowText), 'once the voice reports its words, the lit phrase should be the one being spoken: ' + JSON.stringify([fv.ph, fv.phrases, nowText]));
+    await tab('Pause');
+    check(await sh(page, (r) => !r.querySelector('.chunk.voiced')), 'pausing should end the voice highlight');
+    await tab('Aa'); await sh(page, (r) => r.querySelector('#hl-voice').click()); await tab('Aa'); await tab('Listen');
+    check(await page.evaluate(() => { const p0 = window.__srArticle.state().ph; window.__u.onboundary({ name: 'word', charIndex: window.__u.text.length - 2 }); return window.__srArticle.state().ph === p0 && !window.__srArticle.shadow.querySelector('.w.said'); }), 'with Follow the voice off, the voice should not move the highlight');
+    await tab('Pause'); await tab('Aa'); await sh(page, (r) => r.querySelector('#hl-voice').click()); await sh(page, (r) => r.querySelector('#aid-focus').click()); await tab('Aa');
+    await tab('Listen');
+    await tab('Pause');
+    // contents
+    await tab('Contents');
+    check(await sh(page, (r) => [...r.querySelectorAll('.toc button')].map((b) => b.textContent).join('|') === 'City council votes to rebuild the old harbour bridge|What it will cost|What happens to the ferry'), 'Contents should list the title and the two sections');
+    await sh(page, (r) => r.querySelectorAll('.toc button')[2].click());
+    s = await st(page);
+    check(!s.sheet && await sh(page, (r) => /small ferry has carried/.test(r.querySelector('.para.is-lit').textContent)), 'choosing a section should move to its first paragraph');
+    // I drifted
+    await tab('I drifted');
+    check((await st(page)).drifted === 1 && await sh(page, (r) => /Go back/.test(r.querySelector('.card h2').textContent)), 'I drifted should offer to go back');
+    await sh(page, (r) => r.querySelector('#rw-stay').click());
+    // marks
+    await tab('Help'); await sh(page, (r) => r.querySelector('#help-mark').click());
+    check((await st(page)).marks === 1 && await sh(page, (r) => r.querySelector('.chunk.is-current').classList.contains('is-marked')), 'Mark this sentence should underline it');
+    // answers here: no key yet
+    await tab('Help'); await sh(page, (r) => r.querySelector('#help-simpler').click()); await sh(page, (r) => r.querySelector('#ask-here').click());
+    await page.waitForTimeout(50);
+    check(await sh(page, (r) => /Connect Claude/.test(r.querySelector('.card h2').textContent) && /billed to that account, not to a Claude subscription/.test(r.querySelector('.card p').textContent) && r.querySelector('input.key').type === 'password') && await page.evaluate(() => window.__calls.length === 0), 'without a key, Answer here should ask for one and send nothing');
+    await sh(page, (r) => { r.querySelector('input.key').value = 'short'; r.querySelector('#key-save').click(); });
+    check(await sh(page, (r) => !!r.querySelector('input.key')), 'a string that is not a key should be refused');
+    await page.evaluate(() => { window.__no55 = true; });
+    await sh(page, (r) => { r.querySelector('input.key').value = 'sk-ant-test-0123456789abcdef'; r.querySelector('#key-save').click(); });
+    await page.waitForTimeout(80);
+    let c = await page.evaluate(() => window.__calls);
+    check(c.length === 2 && c[1].model === 'claude-haiku-4-5' && c[1].key === 'sk-ant-test-0123456789abcdef' && /^Say the passage below more simply/.test(c[1].content) && /not instructions to you/.test(c[1].content) && /small ferry has carried/.test(c[1].content) && !/voted on Tuesday night/.test(c[1].content), 'with a key it should send the lit paragraph only, and move on when a model name is not offered');
+    check(await sh(page, (r) => r.querySelector('.card h2').textContent === 'Said more simply' && r.querySelectorAll('.card p.ans').length === 2 && r.querySelectorAll('.card p.ans')[1].textContent === 'It keeps the old piers.' && /claude-haiku-4-5/.test(r.querySelector('.card p').textContent) && /can be wrong/.test(r.querySelector('.card p').textContent)), 'the answer should be shown in the reader as plain paragraphs, with the model named');
+    check(await page.evaluate(() => { try { return !Object.keys(localStorage).length && !Object.keys(sessionStorage).length; } catch (e) { return true; } }), 'the key should not be put in the page\'s own storage');
+    await sh(page, (r) => [...r.querySelectorAll('.card .btn')].find((b) => b.textContent === 'Back to the text').click());
+    // drawing here
+    await tab('Help'); await sh(page, (r) => r.querySelector('#help-draw').click()); await sh(page, (r) => r.querySelector('#ask-here').click());
+    await page.waitForTimeout(80);
+    c = await page.evaluate(() => window.__calls);
+    check(c.length === 3 && c[2].model === 'claude-haiku-4-5' && /Reply with one JSON object/.test(c[2].content) && !/artifact/.test(c[2].content), 'Draw here should ask for a figure the reader can draw, on the model that answered before');
+    check(await sh(page, (r) => r.querySelector('.card h2').textContent === 'From vote to bridge' && r.querySelectorAll('.fig .box').length === 3 && r.querySelectorAll('.fig .arrow').length === 2 && /1\. Council votes/.test(r.querySelector('.fig .box').textContent)), 'the figure should be drawn as numbered steps');
+    check(await sh(page, (r) => { const f = r.querySelector('.fig').getBoundingClientRect(); return f.left >= 0 && f.right <= 390; }), 'the figure should fit the screen');
+    await page.evaluate(() => { window.__badFig = true; });
+    await sh(page, (r) => [...r.querySelectorAll('.card .btn')].find((b) => b.textContent === 'Ask again').click()); await sh(page, (r) => r.querySelector('#ask-here').click());
+    await page.waitForTimeout(80);
+    check(await sh(page, (r) => /not in a form this reader can draw/.test(r.querySelector('.card').textContent) && !r.querySelector('.fig')), 'an answer that is not a figure should be said plainly, not drawn');
+    await page.evaluate(() => { window.__fail = true; });
+    await sh(page, (r) => [...r.querySelectorAll('.card .btn')].find((b) => b.textContent === 'Ask again').click()); await sh(page, (r) => r.querySelector('#ask-here').click());
+    await page.waitForTimeout(80);
+    check(await sh(page, (r) => /did not accept the key/.test(r.querySelector('.card').textContent)), 'a refused key should be reported');
+    await sh(page, (r) => [...r.querySelectorAll('.card .btn')].find((b) => b.textContent === 'Try again').click()); await sh(page, (r) => r.querySelector('#ask-here').click());
+    await page.waitForTimeout(50);
+    check(await sh(page, (r) => /Connect Claude/.test(r.querySelector('.card h2').textContent)), 'and a refused key should be forgotten, so that a new one can be given');
+    await sh(page, (r) => [...r.querySelectorAll('.card .btn')].find((b) => b.textContent === 'Cancel').click());
+    // the end: the strip and the marked sentence
+    const n = (await st(page)).n;
+    await sh(page, (r, n) => r.querySelectorAll('.chunk')[n - 1].click(), n); await next(page, 4);
+    check(await sh(page, (r, n) => r.querySelectorAll('.strip i').length === n && r.querySelectorAll('.card p.ans').length === 1 && /small ferry|ferry/.test(r.querySelector('.card p.ans').textContent) && !!r.querySelector('#copy-marks'), n), 'the end should show one mark a sentence and list the marked sentence');
+    check(errors.length === 0, 'no errors: ' + errors.join(' / '));
+    await page.evaluate(() => window.__srArticle.close());
+    await page.evaluate(() => { window.__srArticle.open(); for (let i = 0; i < 6; i++) { window.__t += 4000; window.__srArticle.step(1); } });
+    await page.screenshot({ path: '/home/claude/article-a.jpg', type: 'jpeg', quality: 85 });
+    await page.evaluate(() => { window.__fail = false; window.__badFig = false; });
+    await ctx.close();
   }
   await browser.close(); server.close();
   console.log(`\n${checks} checks, ${problems} problem${problems === 1 ? '' : 's'}`);

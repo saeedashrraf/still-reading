@@ -151,11 +151,15 @@
     <div class="panel" id="settings" hidden>
       <div class="set"><span id="size-label">Text size</span><button class="seg" type="button" id="size-down" aria-label="Smaller text">A−</button><button class="seg" type="button" id="size-up" aria-label="Larger text">A+</button></div>
       <div class="set"><span id="layout-label">Layout</span><button class="seg" type="button" data-layout="flowing" aria-describedby="layout-label">Paragraphs</button><button class="seg" type="button" data-layout="stacked" aria-describedby="layout-label">One sentence per line</button></div>
+      <div class="set"><span id="aid-label">Reading aids</span><button class="seg" type="button" id="aid-focus" aria-describedby="aid-label" aria-pressed="true">Focus</button><button class="seg" type="button" id="aid-short" aria-describedby="aid-label" aria-pressed="false">Short lines</button><button class="seg" type="button" id="aid-wide" aria-describedby="aid-label" aria-pressed="true">Wider spacing</button></div>
+      <div class="set"><span id="hl-label">Highlight</span><button class="seg" type="button" id="hl-sweep" aria-describedby="hl-label" aria-pressed="false">Word by word</button><button class="seg" type="button" id="hl-colours" aria-describedby="hl-label" aria-pressed="true">Changing colours</button><button class="seg" type="button" id="hl-voice" aria-describedby="hl-label" aria-pressed="true" hidden>Follow the voice</button></div>
+      <div class="set"><span id="hls-label">Highlight speed</span><button class="seg" type="button" id="hl-slower" aria-label="Slower highlight">Slower</button><span id="hl-speed" class="rate">0.7×</span><button class="seg" type="button" id="hl-faster" aria-label="Faster highlight">Faster</button></div>
       <div class="set" id="voice-set" hidden><label for="voice" id="voice-label">Voice</label><select id="voice"></select><button class="seg" type="button" id="rate-down" aria-label="Read more slowly">Slower</button><span id="rate-now" class="rate">1×</span><button class="seg" type="button" id="rate-up" aria-label="Read faster">Faster</button></div>
       <p class="set-note" id="voice-none" hidden>Reading aloud is not offered in this view. It works when this page is opened in a browser such as Chrome. Your phone can also read any screen aloud: on Android, Select to Speak under Accessibility; on an iPhone, Speak Screen.</p>
       <div class="set"><span id="sound-label">Clicks</span><button class="seg" type="button" id="sound-toggle" aria-describedby="sound-label" aria-pressed="true">Sound on</button></div>
     </div>
     <nav class="panel" id="toc" aria-label="Contents" hidden><ol id="toc-list"></ol></nav>
+    <div class="stage" id="stage" aria-hidden="true"><div class="stage-col" id="stage-col"></div></div>
     <div class="page scroll" id="page"><article class="col prose" id="text"></article></div>
     <!-- the controls are index tabs on the edge of the page, as on a marked-up book: no bars -->
     <div class="tabs top" id="tabs-top">

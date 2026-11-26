@@ -8,12 +8,13 @@
   --muted: #5C626C;
   --rule: #DADEE3;
   --mark: #FFE14D;
+  --hue: 255, 225, 77; --w-a: 0.92; --a0: 0.25; --a1: 0.96; --a2: 0.72;
   --lit: #FFFFFF;
   --note-0: rgba(31, 79, 216, 0.04);
   --note-1: rgba(31, 79, 216, 0.2);
-  --mark-0: rgba(255, 225, 77, 0.25);
-  --mark-1: rgba(255, 225, 77, 0.96);
-  --mark-2: rgba(255, 225, 77, 0.72);
+  --mark-0: rgba(var(--hue), 0.25);
+  --mark-1: rgba(var(--hue), 0.96);
+  --mark-2: rgba(var(--hue), 0.72);
   --mark-ink: #15181D;
   --cta: #FFE14D;
   --cta-ink: #15181D;
@@ -37,8 +38,8 @@
     --ink-ahead: #636B77;
     --muted: #A3A9B3;
     --rule: #2C3139;
-    --mark: rgba(255, 225, 77, 0.17); --lit: #1D2129; --note-0: rgba(143, 176, 255, 0.06); --note-1: rgba(143, 176, 255, 0.3); --mark-0: rgba(255, 225, 77, 0.06); --mark-1: rgba(255, 225, 77, 0.3); --mark-2: rgba(255, 225, 77, 0.2);
-    --mark-ink: #FFF0A6;
+    --mark: rgba(255, 225, 77, 0.17); --lit: #1D2129; --note-0: rgba(143, 176, 255, 0.06); --note-1: rgba(143, 176, 255, 0.3); --mark-0: rgba(var(--hue), 0.06); --mark-1: rgba(var(--hue), 0.3); --mark-2: rgba(var(--hue), 0.2);
+    --mark-ink: #FFF0A6; --w-a: 0.3; --a0: 0.06; --a1: 0.3; --a2: 0.2;
     --cta: #FFE14D;
     --cta-ink: #15181D;
     --off: #FF85AD;
@@ -59,8 +60,8 @@
   --ink-ahead: #636B77;
   --muted: #A3A9B3;
   --rule: #2C3139;
-  --mark: rgba(255, 225, 77, 0.17); --lit: #1D2129; --note-0: rgba(143, 176, 255, 0.06); --note-1: rgba(143, 176, 255, 0.3); --mark-0: rgba(255, 225, 77, 0.06); --mark-1: rgba(255, 225, 77, 0.3); --mark-2: rgba(255, 225, 77, 0.2);
-  --mark-ink: #FFF0A6;
+  --mark: rgba(255, 225, 77, 0.17); --lit: #1D2129; --note-0: rgba(143, 176, 255, 0.06); --note-1: rgba(143, 176, 255, 0.3); --mark-0: rgba(var(--hue), 0.06); --mark-1: rgba(var(--hue), 0.3); --mark-2: rgba(var(--hue), 0.2);
+  --mark-ink: #FFF0A6; --w-a: 0.3; --a0: 0.06; --a1: 0.3; --a2: 0.2;
   --cta: #FFE14D;
   --cta-ink: #15181D;
   --off: #FF85AD;
@@ -238,7 +239,7 @@ li { margin-bottom: 8px; }
 .prose p.is-here::before { content: ''; position: absolute; z-index: -1; inset: -5px -9px -5px -13px; background: var(--lit); border-radius: 5px; box-shadow: 0 0 14px 3px var(--lit); animation: lit 0.35s ease-out; }
 .prose p.is-here::after { content: ''; position: absolute; left: -13px; top: -1px; bottom: -1px; width: 4px; border-radius: 2px; background: var(--cta); animation: lit 0.35s ease-out; }
 @keyframes lit { from { opacity: 0; } }
-.prose h1.is-current { display: inline; background-image: linear-gradient(96deg, rgba(255, 225, 77, 0.35) 0, rgba(255, 225, 77, 0.95) 0.6em, rgba(255, 225, 77, 0.85) 50%, rgba(255, 225, 77, 0.95) calc(100% - 0.7em), rgba(255, 225, 77, 0.35) 100%); background-repeat: no-repeat; background-size: 100% 0.2em; background-position: 0 92%; padding-bottom: 0.04em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.prose h1.is-current { display: inline; background-image: linear-gradient(96deg, rgba(var(--hue), 0.35) 0, rgba(var(--hue), 0.95) 0.6em, rgba(var(--hue), 0.85) 50%, rgba(var(--hue), 0.95) calc(100% - 0.7em), rgba(var(--hue), 0.35) 100%); background-repeat: no-repeat; background-size: 100% 0.2em; background-position: 0 92%; padding-bottom: 0.04em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 /* section openings: a marker stroke, then the heading in italic */
 .prose h2.sub { position: relative; background: var(--ink); color: var(--paper); font: italic 500 1.95em/1.04 var(--font-read); letter-spacing: -0.022em; margin: 3.1em calc(-1 * var(--gutr)) 1.35em calc(-1 * var(--gut)); padding: 1.05em var(--gutr) 0.95em var(--gut); text-wrap: balance; }
 .prose h2.sub::before { content: ''; display: block; width: 46px; height: 9px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 16' preserveAspectRatio='none'%3E%3Cpath d='M3 10 C 18 3, 34 13, 52 7 S 84 4, 100 9 S 114 8, 117 6' stroke='%23FFE14D' stroke-width='8' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") no-repeat 0 0 / 100% 100%; margin: 0 0 0.45em -2px; }
@@ -279,13 +280,46 @@ li { margin-bottom: 8px; }
 .is-here .chunk { color: var(--ink); }
 .chunk.is-read, .is-here .chunk.is-read { color: var(--ink-read); }
 /* the sentence you are on: a stroke of marker, uneven at the ends like the real thing, one stroke per line */
+/* the colour of this step is set on the lit sentence alone (--hue), so that changing it restyles one element, not the page */
 .chunk.is-current, .is-here .chunk.is-current {
+  --mark-0: rgba(var(--hue), var(--a0)); --mark-1: rgba(var(--hue), var(--a1)); --mark-2: rgba(var(--hue), var(--a2));
   color: var(--mark-ink);
   background-image: linear-gradient(96deg, var(--mark-0) 0, var(--mark-1) 1.1em, var(--mark-2) 46%, var(--mark-1) calc(100% - 1.3em), var(--mark-0) 100%);
   border-radius: 0.95em 0.3em 1.05em 0.35em / 0.5em 0.95em 0.45em 0.85em;
   padding: 0.1em 0.34em 0.12em; margin: 0 -0.34em;
   -webkit-box-decoration-break: clone; box-decoration-break: clone;
 }
+/* the same stroke laid down a word at a time, at reading pace (a setting) */
+.chunk.is-current.sweep, .is-here .chunk.is-current.sweep { background-image: none; padding: 0; margin: 0; }
+.chunk.sweep .w { background-image: linear-gradient(rgba(var(--hue), var(--w-a)), rgba(var(--hue), var(--w-a))); background-repeat: no-repeat; background-size: 0% 100%; padding: 0.12em 0; animation: srw ease-in-out both; }
+.chunk.sweep > .w:first-child { border-radius: 0.3em 0 0 0.3em; } .chunk.sweep > .w:last-child { border-radius: 0 0.3em 0.3em 0; }
+/* each word fills from its left edge, eases to a stop, and rests a moment before the next begins; the speed is a setting */
+/* following the voice: a word fills when the voice reaches it */
+.chunk.is-current.voiced, .is-here .chunk.is-current.voiced { background-image: none; padding: 0; margin: 0; }
+.chunk.voiced .w { background-image: linear-gradient(rgba(var(--hue), var(--w-a)), rgba(var(--hue), var(--w-a))); background-repeat: no-repeat; background-size: 0% 100%; padding: 0.12em 0; transition: background-size 0.14s linear; }
+.chunk.voiced .w.said { background-size: 100% 100%; }
+/* reading aids */
+/* focus: the screen goes to ink and the text is set as large lines, one phrase each. The phrase you are on is lit; the rest wait, dimmed. */
+.stage { display: none; position: absolute; inset: 0; z-index: 2; background: #15181D; overflow: hidden; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#reader[data-focus="1"] .stage { display: block; }
+.stage::before, .stage::after { content: ""; position: absolute; left: 0; right: 0; z-index: 1; pointer-events: none; }
+.stage::before { top: 0; height: 16%; background: linear-gradient(#15181D 25%, rgba(21, 24, 29, 0)); }
+.stage::after { bottom: 0; height: 26%; background: linear-gradient(rgba(21, 24, 29, 0), #15181D 70%); }
+.stage-col { position: absolute; left: 0; right: 0; top: 0; padding: 0 62px 0 24px; max-width: 36rem; margin: 0 auto; transition: transform 0.55s cubic-bezier(0.2, 0.85, 0.2, 1); will-change: transform; }
+.stage .line { font: 700 calc(var(--stage-size, 1.19rem) * 1.62)/1.16 var(--font-read); letter-spacing: -0.018em; color: rgba(245, 246, 247, 0.14); padding: 0.13em 0; transform: scale(0.93); transform-origin: 0 50%; transition: color 0.4s, transform 0.45s cubic-bezier(0.2, 0.85, 0.2, 1); overflow-wrap: anywhere; }
+.stage .line.first { margin-top: 1.05em; }
+#reader[data-focus="1"] .tab, #reader[data-focus="1"] .navbtn:not(.go) { box-shadow: 0 0 0 1.5px rgba(245, 246, 247, 0.85); }
+.stage .line.past { color: rgba(245, 246, 247, 0.3); }
+.stage .line.same { color: rgba(245, 246, 247, 0.62); }
+.stage .line.now { color: #15181D; transform: scale(1); }
+.stage .line span { border-radius: 0.12em; padding: 0.02em 0.16em; margin: 0 -0.16em; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color 0.3s; }
+.stage .line.now span { background: rgb(var(--hue)); }
+.stage .line.ttl { font-style: italic; }
+@media (prefers-reduced-motion: reduce) { .stage-col, .stage .line { transition: none; } }
+#reader[data-short="1"] .page .col { max-width: calc(15em + var(--gut) + var(--gutr)); }
+#reader[data-wide="1"] .prose p, #reader[data-wide="1"] .prose li { letter-spacing: 0.02em; word-spacing: 0.12em; line-height: 1.84; }
+@keyframes srw { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
+@media (prefers-reduced-motion: reduce) { .chunk.sweep .w { animation: none; background-size: 100% 100%; } }
 .prose pre.chunk, .prose pre.chunk.is-current {
   font: 0.8rem/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre; overflow-x: auto; color: var(--ink);
   padding: 12px 14px; margin: 1.4em 0; border: 0; border-radius: 10px; background: var(--surface); background-image: none; touch-action: pan-x;
@@ -487,10 +521,10 @@ table.two td { font-size: 1.05rem; }
 /* ---------- what pops up: cards of ink ----------
    Sheets and panels wear the page's colours the other way round, like the section bands: ink for the ground, paper for the words.
    Everything inside them picks that up by itself, because the colour names are swapped here and nowhere else. */
-.sheet-card, .panel { --paper: #121418; --surface: #1B1E24; --ink: #ECEEF1; --ink-read: #8F96A1; --ink-ahead: #636B77; --muted: #A3A9B3; --rule: #2C3139; --mark: rgba(255, 225, 77, 0.17); --lit: #1D2129; --note-0: rgba(143, 176, 255, 0.06); --note-1: rgba(143, 176, 255, 0.3); --mark-0: rgba(255, 225, 77, 0.06); --mark-1: rgba(255, 225, 77, 0.3); --mark-2: rgba(255, 225, 77, 0.2); --mark-ink: #FFF0A6; --cta: #FFE14D; --cta-ink: #15181D; --off: #FF85AD; --off-wash: rgba(255, 133, 173, 0.13); --bar: #6B7482; --band: rgba(236, 238, 241, 0.06); --scrim: rgba(0, 0, 0, 0.5); --focus: #8FB0FF; --note: #8FB0FF; color-scheme: dark; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sheet-card, :root:not([data-theme="light"]) .panel { --paper: #F5F6F7; --surface: #FFFFFF; --ink: #15181D; --ink-read: #666C76; --ink-ahead: #8D949E; --muted: #5C626C; --rule: #DADEE3; --mark: #FFE14D; --lit: #FFFFFF; --note-0: rgba(31, 79, 216, 0.04); --note-1: rgba(31, 79, 216, 0.2); --mark-0: rgba(255, 225, 77, 0.25); --mark-1: rgba(255, 225, 77, 0.96); --mark-2: rgba(255, 225, 77, 0.72); --mark-ink: #15181D; --cta: #FFE14D; --cta-ink: #15181D; --off: #C2255C; --off-wash: rgba(194, 37, 92, 0.10); --bar: #8A93A0; --band: rgba(21, 24, 29, 0.055); --scrim: rgba(21, 24, 29, 0.32); --focus: #1F4FD8; --note: #1F4FD8; color-scheme: light; } }
-:root[data-theme="dark"] .sheet-card, :root[data-theme="dark"] .panel { --paper: #F5F6F7; --surface: #FFFFFF; --ink: #15181D; --ink-read: #666C76; --ink-ahead: #8D949E; --muted: #5C626C; --rule: #DADEE3; --mark: #FFE14D; --lit: #FFFFFF; --note-0: rgba(31, 79, 216, 0.04); --note-1: rgba(31, 79, 216, 0.2); --mark-0: rgba(255, 225, 77, 0.25); --mark-1: rgba(255, 225, 77, 0.96); --mark-2: rgba(255, 225, 77, 0.72); --mark-ink: #15181D; --cta: #FFE14D; --cta-ink: #15181D; --off: #C2255C; --off-wash: rgba(194, 37, 92, 0.10); --bar: #8A93A0; --band: rgba(21, 24, 29, 0.055); --scrim: rgba(21, 24, 29, 0.32); --focus: #1F4FD8; --note: #1F4FD8; color-scheme: light; }
-:root[data-theme="light"] .sheet-card, :root[data-theme="light"] .panel { --paper: #121418; --surface: #1B1E24; --ink: #ECEEF1; --ink-read: #8F96A1; --ink-ahead: #636B77; --muted: #A3A9B3; --rule: #2C3139; --mark: rgba(255, 225, 77, 0.17); --lit: #1D2129; --note-0: rgba(143, 176, 255, 0.06); --note-1: rgba(143, 176, 255, 0.3); --mark-0: rgba(255, 225, 77, 0.06); --mark-1: rgba(255, 225, 77, 0.3); --mark-2: rgba(255, 225, 77, 0.2); --mark-ink: #FFF0A6; --cta: #FFE14D; --cta-ink: #15181D; --off: #FF85AD; --off-wash: rgba(255, 133, 173, 0.13); --bar: #6B7482; --band: rgba(236, 238, 241, 0.06); --scrim: rgba(0, 0, 0, 0.5); --focus: #8FB0FF; --note: #8FB0FF; color-scheme: dark; }
+.sheet-card, .panel { --paper: #121418; --surface: #1B1E24; --ink: #ECEEF1; --ink-read: #8F96A1; --ink-ahead: #636B77; --muted: #A3A9B3; --rule: #2C3139; --mark: rgba(255, 225, 77, 0.17); --lit: #1D2129; --note-0: rgba(143, 176, 255, 0.06); --note-1: rgba(143, 176, 255, 0.3); --mark-0: rgba(var(--hue), 0.06); --mark-1: rgba(var(--hue), 0.3); --mark-2: rgba(var(--hue), 0.2); --mark-ink: #FFF0A6; --w-a: 0.3; --a0: 0.06; --a1: 0.3; --a2: 0.2; --cta: #FFE14D; --cta-ink: #15181D; --off: #FF85AD; --off-wash: rgba(255, 133, 173, 0.13); --bar: #6B7482; --band: rgba(236, 238, 241, 0.06); --scrim: rgba(0, 0, 0, 0.5); --focus: #8FB0FF; --note: #8FB0FF; color-scheme: dark; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sheet-card, :root:not([data-theme="light"]) .panel { --paper: #F5F6F7; --surface: #FFFFFF; --ink: #15181D; --ink-read: #666C76; --ink-ahead: #8D949E; --muted: #5C626C; --rule: #DADEE3; --mark: #FFE14D; --lit: #FFFFFF; --note-0: rgba(31, 79, 216, 0.04); --note-1: rgba(31, 79, 216, 0.2); --mark-0: rgba(var(--hue), 0.25); --mark-1: rgba(var(--hue), 0.96); --mark-2: rgba(var(--hue), 0.72); --mark-ink: #15181D; --cta: #FFE14D; --cta-ink: #15181D; --off: #C2255C; --off-wash: rgba(194, 37, 92, 0.10); --bar: #8A93A0; --band: rgba(21, 24, 29, 0.055); --scrim: rgba(21, 24, 29, 0.32); --focus: #1F4FD8; --note: #1F4FD8; color-scheme: light; } }
+:root[data-theme="dark"] .sheet-card, :root[data-theme="dark"] .panel { --paper: #F5F6F7; --surface: #FFFFFF; --ink: #15181D; --ink-read: #666C76; --ink-ahead: #8D949E; --muted: #5C626C; --rule: #DADEE3; --mark: #FFE14D; --lit: #FFFFFF; --note-0: rgba(31, 79, 216, 0.04); --note-1: rgba(31, 79, 216, 0.2); --mark-0: rgba(var(--hue), 0.25); --mark-1: rgba(var(--hue), 0.96); --mark-2: rgba(var(--hue), 0.72); --mark-ink: #15181D; --cta: #FFE14D; --cta-ink: #15181D; --off: #C2255C; --off-wash: rgba(194, 37, 92, 0.10); --bar: #8A93A0; --band: rgba(21, 24, 29, 0.055); --scrim: rgba(21, 24, 29, 0.32); --focus: #1F4FD8; --note: #1F4FD8; color-scheme: light; }
+:root[data-theme="light"] .sheet-card, :root[data-theme="light"] .panel { --paper: #121418; --surface: #1B1E24; --ink: #ECEEF1; --ink-read: #8F96A1; --ink-ahead: #636B77; --muted: #A3A9B3; --rule: #2C3139; --mark: rgba(255, 225, 77, 0.17); --lit: #1D2129; --note-0: rgba(143, 176, 255, 0.06); --note-1: rgba(143, 176, 255, 0.3); --mark-0: rgba(var(--hue), 0.06); --mark-1: rgba(var(--hue), 0.3); --mark-2: rgba(var(--hue), 0.2); --mark-ink: #FFF0A6; --w-a: 0.3; --a0: 0.06; --a1: 0.3; --a2: 0.2; --cta: #FFE14D; --cta-ink: #15181D; --off: #FF85AD; --off-wash: rgba(255, 133, 173, 0.13); --bar: #6B7482; --band: rgba(236, 238, 241, 0.06); --scrim: rgba(0, 0, 0, 0.5); --focus: #8FB0FF; --note: #8FB0FF; color-scheme: dark; }
 
 .sheet { background: var(--scrim); -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
 .sheet-card { background: var(--paper); color: var(--ink); border-radius: 28px 28px 0 0; padding: 18px 20px 20px; box-shadow: 0 -18px 50px -10px rgba(0, 0, 0, 0.45); animation: sheet-in 0.32s cubic-bezier(0.2, 0.9, 0.25, 1.08); }
