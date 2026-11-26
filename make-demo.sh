@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")"
 node build/build.mjs
-node test/demo.js
+node scripts/demo.js
 cd demo
 rm -f scene-*.mp4 scenes.txt
 for f in frames/*.txt; do

@@ -41,7 +41,7 @@ try {
   for (const f of ['manifest.json', 'background.js'])
     fs.copyFileSync(path.join(root, 'extension', f), path.join(dir, f));
   fs.cpSync(path.join(root, 'extension', 'icons'), path.join(dir, 'icons'), { recursive: true });
-  const run = spawnSync(process.execPath, [path.join(root, 'test', 'article.js')], {
+  const run = spawnSync(process.execPath, [path.join(root, 'test', 'article', 'run.js')], {
     env: { ...process.env, SR_DIR: dir },
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,

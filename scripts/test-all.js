@@ -5,11 +5,11 @@ const { spawn } = require('node:child_process');
 
 const root = path.join(__dirname, '..');
 const SUITES = [
-  ['core', 'test/core.test.js'],
-  ['app', 'test/browser.js'],
-  ['pdf', 'test/pdf.test.mjs'],
-  ['article', 'test/article.js'],
-  ['feed', 'test/extension.js'],
+  ['core', 'test/core/run.js'],
+  ['app', 'test/app/run.js'],
+  ['pdf', 'test/app/pdf/run.js'],
+  ['article', 'test/article/run.js'],
+  ['feed', 'test/feed/run.js'],
   ['bundle', 'test/bundle/run.js'],
 ];
 /** Runs one suite, showing its output as it comes, and resolves with its exit code and output. */
