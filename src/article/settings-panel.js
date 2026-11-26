@@ -1,5 +1,6 @@
 /* The Aa panel: theme, accent, text size, layout, step size, voice and rate, reading aids, highlight and clicks.
  * Every choice is saved, applied and the panel drawn again. */
+import { FEW_WORDS } from '../reader/settings.js';
 import { hlSpeed } from './highlight.js';
 import { SIZES, afterSettings, applySettings, fewWords, saveVoice, voice } from './settings.js';
 import { state } from './state.js';
@@ -99,15 +100,15 @@ export function paintPanel() {
     if (voice.parts === 'fine') {
       const n = fewWords(),
         bump = (d) => () => {
-          voice.words = Math.max(3, Math.min(12, n + d));
+          voice.words = Math.max(FEW_WORDS.min, Math.min(FEW_WORDS.max, n + d));
         };
       const fewer = seg('words-down', 'Fewer', bump(-1), false),
         more = seg('words-up', 'More', bump(1), false),
         now = el('span', 'rate', String(n));
       fewer.removeAttribute('aria-pressed');
       more.removeAttribute('aria-pressed');
-      fewer.disabled = n <= 3;
-      more.disabled = n >= 12;
+      fewer.disabled = n <= FEW_WORDS.min;
+      more.disabled = n >= FEW_WORDS.max;
       now.id = 'words-now';
       panel.appendChild(row('Words in a step', fewer, now, more));
     }

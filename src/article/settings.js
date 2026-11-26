@@ -1,6 +1,7 @@
 /* The saved settings: the settings object (named voice, as it began with the voice settings), the move of old
  * saved settings to the current form, reading and saving them in the extension's or userscript manager's storage,
  * applying them to the page, and the step size they set (whole sentences, long ones in parts, or a few words). */
+import { cutOptionsFor, fewWordsFrom } from '../reader/settings.js';
 import { GMX, ext } from './claude-client.js';
 import { recut } from './session.js';
 import { state } from './state.js';
@@ -10,16 +11,9 @@ import { paint, root, scrollToCur } from './view.js';
 
 /** How an article is cut into steps. In the thread: long sentences in parts (the start), whole sentences, or a few
  *  words at a time. */
-const stepSize = () => (!isThread() || voice.parts === false ? 'whole' : voice.parts === 'fine' ? 'fine' : 'parts');
-export const cutOptions = () =>
-  ({
-    whole: { maxWords: 45 },
-    parts: { maxWords: 28 },
-    fine: { maxWords: fewWords(), minWords: Math.max(1, Math.min(3, fewWords() >> 1)), fine: true },
-  })[stepSize()];
+export const cutOptions = () => cutOptionsFor(isThread(), voice.parts, voice.words);
 // "A few words": at most this many in a step
-export const fewWords = () =>
-  Number.isInteger(voice.words) && voice.words >= 3 && voice.words <= 12 ? voice.words : 6;
+export const fewWords = () => fewWordsFrom(voice.words);
 const VKEY = 'still-reading-article:settings';
 export const SIZES = [13, 14.6, 16.6, 17.9, 19, 20.8, 22.7, 25]; // the same eight steps as the Claude version
 export const voice = {

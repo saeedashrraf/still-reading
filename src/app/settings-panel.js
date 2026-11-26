@@ -8,6 +8,7 @@ import { SOUND, soundOn } from './sound.js';
 import { recutIfNeeded } from './session.js';
 import { repaintHere, scrollToCurrent } from './reader-view.js';
 import { SIZES, aidOn, applyAids, applyLayout, applySize, fewWords } from './settings.js';
+import { FEW_WORDS } from '../reader/settings.js';
 import { applyTheme } from './themes.js';
 import { hlSpeed, paintSweep } from './highlight.js';
 import { isThread, placeDot } from './thread.js';
@@ -70,7 +71,7 @@ export function initSettingsPanel() {
       return;
     }
     if (b.id === 'words-down' || b.id === 'words-up') {
-      store.fewWords = clamp(fewWords() + (b.id === 'words-up' ? 1 : -1), 3, 12);
+      store.fewWords = clamp(fewWords() + (b.id === 'words-up' ? 1 : -1), FEW_WORDS.min, FEW_WORDS.max);
       saveStore(store);
       paintHl();
       recutIfNeeded();
@@ -130,8 +131,8 @@ export const paintHl = () => {
   $('parts-fine').setAttribute('aria-pressed', String(st.parts === 'fine'));
   $('words-set').hidden = !isThread() || st.parts !== 'fine';
   $('words-now').textContent = String(fewWords());
-  $('words-down').disabled = fewWords() <= 3;
-  $('words-up').disabled = fewWords() >= 12;
+  $('words-down').disabled = fewWords() <= FEW_WORDS.min;
+  $('words-up').disabled = fewWords() >= FEW_WORDS.max;
   $('hl-colours').hidden = isThread();
   /* in the thread the accent marks your place */ $('hl-sweep').setAttribute(
     'aria-pressed',

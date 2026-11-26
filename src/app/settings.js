@@ -3,6 +3,7 @@
  * Used by the session, the reader view and the settings panel. */
 import { $, clamp } from './util.js';
 import { loadStore } from './store.js';
+import { cutOptionsFor, fewWordsFrom } from '../reader/settings.js';
 
 export const SIZES = [0.82, 0.92, 1.04, 1.12, 1.19, 1.3, 1.42, 1.56]; // the first two were added later: 'size2' counts from the new start
 
@@ -40,17 +41,8 @@ export const layoutNow = () => {
   return ['thread', 'flowing', 'stacked'].includes(l) ? l : window.__srPlain ? 'flowing' : 'thread';
 }; // __srPlain: tests written for the page layout
 /** How a text is cut into steps. In the thread: long sentences in parts (the start), whole sentences, or a few words at a time. */
-const stepSize = () => {
-  const p = loadStore().parts;
-  return layoutNow() !== 'thread' || p === false ? 'whole' : p === 'fine' ? 'fine' : 'parts';
+export const cutOptions = () => {
+  const st = loadStore();
+  return cutOptionsFor(layoutNow() === 'thread', st.parts, st.fewWords);
 };
-export const cutOptions = () =>
-  ({
-    whole: { maxWords: 45 },
-    parts: { maxWords: 28 },
-    fine: { maxWords: fewWords(), minWords: Math.max(1, Math.min(3, fewWords() >> 1)), fine: true },
-  })[stepSize()];
-export const fewWords = () => {
-  const n = loadStore().fewWords;
-  return Number.isInteger(n) && n >= 3 && n <= 12 ? n : 6;
-}; // "A few words": at most this many in a step
+export const fewWords = () => fewWordsFrom(loadStore().fewWords); // "A few words": at most this many in a step
