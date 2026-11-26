@@ -1,0 +1,150 @@
+/* The reading profile: how you read and what you mark, measured and described by Claude, for you and for
+ * Claude; copying it and deleting everything. Used by the views, memory and main.js at start-up. */
+import { app } from './state.js';
+import { $, C, esc, plural } from './util.js';
+import { MIN_NOTES, loadStore, saveStore, storageLine } from './store.js';
+import { claudeError, sampleFn } from './help/ask-claude.js';
+import { copyText, saveFile, say } from './notes.js';
+
+/* ---------- profile: how you read and what you mark, for you and for Claude ---------- */
+let profileBusy = false;
+
+function profileText() {
+  const m = loadStore();
+  const lines = C.measuredProfile(m.history || [], m.quiz || null);
+  let t =
+    'How I read, measured by Still Reading?:\n' +
+    lines
+      .map(
+        (l) =>
+          '- ' +
+          l
+            .replace(/^You read/, 'I read')
+            .replace(/^You asked/, 'I asked')
+            .replace(/your pace/g, 'my pace')
+            .replace(/you mark/g, 'I mark')
+            .replace(/you pass/g, 'I pass')
+            .replace(/you followed/g, 'I followed'),
+      )
+      .join('\n');
+  if (m.profile && m.profile.text)
+    t += '\n\nWhat I pay attention to, written from ' + m.profile.count + ' of my reading notes:\n' + m.profile.text;
+  return t + '\n';
+}
+
+export function renderProfile() {
+  const m = loadStore();
+  const hist = m.history || [];
+  const notes = m.notes || [];
+  const box = $('profile');
+  let h = '<h2>Your reading profile</h2>';
+  if (!hist.length) {
+    box.innerHTML =
+      h +
+      '<p class="note">Nothing yet. After a few texts this shows your pace, where you tend to fade and what you mark, and Claude writes to fit it.</p>';
+    return;
+  }
+  h +=
+    '<ul>' +
+    C.measuredProfile(hist, m.quiz || null)
+      .map((l) => `<li>${esc(l)} <span class="tag">recorded</span></li>`)
+      .join('') +
+    '</ul>';
+  if (m.profile && m.profile.text) {
+    h += `<p class="profile-text">${esc(m.profile.text)}</p><p class="note">Written by Claude from ${m.profile.count} of your notes. <span class="tag off">inferred</span></p>`;
+  } else if (notes.length < MIN_NOTES) {
+    h += `<p class="note">You have ${notes.length} ${plural(notes.length, 'note', 'notes')}. From ${MIN_NOTES} on, Claude can describe what you pay attention to.</p>`;
+  }
+  h += `<p class="msg" id="profile-msg" role="status">${profileBusy ? 'Claude is reading your notes.' : ''}</p><div class="actions">`;
+  if (notes.length >= MIN_NOTES)
+    h += `<button class="btn ghost needs-claude" id="profile-write" type="button"${profileBusy ? ' disabled' : ''}>${m.profile ? 'Update from my notes' : 'Describe what I pay attention to'}</button>`;
+  h += '<button class="btn ghost" id="profile-copy" type="button">Copy profile</button>';
+  if (notes.length)
+    h +=
+      '<button class="btn ghost" id="notes-all-copy" type="button">Copy all notes</button><button class="btn ghost needs-downloads" id="notes-all-save" type="button">Save all notes</button>';
+  h += '</div>';
+  h += `<label class="check" for="use-profile"><input type="checkbox" id="use-profile"${m.useProfile === false ? '' : ' checked'}> <span>Use this profile when I ask Claude here</span></label>`;
+  h += `<p class="note">${storageLine()} Copy the profile into your Claude preferences and the normal chat can write to fit it too.</p>`;
+  h += '<div id="wipe"><button class="link" id="wipe-ask" type="button">Delete my notes and profile</button></div>';
+  box.innerHTML = h;
+  $('wipe-ask').addEventListener('click', () => {
+    $('wipe').innerHTML =
+      '<p class="msg">This removes every note, your pace and your profile, here and in your account for this page. It cannot be undone.</p>' +
+      '<div class="actions"><button class="btn ghost" id="wipe-yes" type="button">Delete everything</button><button class="btn ghost" id="wipe-no" type="button">Keep it</button></div>';
+    $('wipe-no').addEventListener('click', renderProfile);
+    $('wipe-yes').addEventListener('click', () => {
+      const layout = app.mem.layout;
+      app.mem = layout ? { layout } : {};
+      app.chat = [];
+      saveStore();
+      renderProfile();
+    });
+    $('wipe-yes').focus();
+  });
+  if ($('profile-write')) $('profile-write').addEventListener('click', writeProfile);
+  $('profile-copy').addEventListener('click', () => copyText(profileText(), 'profile-msg'));
+  if ($('notes-all-copy')) {
+    $('notes-all-copy').addEventListener('click', () =>
+      copyText(C.allNotesMarkdown(loadStore().notes || []), 'profile-msg'),
+    );
+    $('notes-all-save').addEventListener('click', () =>
+      saveFile(
+        'reading-notes-' + C.dayStamp(Date.now()) + '.md',
+        C.allNotesMarkdown(loadStore().notes || []),
+        'profile-msg',
+      ),
+    );
+  }
+  $('use-profile').addEventListener('change', (e) => {
+    loadStore().useProfile = e.target.checked;
+    saveStore();
+  });
+}
+
+async function writeProfile() {
+  if (profileBusy) return;
+  const m = loadStore();
+  const notes = (m.notes || []).slice(-60);
+  if (notes.length < MIN_NOTES) return;
+  profileBusy = true;
+  renderProfile();
+  const done = (msg) => {
+    profileBusy = false;
+    if (app.current === 'home') {
+      renderProfile();
+      if (msg) say('profile-msg', msg);
+    }
+  };
+  const sample = await sampleFn();
+  if (!sample) return done(claudeError({ code: 'unavailable' }));
+  const passed = [];
+  for (const h of (m.history || []).slice(-12)) for (const p of h.passed || []) passed.push(p);
+  const prompt = [
+    'Below are sentences one reader chose to mark while reading (MARKED), and a sample of sentences from the same texts that they read without marking (PASSED).',
+    'Write a short profile that a writer could follow to write for this reader.',
+    '- First, in two or three sentences: what kind of statement this reader marks, and what kind they pass over. Say only what the examples support. If the pattern is weak, say that it is weak.',
+    '- Then at most five instructions for writing to this reader, one sentence each, each starting with a verb, each on its own line starting with "- ".',
+    '- Do not name a topic as a preference unless at least three marked sentences share it.',
+    '- Plain text, no headings, no preamble. At most 130 words.',
+    '',
+    'MARKED:',
+    notes.map((n) => '- ' + n.src).join('\n'),
+    '',
+    'PASSED:',
+    passed
+      .slice(-40)
+      .map((p) => '- ' + p)
+      .join('\n') || '(none recorded)',
+  ].join('\n');
+  try {
+    const res = await sample(prompt, { modelTier: 'default' });
+    app.claudeUsed = true;
+    const text = res && typeof res.text === 'string' ? res.text.trim() : '';
+    if (!text) return done('Claude sent back nothing. Try again.');
+    loadStore().profile = { text: text.slice(0, 1500), count: notes.length, t: Date.now() };
+    saveStore();
+    done('');
+  } catch (err) {
+    done(claudeError(err));
+  }
+}
