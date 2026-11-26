@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const http = require('http');
 const { chromium } = require('../build/tools.js').playwright();
+const { addScripts, scriptsFor } = require('./helpers/scripts.js');
 const dir = process.env.SR_DIR || path.join(__dirname, '..', 'extension'); // SR_DIR: run every check against another build, such as the bundled userscript
 let checks = 0,
   problems = 0;
@@ -69,7 +70,7 @@ const server = http.createServer((req, res) => {
   const cs = manifest.content_scripts.find((c) => c.js.includes('article.js'));
   check(
     cs &&
-      cs.js[0] === 'core.js' &&
+      cs.js[cs.js.length - 1] === 'article.js' &&
       cs.exclude_matches.some((m) => m.includes('x.com')) &&
       cs.exclude_matches.some((m) => m.includes('claude.ai')),
     'the manifest should load the article reader everywhere but the feed sites and Claude',
@@ -97,13 +98,12 @@ const server = http.createServer((req, res) => {
     const before = errors.length;
     if (strict) {
       const c = await ctx.newCDPSession(page);
-      for (const f of ['core.js', 'article.js']) {
+      for (const f of scriptsFor(dir, 'article.js')) {
         const r = await c.send('Runtime.evaluate', { expression: fs.readFileSync(path.join(dir, f), 'utf8') });
         if (r.exceptionDetails) errors.push(f + ': ' + r.exceptionDetails.text);
       }
     } else {
-      await page.addScriptTag({ path: path.join(dir, 'core.js') });
-      await page.addScriptTag({ path: path.join(dir, 'article.js') });
+      await addScripts(page, dir, 'article.js');
     }
     await page.waitForTimeout(200);
     return { page, errors, ctx, before };
@@ -659,8 +659,7 @@ const server = http.createServer((req, res) => {
         return { status: 200, text: JSON.stringify({ content: [{ type: 'text', text }] }) };
       };
     });
-    await page.addScriptTag({ path: path.join(dir, 'core.js') });
-    await page.addScriptTag({ path: path.join(dir, 'article.js') });
+    await addScripts(page, dir, 'article.js');
     await page.evaluate(() => window.__srArticle.open());
     const tab = (name) =>
       sh(page, (r, n) => [...r.querySelectorAll('.tab')].find((b) => b.textContent === n).click(), name);
@@ -1119,8 +1118,7 @@ const server = http.createServer((req, res) => {
       window.__t = 0;
       window.__srNow = () => window.__t;
     });
-    await page.addScriptTag({ path: path.join(dir, 'core.js') });
-    await page.addScriptTag({ path: path.join(dir, 'article.js') });
+    await addScripts(page, dir, 'article.js');
     await page.evaluate(() => window.__srArticle.open());
     await page.waitForTimeout(300);
     const a0 = await sh(page, (r) => {
@@ -1298,8 +1296,7 @@ const server = http.createServer((req, res) => {
       window.__t = 0;
       window.__srNow = () => window.__t;
     });
-    await page.addScriptTag({ path: path.join(dir, 'core.js') });
-    await page.addScriptTag({ path: path.join(dir, 'article.js') });
+    await addScripts(page, dir, 'article.js');
     await page.evaluate(() => window.__srArticle.open());
     for (let k = 0; k < 20 && !(await sh(page, (r) => !!r.querySelector('.chunk.grp.is-current'))); k++)
       await page.evaluate(() => {
@@ -1377,8 +1374,7 @@ const server = http.createServer((req, res) => {
         },
       };
     });
-    await page.addScriptTag({ path: path.join(dir, 'core.js') });
-    await page.addScriptTag({ path: path.join(dir, 'article.js') });
+    await addScripts(page, dir, 'article.js');
     await page.waitForTimeout(150);
     await page.evaluate(() => window.__srArticle.open());
     await page.waitForTimeout(300);
@@ -1426,8 +1422,7 @@ const server = http.createServer((req, res) => {
       window.__t = 0;
       window.__srNow = () => window.__t;
     });
-    await page.addScriptTag({ path: path.join(dir, 'core.js') });
-    await page.addScriptTag({ path: path.join(dir, 'article.js') });
+    await addScripts(page, dir, 'article.js');
     const kinds = await page.evaluate(() =>
       window.__srArticle
         .extract()

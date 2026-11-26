@@ -2,7 +2,7 @@
 # Films the demo and encodes it: demo/still-reading-demo.mp4 (720x1280, 30 fps). Needs Playwright, Chrome and ffmpeg.
 set -e
 cd "$(dirname "$0")"
-node build.js
+node build/build.mjs
 node test/demo.js
 cd demo
 rm -f scene-*.mp4 scenes.txt

@@ -2,7 +2,7 @@
 // Why: the source has characters that are invisible or easy to damage on the way to a userscript manager (a soft hyphen
 // as the whole of a regular expression, zero-width spaces, curly quotes). If a download, a copy and paste or a manager
 // drops or re-encodes one of them, the script no longer parses. Written as \uXXXX they survive anything.
-const acorn = require('./build/tools.js').acorn(); // throws, naming where it looked, if acorn is missing
+const acorn = require('./tools.js').acorn(); // throws, naming where it looked, if acorn is missing
 
 const PLAIN = {
   '—': '-',

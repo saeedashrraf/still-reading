@@ -1,8 +1,11 @@
 /* Still Reading? — page behaviour. Sentences about a reading session are fixed templates filled with recorded or modelled values. */
+import SRCore from '../core/index.js';
+import SRSample from './sample.js';
+
 (function () {
   'use strict';
-  const C = window.SRCore;
-  const Sample = window.SRSample;
+  const C = SRCore;
+  const Sample = SRSample;
   const D = C.DEFAULTS;
   const $ = (id) => document.getElementById(id);
   const esc = (s) =>

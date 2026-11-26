@@ -1,9 +1,5 @@
 /* Still Reading? — core logic. No DOM. Runs in the page and under Node tests. */
-(function (root, factory) {
-  const api = factory();
-  if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.SRCore = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+const SRCore = (function () {
   'use strict';
 
   /* ------------------------------------------------------------------ *
@@ -1270,4 +1266,37 @@
     measuredProfile,
     pickQuizTargets,
   };
-});
+})();
+
+// Each part of the API by name, and the whole of it as one object for callers that write C.parse(...).
+export const {
+  splitParagraphs,
+  splitSentences,
+  splitLong,
+  tokenize,
+  measure,
+  segment,
+  parse,
+  parseBlocks,
+  parseFigure,
+  paperFromPages,
+  paperText,
+  stripCitations,
+  median,
+  mulberry32,
+  hashString,
+  Tracker,
+  DEFAULTS,
+  simulateTimes,
+  expectedSeconds,
+  wordBudget,
+  fmtClock,
+  dayStamp,
+  slug,
+  notesFilename,
+  notesMarkdown,
+  allNotesMarkdown,
+  measuredProfile,
+  pickQuizTargets,
+} = SRCore;
+export default SRCore;

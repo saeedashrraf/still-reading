@@ -3,7 +3,7 @@
 'use strict';
 const path = require('node:path');
 const { chromium } = require('../build/tools.js').playwright();
-const C = require('../src/core.js');
+const C = require('./helpers/core.js');
 const file = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
 const shots = path.join(__dirname, '..', 'shots');
 const ANSWER = `Jet lag happens because the clock inside your body is still set to the place you left.

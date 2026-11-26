@@ -7,7 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 const require = createRequire(import.meta.url);
-const C = require('../src/core.js');
+const C = require('./helpers/core.js');
 const { chromium } = require('../build/tools.js').playwright();
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pdf = (n) => path.join(here, 'fixtures', 'paper', n);

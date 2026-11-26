@@ -2,6 +2,7 @@
 const path = require('path');
 const fs = require('fs');
 const { chromium } = require('../build/tools.js').playwright();
+const { addScripts } = require('./helpers/scripts.js');
 const dir = path.join(__dirname, '..', 'extension');
 const http = require('http');
 // the stand-in pages are served from a local address, so that the X stand-in can change its address like the real site
@@ -32,8 +33,7 @@ async function open(browser, file, site, vp) {
     window.__t = 0;
     window.__srNow = () => window.__t;
   }, site);
-  await page.addScriptTag({ path: path.join(dir, 'core.js') });
-  await page.addScriptTag({ path: path.join(dir, 'feed.js') });
+  await addScripts(page, dir, 'feed.js');
   await page.waitForTimeout(300);
   return { page, errors };
 }
@@ -923,8 +923,7 @@ const step = async (page, i, secs) => {
         true,
       );
     });
-    await pg.addScriptTag({ path: path.join(dir, 'core.js') });
-    await pg.addScriptTag({ path: path.join(dir, 'feed.js') });
+    await addScripts(pg, dir, 'feed.js');
     await pg.waitForTimeout(300);
     const shp = (fn, arg) =>
       pg.evaluate(
@@ -992,8 +991,7 @@ const step = async (page, i, secs) => {
     window.__srSite = 'x';
     window.__srDiagDelay = 1500;
   });
-  await page.addScriptTag({ path: path.join(dir, 'core.js') });
-  await page.addScriptTag({ path: path.join(dir, 'feed.js') });
+  await addScripts(page, dir, 'feed.js');
   await page.waitForTimeout(300);
   check(
     await sh(page, (r) => r.querySelector('.root').hidden && r.querySelector('.pill').hidden),

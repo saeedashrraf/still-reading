@@ -1,5 +1,5 @@
 /* The built-in text. It is also the explanation of why this reader exists. */
-(function (root) {
+const SRSample = (function () {
   const title = 'The page you read without reading';
   const text = `You know the moment. Your eyes reach the bottom of the page and you realise that nothing on it went in. The words passed in front of you, one line after another, while you were busy replaying a conversation or planning dinner.
 
@@ -24,7 +24,6 @@ So it works like this. You read one sentence at a time and tap to move on. It co
 It also asks at moments when nothing looks wrong. Those answers are the control: they show whether its suspicions mean anything for you. At the end you see both counts side by side.
 
 It may not work. The signal could be too faint in one person's taps, or you may simply be skimming on purpose. The counts will tell you, and that result is worth having too.`;
-  const api = { title, text };
-  if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.SRSample = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this);
+  return { title, text };
+})();
+export default SRSample;

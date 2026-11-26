@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Still Reading? for articles, X and Facebook",
-  "version": "0.24.0",
+  "version": "0.25.0",
   "description": "Reads articles, and the X and Facebook feeds, one sentence at a time, and asks when the pace stops following the text.",
   "icons": {
     "48": "icons/48.png",
@@ -21,7 +21,6 @@
         "https://web.facebook.com/*"
       ],
       "js": [
-        "core.js",
         "feed.js"
       ],
       "run_at": "document_idle"
@@ -41,7 +40,6 @@
         "https://claude.ai/*"
       ],
       "js": [
-        "core.js",
         "article.js"
       ],
       "run_at": "document_idle"

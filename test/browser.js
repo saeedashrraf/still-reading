@@ -8,8 +8,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('../build/tools.js').playwright();
-const C = require('../src/core.js');
-const Sample = require('../src/sample.js');
+const C = require('./helpers/core.js');
+const Sample = require('./helpers/sample.js');
 const file = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
 const shots = path.join(__dirname, '..', 'shots');
 fs.mkdirSync(shots, { recursive: true });
@@ -2783,7 +2783,7 @@ async function scenarioD(browser) {
   await shot(page, '23-results-dark.png');
   await ctx.close();
 
-  const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'style.css'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'src', 'app', 'styles', 'style.css'), 'utf8');
   const block = (re) => {
     const out = {};
     const m = css.match(re);

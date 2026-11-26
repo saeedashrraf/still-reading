@@ -4,8 +4,8 @@
  * its own assumptions (the lab finding); it is not evidence about real people. */
 'use strict';
 const assert = require('node:assert/strict');
-const C = require('../src/core.js');
-const Sample = require('../src/sample.js');
+const C = require('./helpers/core.js');
+const Sample = require('./helpers/sample.js');
 
 let passed = 0;
 function test(name, fn) {

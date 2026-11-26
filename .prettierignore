@@ -2,7 +2,10 @@ dist/
 test/fixtures/
 shots/
 # the build markers (/*__CSS__*/ and the like) and the text inside elements must stay exactly as written
-src/index.template.html
+src/app/index.template.html
+# built by build/build.mjs
+extension/article.js
+extension/feed.js
 # kept as written
 extension/manifest.json
 *.md

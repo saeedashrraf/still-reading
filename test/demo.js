@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('../build/tools.js').playwright();
-const C = require('../src/core.js');
+const C = require('./helpers/core.js');
 const file = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
 const out = path.join(__dirname, '..', 'demo', 'frames');
 const probe = process.argv[2] === 'probe';

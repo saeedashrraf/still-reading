@@ -1,8 +1,8 @@
 /* Simulated readers. They assume the lab finding holds (lapses are faster and ignore the text).
  * This measures the code against its own assumptions; it is not evidence about real people. */
 'use strict';
-const C = require('../src/core.js');
-const Sample = require('../src/sample.js');
+const C = require('./helpers/core.js');
+const Sample = require('./helpers/sample.js');
 
 function auc(scores, labels) {
   const pos = [],
