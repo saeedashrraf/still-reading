@@ -2,7 +2,7 @@
  * reading aloud the readers do the same way; their voice lists differ (the Claude version keeps the device's
  * voices in the reader's language or English, the article reader ranks them by the page's language and grade)
  * and stay their own. Pure: it never touches the DOM or the speech engine and does not know which program it is
- * in. Used by the Claude version (src/app/voice.js) and the article reader (voice.js). */
+ * in. Used by the Claude version (src/app/voice.js) and the article reader (src/article/voice.js). */
 
 /**
  * The share of the text the voice has reached, from a boundary event: its character index over the text's

@@ -1,12 +1,13 @@
-/* The thread layout's reckoning, shared by the readers: which steps make one sentence card, the card's header, the
- * time left, the pink "off pace" marks from the tracker, where the dot sits and when the page should scroll.
- * Pure functions of the steps, the tracker and measured numbers: they return values and never touch the DOM or
+/* The thread layout's reckoning, shared by the readers: which chunks make one sentence card, the card's header,
+ * the time left, the pink "off pace" marks from the tracker, where the dot sits and when the page should scroll.
+ * Pure functions of the chunks, the tracker and measured numbers: they return values and never touch the DOM or
  * know which program they are in; each program reads its own elements and applies the classes.
- * Used by the Claude version (src/app/thread.js, reader-view.js) and the article reader (thread.js, view.js). */
+ * Used by the Claude version (src/app: thread.js, reader-view.js, highlight.js) and the article reader
+ * (src/article: thread.js, view.js, highlight.js). */
 
 /**
- * The first and last step of the sentence that step i is a part of, or null when the sentence is one step.
- * @param {Array<{ sent?: *, parts?: number }>} steps
+ * The first and last chunk of the sentence that chunk i is a part of, or null when the sentence is one chunk.
+ * @param {Array<{ sent?: *, parts?: number }>} steps the chunks
  * @param {number} i
  * @returns {[number, number] | null}
  */
@@ -23,11 +24,12 @@ export function partsAround(steps, i) {
 /**
  * The small header over the card: "Sentence 4  ·  ¶2 · 1 of 3", "Sentence 4  ·  part 2 of 3", or for a code
  * block the program's own label.
- * @param {{ kind?: string, part?: number, parts?: number }} step the step at i
+ * @param {{ kind?: string, part?: number, parts?: number }} step the chunk at i
  * @param {number} i
  * @param {[number, number] | null} parts what partsAround() gave for i
  * @param {number[] | undefined} where [paragraph, sentence in it, sentences in it], or nothing to leave it out
  * @param {string} blockLabel the header of a code block (not timed)
+ * @returns {string}
  */
 export function cardHeader(step, i, parts, where, blockLabel) {
   if (step.kind === 'block') return blockLabel;
@@ -41,6 +43,7 @@ export function cardHeader(step, i, parts, where, blockLabel) {
  * `fallback`. A tracker that is missing, not ready or fails gives the fallback.
  * @param {{ ready?: boolean, wpm: () => number } | null | undefined} tracker
  * @param {number} fallback
+ * @returns {number}
  */
 export function measuredWpm(tracker, fallback) {
   try {
@@ -55,8 +58,8 @@ export function measuredWpm(tracker, fallback) {
 }
 
 /**
- * The words from each step to the end: out[j] = words in steps j..end; out[steps.length] = 0.
- * @param {Array<{ words?: number }>} steps
+ * The words from each chunk to the end: out[j] = words in chunks j..end; out[steps.length] = 0.
+ * @param {Array<{ words?: number }>} steps the chunks
  * @returns {number[]}
  */
 export function wordsFromEach(steps) {
@@ -70,6 +73,7 @@ export function wordsFromEach(steps) {
  * @param {number} words the words still to come
  * @param {number} wpm the pace (never counted below 60)
  * @param {boolean} onTitle
+ * @returns {string}
  */
 export function timeLeftText(words, wpm, onTitle) {
   if (!words) return '';
@@ -77,11 +81,11 @@ export function timeLeftText(words, wpm, onTitle) {
 }
 
 /**
- * The reading record on the line: for each of the 31 steps up to i, whether the model now sees it as read off
+ * The reading record on the line: for each of the 31 chunks up to i, whether the model now sees it as read off
  * pace (pink). Null when the tracker has no record yet (missing, not ready, or failing).
  * @param {*} tracker a core Tracker
- * @param {number} i the step you are on
- * @returns {Array<[number, boolean]> | null} [step, off pace?] pairs
+ * @param {number} i the chunk you are on
+ * @returns {Array<[number, boolean]> | null} [chunk, off pace?] pairs
  */
 export function offPaceMarks(tracker, i) {
   try {

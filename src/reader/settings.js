@@ -1,13 +1,13 @@
-/* The step size every reader offers: how a text is cut into steps (whole sentences, long ones in parts, or a few
+/* The step size every reader offers: how a text is cut into chunks (whole sentences, long ones in parts, or a few
  * words at a time) and the bounds of "a few words". Pure: it is given the layout and the saved choices.
  * Must never touch the DOM, read storage or know which program it is in: each program reads its own saved
  * settings (under its own names) and passes them in. Used by the Claude version and the article reader. */
 
-/** "A few words": at most this many words in a step, between min and max, start when nothing valid is saved. */
+/** "A few words": the most words in a chunk may be set from min to max; start is used when nothing valid is saved. */
 export const FEW_WORDS = { min: 3, max: 12, start: 6 };
 
 /**
- * The number of words in a step when cutting "a few words": the saved number if it is a whole number in bounds.
+ * The most words in a chunk when cutting "a few words": the saved number if it is a whole number in bounds.
  * @param {*} saved the saved choice, as stored
  * @returns {number}
  */
@@ -24,7 +24,8 @@ export const stepSizeFor = (thread, parts) =>
   !thread || parts === false ? 'whole' : parts === 'fine' ? 'fine' : 'parts';
 
 /**
- * The options handed to the core's cutting for the step size in use.
+ * The options handed to the core's parse() for the step size in use. Parts cut long sentences at 28 words rather
+ * than 45; with a few words, a chunk under half the size (from 1 to 3 words) joins a neighbour.
  * @param {boolean} thread whether the thread layout is showing
  * @param {*} parts the saved step-size choice (see stepSizeFor)
  * @param {*} words the saved number of words for "a few words" (see fewWordsFrom)

@@ -1,12 +1,14 @@
-/* The shared reckoning of a reading session: finding the same words again after the text is cut anew (a change of
- * step size or layout), so the reader stays where they were and their marks stay on the same words.
- * Pure: given the steps before and after, it returns step numbers. Must never touch the DOM, the tracker or know
- * which program it is in. Used by the Claude version (src/app/session.js) and the article reader (session.js). */
+/* The shared reckoning of a session: finding the same words again after the text is cut into chunks anew (a
+ * change of step size or layout), so the reader stays where they were and their marks stay on the same words.
+ * Pure: given the chunks before and after, it returns chunk numbers. Must never touch the DOM or the tracker, or
+ * know which program it is in. Used by the Claude version (src/app/session.js) and the article reader
+ * (src/article/session.js). */
 
 /**
- * The number of words before step i.
- * @param {Array<{ words: number }>} steps
+ * The number of words before chunk i.
+ * @param {Array<{ words: number }>} steps the chunks
  * @param {number} i
+ * @returns {number}
  */
 export function wordsBefore(steps, i) {
   let w = 0;
@@ -15,10 +17,10 @@ export function wordsBefore(steps, i) {
 }
 
 /**
- * The step holding word number w (counted from 0): the first step whose words reach past w, or the last step.
- * @param {Array<{ i: number, words: number }>} steps
+ * The chunk holding word number w (counted from 0): the first chunk whose words reach past w, or the last one.
+ * @param {Array<{ i: number, words: number }>} steps the chunks
  * @param {number} w
- * @returns {number} that step's number (its `i`)
+ * @returns {number} that chunk's number (its `i`)
  */
 export function stepAtWord(steps, w) {
   let sum = 0;
@@ -30,12 +32,12 @@ export function stepAtWord(steps, w) {
 }
 
 /**
- * Where you are, and which steps are marked, once the text is cut again: each is found by the words before it.
- * @param {Array<{ words: number }>} before the steps as they were
- * @param {Array<{ i: number, words: number }>} after the steps of the new cut
- * @param {number} cur the step you were on; below 0 for the title, which stays the title (-1)
- * @param {Iterable<number>} marks the steps marked
- * @returns {{ cur: number, marks: number[] }} marks in the order given (a step may appear twice)
+ * Where you are, and which chunks are marked, once the text is cut again: each is found by the words before it.
+ * @param {Array<{ words: number }>} before the chunks as they were
+ * @param {Array<{ i: number, words: number }>} after the chunks of the new cut
+ * @param {number} cur the chunk you were on; below 0 for the title, which stays the title (-1)
+ * @param {Iterable<number>} marks the chunks marked
+ * @returns {{ cur: number, marks: number[] }} marks in the order given (a chunk may appear twice)
  */
 export function samePlaces(before, after, cur, marks) {
   return {

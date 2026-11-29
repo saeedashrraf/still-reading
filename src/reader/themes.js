@@ -37,6 +37,7 @@ export function themeTable(paperPage) {
  * The theme row named `name`, or null when there is none (no choice made, or an old saved name).
  * @param {Array} themes a table made by themeTable()
  * @param {*} name the saved choice
+ * @returns {Array | null}
  */
 export const findTheme = (themes, name) => themes.find((t) => t[0] === name) || null;
 

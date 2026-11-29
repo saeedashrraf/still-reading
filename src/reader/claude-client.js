@@ -1,9 +1,10 @@
-/* Claude with the reader's own key, for the readers that run inside other sites (the article and feed readers).
- * The key is kept in the extension's or the userscript manager's storage, never in the page's; requests go to
- * api.anthropic.com only, through the extension's background script, the userscript manager, or fetch. Model
- * names change, so several are tried in turn and the one that answers is remembered. The tests answer for Claude
- * (window.__srClaude). It never touches the DOM and does not know which program it is in: each program makes its
- * own client with makeClaudeClient() and its own differences. Used by src/article/claude-client.js and src/feed. */
+/* Claude with the reader's own key, for the readers that run inside other sites (the article and feed readers;
+ * the Claude version asks through Claude itself). The key is kept in the extension's or the userscript manager's
+ * storage, never in the page's; requests go to api.anthropic.com only, through the extension's background script,
+ * the userscript manager, or fetch. Model names change, so several are tried in turn and the one that answers is
+ * remembered. The tests answer for Claude (window.__srClaude). It never touches the DOM and does not know which
+ * program it is in: each program makes its own client with makeClaudeClient(). Used by
+ * src/article/claude-client.js and src/feed/claude.js. */
 
 /** The extension's storage, when this runs as the browser extension; else null. */
 export const ext =
@@ -21,10 +22,12 @@ export const keyWhere = ext
     : 'memory only, until this page is closed';
 
 /**
- * Sends one request to Anthropic and resolves with { status, text } (status 0 when it could not get there).
+ * Sends one request to Anthropic: through the extension's background script (a content script may not call
+ * another site itself), else the userscript manager, else fetch. The test hook answers first when it is set.
  * @param {object} body the Messages API request
  * @param {string} key
  * @param {number} gmTimeout milliseconds the userscript manager waits
+ * @returns {Promise<{ status: number, text: string }>} status 0 when it could not get there
  */
 function send(body, key, gmTimeout) {
   if (typeof window.__srClaude === 'function') return Promise.resolve(window.__srClaude(body, key)); // tests
@@ -170,6 +173,7 @@ export function makeClaudeClient({ keyName, gmTimeout, models, remembered, remem
 /**
  * The words shown when asking Claude failed.
  * @param {{ code?: string, message?: string }} e what askModels() threw
+ * @returns {string}
  */
 export function claudeError(e) {
   const c = e && e.code;

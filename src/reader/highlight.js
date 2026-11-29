@@ -2,11 +2,12 @@
  * sweep takes and when it starts, and which words the voice has already said.
  * Pure: given word lengths and paces it returns numbers and flags. Must never touch the DOM (each program splits
  * its sentence into word elements and sets their styles) or know which program it is in.
- * Used by the Claude version (src/app/highlight.js) and the article reader (highlight.js). */
+ * Used by the Claude version (src/app/highlight.js) and the article reader (src/article/highlight.js). */
 
 /**
  * The highlight speed: the saved number if it is from 0.3 to 1.5 (rounded to a tenth), else 0.7.
  * @param {*} saved
+ * @returns {number}
  */
 export const hlSpeedFrom = (saved) => {
   const x = Number(saved);
@@ -16,6 +17,7 @@ export const hlSpeedFrom = (saved) => {
 /**
  * Milliseconds a word takes when a voice reads at `rate` (170 words a minute at rate 1).
  * @param {number} rate
+ * @returns {number}
  */
 export const voiceMsPerWord = (rate) => 60000 / (170 * rate);
 
