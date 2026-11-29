@@ -1,6 +1,7 @@
-/* A reading: moving the current sentence (setCur), timing the one you leave (record), a step forward or back, a
- * jump to a tapped sentence or a heading, and cutting the article again when the step size changes. The session
- * object itself is state.session, made by build() in view.js. */
+/* Moving through a session: setting the current chunk, timing the one you leave, a step forward or back, a jump to
+ * a tapped chunk or a heading, and cutting the article again when the step size changes. The session object itself
+ * is state.session, made by build() in view.js. Every chunk is given to the tracker once only: timed when read,
+ * 'skip' when jumped over, heard or left during listening. */
 import { samePlaces } from '../reader/session.js';
 import { togglePanel } from './settings-panel.js';
 import { ask, finish } from './sheets.js';
@@ -17,6 +18,7 @@ const TONE_FINISH = 520;
 // chunks to read after one probe before the next may be asked, so the question does not nag
 const PROBE_GAP = 8;
 
+/** Makes chunk i current, starts its clock, shows it and scrolls to it. @param {number} i a chunk, or -1 for the title */
 export function setCur(i) {
   state.session.cur = i;
   state.session.t0 = now();
@@ -24,6 +26,7 @@ export function setCur(i) {
   paint();
   scrollToCur();
 }
+// Gives the tracker the time on the current chunk, once. kind: how it was left, when not simply read.
 function record(kind) {
   const i = state.session.cur;
   if (i < 0 || state.session.timed.has(i)) return;
@@ -35,6 +38,8 @@ function record(kind) {
     kind || (state.session.away ? 'away' : chunk.kind === 'block' ? 'aside' : 'read'),
   );
 }
+/** One step: forward times the chunk you leave, may finish the article or ask the probe; back is not timed.
+ *  @param {number} direction 1 forward, -1 back */
 export function step(direction) {
   if (!state.session || !sheetEl.hidden) return;
   if (!panel.hidden) togglePanel(false);
@@ -60,6 +65,7 @@ export function step(direction) {
     setCur(state.session.cur - 1);
   }
 }
+/** Goes to a tapped chunk. Chunks jumped over are given to the tracker as skipped. @param {number} i the chunk */
 export function jump(i) {
   if (!state.session || !sheetEl.hidden || i === state.session.cur) return;
   if (state.speaking) listenStop();
@@ -74,6 +80,8 @@ export function jump(i) {
   click(TONE_JUMP);
   setCur(i);
 }
+/** Goes to a chunk from the contents, which has stopped the voice and closed its sheet itself.
+ *  @param {number} i the chunk, or -1 for the title */
 export function jumpTo(i) {
   if (i === state.session.cur) return;
   if (i > state.session.cur) {
@@ -87,8 +95,9 @@ export function jumpTo(i) {
   click(TONE_JUMP);
   setCur(i);
 }
-/** A change of step size (or of layout, which also sets it) takes effect at once: the article is cut again and you stay
- *  at the same words. Sentences already passed are not timed again, so their dots are plain grey from here. */
+/** Makes a change of step size (or of layout, which also sets it) take effect at once: the article is cut again
+ *  and the reader stays at the same words. Chunks already passed are not timed again, so their dots are plain grey
+ *  from here. */
 export function recut() {
   const old = state.session;
   if (state.speaking) listenStop();

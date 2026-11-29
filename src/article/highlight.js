@@ -1,18 +1,19 @@
-/* The highlight on the lit sentence: its changing colour (hue), the timed sweep word by word, and the fill that
- * follows the voice when it reports its words. */
+/* The highlight on the current chunk: its changing colour (hue), the timed sweep word by word, and the fill that
+ * follows the voice when it reports its words. The timing itself is worked out in src/reader/highlight.js; this
+ * file splits the chunk into word spans and gives them their delays. */
 import { hlSpeedFrom, saidWords, sweepTimings, voiceMsPerWord } from '../reader/highlight.js';
 import { measuredWpm } from '../reader/thread.js';
 import { voice } from './settings.js';
 import { ASSUMED_WPM, state } from './state.js';
 import { el } from './view.js';
 
+/** The speed of the word-by-word sweep chosen under Aa, as a share of reading pace. @returns {number} */
 export const hlSpeed = () => hlSpeedFrom(voice.hlSpeed);
-// highlighter colours that keep ink text readable; pink and strong blue mean other things here
+/** Highlighter colours that keep ink text readable; pink and strong blue mean other things here. */
 export const HUES = ['#FFE14D', '#9BE8B4', '#9AD4FF', '#FFC08A', '#D6B8FF'];
-/** Paints the lit sentence: still; a timed sweep, word by word; or, while listening, ready to follow the voice.
- *  Only when something that changes it has changed since the last paint. */
+/** Paints the current chunk: still; a timed sweep, word by word; or, while listening, ready to follow the voice.
+ *  Does nothing unless something that changes it has changed since the last paint. */
 export function paintWords() {
-  // how the lit sentence is painted: still; a timed sweep; or, while listening, following the voice
   const follow = state.speaking && voice.follow !== false;
   const mode =
     state.session.cur < 0
@@ -39,8 +40,8 @@ export function paintWords() {
     if (lit && lit.kind === 'text' && mode && !(mode !== 'voice' && calm)) {
       const words = lit.text.split(' ');
       lit.el.textContent = '';
-      // at reading pace: your own measured pace once there is one, the voice's pace while listening; longer words take
-      // longer
+      // at reading pace: the reader's measured pace once there is one, the voice's pace while listening; longer
+      // words take longer
       const wpm = measuredWpm(state.session.tracker, ASSUMED_WPM);
       const gap = follow ? voiceMsPerWord(voice.rate || 1) : 60000 / (wpm * hlSpeed()),
         total = lit.text.length + 1;
@@ -67,7 +68,9 @@ export function paintWords() {
     state.session.paintKey = key;
   }
 }
-/** While listening: the words of step i the voice has said so far (share: how far through its text it is). */
+/** While listening, marks the words of chunk i the voice has said so far.
+ *  @param {number} i the chunk being read aloud
+ *  @param {number} share how far through the chunk's text the voice is, 0 to 1 */
 export function voiceFill(i, share) {
   const spans = [...state.session.chunks[i].el.querySelectorAll('.w')];
   const said = saidWords(

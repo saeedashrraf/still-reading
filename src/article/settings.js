@@ -1,6 +1,7 @@
-/* The saved settings: the settings object (named voice, as it began with the voice settings), the move of old
- * saved settings to the current form, reading and saving them in the extension's or userscript manager's storage,
- * applying them to the page, and the step size they set (whole sentences, long ones in parts, or a few words). */
+/* The reader's settings, chosen under Aa: the settings object (named voice, though it holds every setting, not only
+ * the voice's), bringing settings saved in an earlier form up to date, reading and saving them in the extension's or
+ * the userscript manager's storage, applying them to the page, and the step size they set (whole sentences, long
+ * ones in parts, or a few words). */
 import { cutOptionsFor, fewWordsFrom } from '../reader/settings.js';
 import { GMX, ext } from './claude-client.js';
 import { recut } from './session.js';
@@ -9,32 +10,36 @@ import { accentNow, themeNow } from './themes.js';
 import { isThread } from './thread.js';
 import { paint, root, scrollToCur } from './view.js';
 
-/** How an article is cut into steps. In the thread: long sentences in parts (the start), whole sentences, or a few
- *  words at a time. */
+/** How the article is cut into chunks. In the thread: long sentences in parts (the default), whole sentences, or a
+ *  few words at a time; in the page layouts, whole sentences. @returns {object} options for core.parse() */
 export const cutOptions = () => cutOptionsFor(isThread(), voice.parts, voice.words);
-// "A few words": at most this many in a step
+/** For "A few words": at most this many in a chunk. @returns {number} */
 export const fewWords = () => fewWordsFrom(voice.words);
-const VKEY = 'still-reading-article:settings';
-export const SIZES = [13, 14.6, 16.6, 17.9, 19, 20.8, 22.7, 25]; // the same eight steps as the Claude version
+const VKEY = 'still-reading-article:settings'; // the storage key of the saved settings
+/** Text sizes in px, the same eight steps as the Claude version; voice.size is an index into them. */
+export const SIZES = [13, 14.6, 16.6, 17.9, 19, 20.8, 22.7, 25];
+/** Every setting, with its default; changed under Aa (settings-panel.js) and saved as a whole. */
 export const voice = {
-  name: '',
-  rate: 1,
-  size: 4,
+  name: '', // the voice's name; '' for the best one on this device
+  rate: 1, // the voice's rate
+  size: 4, // index into SIZES
   layout: window.__srPlain ? 'flowing' : 'thread' /* __srPlain: tests written for the page layout */,
-  sound: true,
-  sweep: false,
-  colours: true,
-  hlSpeed: 0.7,
-  follow: true,
-  focus: false,
-  short: false,
-  wide: true,
-  theme: '',
-  accent: '',
-  parts: true,
-  v: 3,
+  sound: true, // the click at each step
+  sweep: false, // the word-by-word highlight
+  colours: true, // a new highlight colour for each chunk (page layouts only)
+  hlSpeed: 0.7, // the sweep's speed, as a share of reading pace
+  follow: true, // while listening, the highlight follows the voice
+  focus: false, // fade all but where you are
+  short: false, // short lines
+  wide: true, // wider spacing
+  theme: '', // a theme's name; '' follows the device's light or dark setting
+  accent: '', // an accent's name; '' for the first (Ink)
+  parts: true, // the step size: true long sentences in parts, false whole sentences, 'fine' a few words
+  v: 3, // the form these settings are saved in, for takeSaved()
 };
-// settings saved before the two smaller sizes and the still highlight became the start: move them over once
+// Takes saved settings, bringing an earlier form up to date once: in form 1 the sizes are counted without the two
+// smallest and the sweep was on by default; form 2 is moved to the thread layout (unless one sentence per line was
+// chosen) with focus off.
 const takeSaved = (o) => {
   if (!o || typeof o !== 'object') return;
   if (!(o.v >= 2)) {
@@ -49,6 +54,7 @@ const takeSaved = (o) => {
   }
   Object.assign(voice, o);
 };
+/** Shows the settings on the page: theme, accent, aids, text size, layout, and whether steps click. */
 export const applySettings = () => {
   voice.size = Math.max(0, Math.min(SIZES.length - 1, Number.isInteger(voice.size) ? voice.size : 4));
   root.dataset.th = themeNow()[0];
@@ -85,6 +91,7 @@ export function loadSettings() {
     /* keep the defaults */
   }
 }
+/** After a change: cuts the article again if the step size changed, and paints the current place afresh. */
 export const afterSettings = () => {
   if (state.session) {
     if (state.session.cutKey !== JSON.stringify(cutOptions())) recut();
@@ -93,6 +100,7 @@ export const afterSettings = () => {
     scrollToCur();
   }
 };
+/** Saves the settings in the extension's or the userscript manager's storage. */
 export const saveVoice = () => {
   try {
     if (ext) ext.set({ [VKEY]: voice });

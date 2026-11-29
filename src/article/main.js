@@ -1,10 +1,8 @@
-// Still Reading? for articles. On a page that holds a long article it offers a "Read" button; tapping it lays the
-// article out as the reader: one sentence lit at a time, a click a step, and a question when the pace stops
-// following the text. The article is read from the page already open in this browser. Nothing is sent anywhere,
-// except when the reader asks Claude for something: either "Open in Claude" (claude.ai in a new tab, passage in the
-// link) or "Answer here" (the passage goes to api.anthropic.com with the reader's own key).
-// This file is the start-up and the wiring: the checks that decide whether to run on this page, the Read button,
-// opening and closing, the keys, and the test hook window.__srArticle. The bundle runs in strict mode.
+// The article reader's start-up and wiring: whether to run on this page, the Read button, opening and closing,
+// the keys, and the test hook window.__srArticle. The reader lays out a long article from the page already open,
+// one chunk lit at a time, and asks the probe when the pace goes off. Nothing is sent anywhere unless the reader
+// asks Claude: "Open in Claude" puts the passage in a claude.ai link, "Answer here" sends it to api.anthropic.com
+// with the reader's own key. The bundle runs in strict mode.
 'use strict';
 import core from '../core/index.js';
 import { extract, longEnough } from './extract.js';
@@ -25,9 +23,9 @@ const MAX_BUTTON_SCALE = 4;
 // px: the narrowest screen the button size is worked out against
 const MIN_SCREEN_PX = 320;
 
-let held = null;
+let held = null; // what hold() changed on the page, so that release() can put it back
+// Puts the page behind away, so the reader gets a phone-width screen even on a page laid out for a desk.
 function hold() {
-  // put the page behind away, so the reader gets a phone-width screen even on a page laid out for a desk
   const vp = document.querySelector('meta[name="viewport"]');
   held = {
     overflow: document.documentElement.style.overflow,
@@ -48,6 +46,7 @@ function hold() {
     (document.head || document.documentElement).appendChild(held.made);
   }
 }
+// Gives the page back as it was, scrolled where it was.
 function release() {
   if (!held) return;
   document.documentElement.style.overflow = held.overflow;
@@ -60,6 +59,7 @@ function release() {
   window.scrollTo(held.x, held.y);
   held = null;
 }
+/** Opens the reader on the article in the page. @returns {boolean} false when there is no article long enough */
 export function open() {
   state.art = extract();
   if (!longEnough(state.art)) return false;
@@ -75,6 +75,7 @@ export function open() {
   page.focus({ preventScroll: true });
   return true;
 }
+/** Closes the reader, drops any answer still coming from Claude, and gives the page back. */
 export function close() {
   if (root.hidden) return;
   if (state.speaking) listenStop();
@@ -85,7 +86,8 @@ export function close() {
   release();
   offer();
 }
-let lastUrl = '';
+let lastUrl = ''; // the address offer() last looked at
+// Shows the Read button, with the minutes the article takes, when the page holds an article long enough.
 function offer() {
   if (!root.hidden) return;
   const a = extract();
@@ -106,6 +108,7 @@ function offer() {
     launch.style.transformOrigin = '100% 100%';
   }
 }
+// Puts the reader back if the site removed it, and looks again when the address changes.
 function mount() {
   if (!hostEl.isConnected) document.documentElement.appendChild(hostEl);
   if (location.href !== lastUrl) {
@@ -113,6 +116,7 @@ function mount() {
     offer();
   }
 }
+// Runs once per page: not in frames, not twice, not on the feed sites or on Claude.
 function start() {
   if (window.top !== window.self || window.__srArticle) return;
   if (!core) return;

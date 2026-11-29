@@ -10,6 +10,7 @@ import { listenStop } from './voice.js';
 // skipped.
 const VIDEO_FRAME =
   /^https?:\/\/(?:[\w-]+\.)*(?:youtube\.com\/embed\/|youtube-nocookie\.com\/embed\/|player\.vimeo\.com\/video\/|dailymotion\.com\/embed\/|players\.brightcove\.net\/|cdn\.jwplayer\.com\/players\/|content\.jwplatform\.com\/players\/|streamable\.com\/e\/|embed\.ted\.com\/|rumble\.com\/embed\/|player\.twitch\.tv\/)/i;
+/** The full address a frame loads, or '' when it has none that parses. @param {Element} e an iframe @returns {string} */
 export const frameSrc = (e) => {
   const u = e.getAttribute('src') || e.getAttribute('data-src') || '';
   try {
@@ -18,10 +19,12 @@ export const frameSrc = (e) => {
     return '';
   }
 };
+/** Whether an element of the page is a picture, a video, or a video player frame from a known host.
+ *  @param {Element} e @returns {boolean} */
 export const isMedia = (e) =>
   e.tagName === 'IMG' || e.tagName === 'VIDEO' || (e.tagName === 'IFRAME' && VIDEO_FRAME.test(frameSrc(e)));
-/** A video block as the reader shows it: its own player, the page's player frame, or a way back to the video on the
- *  page. */
+/** Draws a video block: in a player of the reader's own, in the page's player frame, or as a way back to the
+ *  video on the page. @param {object} b a 'video' or 'frame' block from extract() @returns {HTMLElement} */
 export function videoFigure(b) {
   const f = el('figure', 'vid');
   if (b.type === 'frame') {
@@ -53,7 +56,7 @@ export function videoFigure(b) {
       try {
         at.scrollIntoView({ block: 'center' });
       } catch (e) {
-        /* stay where the page was */
+        /* the video has left the page: stay where the page was */
       }
     });
     if (b.poster)
@@ -65,7 +68,7 @@ export function videoFigure(b) {
   if (b.text) f.appendChild(el('figcaption', '', b.text));
   return f;
 }
-/** A picture block as the reader shows it. */
+/** Draws a picture block. @param {object} b an 'img' block from extract() @returns {HTMLElement} */
 export function imageFigure(b) {
   const f = el('figure');
   const im = el('img');

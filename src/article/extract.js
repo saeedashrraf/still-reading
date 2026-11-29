@@ -1,16 +1,17 @@
 /* Finding the article in the page: the page as a list of text blocks and pictures in the order they are laid out,
  * the smallest box that holds most of the long paragraphs, its title, headings and paragraphs, and whether it is
- * long enough to offer the reader for. Nothing on the page is changed. */
+ * long enough to offer the reader for. Nothing on the page is changed. It goes by layout and size more than by tag
+ * names, so most of what can go wrong is in the thresholds below. */
 import { frameSrc, isMedia } from './media.js';
 import { hostEl } from './view.js';
-
+// text with every kind of space made one plain space
 const clean = (s) =>
   String(s || '')
     .replace(/[ ​﻿]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-// Sizes in characters, font sizes as a share of the article's usual size (base), shares of a block's text.
-// Tuned on news sites, magazines and archive copies; change them with the article tests open.
+// Lengths in characters, font sizes as a share of the article's usual size (base), shares of a block's text.
+// The article tests cover these; run them after changing one.
 const LONG_PARAGRAPH = 80; // characters: a block this long is likely part of the article
 const MAX_LINK_SHARE = 0.6; // more of a block's text in links than this: a list of links, not prose
 const ARTICLE_SHARE = 0.7; // the article's box holds at least this share of the long paragraphs' text
@@ -21,7 +22,7 @@ const HEADLINE_MAX = 220;
 const HEADLINE_SIZE = 1.25; // at least this much larger than the text
 const HEADLINE_LINK_SHARE = 0.8;
 const MEDIA_LEAD = 6; // pictures and videos up to this many blocks above the text still belong to it
-const MIN_VIDEO_PX = 160; // narrower than this, a video is an icon or an advert
+const MIN_VIDEO_PX = 160; // a narrower video is a decoration, not one to watch
 const MIN_LOOP_PX = 240; // a silent looping video narrower than this is decoration
 const MIN_IMAGE_PX = 200; // narrower pictures are icons, avatars and logos
 const HEADING_MAX = 140; // characters: longer lines are not headings
@@ -31,11 +32,11 @@ const SHORT_LINE = 25; // characters: shorter lines without an ending stop are l
 const SMALL_PRINT = 0.8; // smaller text: captions, credits, sign-up boxes, the writer's note
 const MIN_PARAGRAPHS = 4; // an article is offered for reading with at least this many paragraphs
 const MIN_WORDS = 220; // and this many words: about a minute's reading
-
 const words = (s) => (s.match(/\S+/g) || []).length;
-/* ---------- finding the article in the page ---------- */
+// class names and ids of the parts of a page around an article
 const JUNK =
   /(^|[\s_-])(comment|comments|share|sharing|social|related|promo|newsletter|subscribe|subscription|advert|ad|ads|cookie|consent|footer|sidebar|breadcrumb|byline-tools|paywall|popup|modal|recirc|outbrain|taboola|tags|toolbar|most-read|trending)([\s_-]|$)/i;
+// whether an element is in navigation, a form, a caption, hidden, or a part named like JUNK
 const junkEl = (e) => {
   for (let n = e; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) {
     const t = n.tagName;
@@ -51,8 +52,10 @@ const linkShare = (e, text) => {
   for (const a of e.querySelectorAll('a')) linked += clean(a.textContent).length;
   return text.length ? linked / text.length : 0;
 };
+// whole lines that are the site's furniture, not the article's text
 const FURNITURE =
   /^(advertisement|skip advertisement|supported by|share full article|share this article|continue reading.*|sign up.*|subscribe.*|listen to this article.*|listen · .*|read \d+ comments?|\d+ min(ute)? read|credit\W.*|image|video|related|more on .{0,40}|see more on.*|site index|site information navigation)$/i;
+// elements that hold no text to read
 const SKIP = {
   SCRIPT: 1,
   STYLE: 1,
@@ -128,6 +131,16 @@ const metaOf = (sel) => {
 // a notice left by a blocked resource or a wall, standing in a heading
 const NOT_A_TITLE =
   /(\bis blocked|access denied|page not found|enable javascript|are you a robot|just a moment\W*|error \d{3})$/i;
+/**
+ * @typedef {object} Article
+ * @property {string} title
+ * @property {string} by the author, from the page's meta tags, or ''
+ * @property {string} site the site's name, or its host
+ * @property {object[]} blocks in order, typed: text ('p', 'quote', 'li', 'pre', 'h'), 'img', 'video' or 'frame'
+ * @property {number} paras how many paragraphs, quotes and list items there are
+ * @property {number} words how many words they hold
+ */
+/** Finds the article in the page as it is now. @returns {Article | null} null when there is no long text */
 export function extract() {
   if (!document.body) return null;
   const all = leaves(document.body).filter((leaf) => !junkEl(leaf.el));
@@ -283,4 +296,5 @@ export function extract() {
     words: total2,
   };
 }
+/** Whether an article is long enough to offer the reader for. @param {Article | null} a @returns {boolean} */
 export const longEnough = (a) => !!a && a.paras >= MIN_PARAGRAPHS && a.words >= MIN_WORDS;

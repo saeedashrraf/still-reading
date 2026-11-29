@@ -1,12 +1,13 @@
 /* Help: the tiles (simpler, explain, rewrite, draw, shorten, mark), the prompt that would go to Claude, opening it
  * in a Claude tab or answering here with the reader's own key, the key entry, and the small figures Claude can
- * send back for "Draw". */
+ * send back for "Draw". The prompts' wording is sent to Claude as it stands: change it with care. */
 import core from '../core/index.js';
 import { claude, claudeError, getKey, keyWhere, setKey } from './claude-client.js';
 import { acts, closeSheet, openSheet } from './sheets.js';
 import { state } from './state.js';
 import { btn, el, paint } from './view.js';
 
+// each kind of help: [tile label, tile note, what to ask Claude]
 const ASK = {
   simpler: [
     'Simpler',
@@ -43,8 +44,10 @@ const SHORTER_TOKENS = 2500;
 const ANSWER_TOKENS = 1200;
 // a pasted key shorter than this is a slip, not an Anthropic key
 const MIN_KEY_LENGTH = 20;
+// for "Answer here" on Draw: the reader draws the figure itself, so it asks for one of three shapes as JSON
 const FIGURE_FORM =
   'Reply with one JSON object and nothing else, in one of these forms: {"kind":"flow","title":"...","items":[{"label":"...","note":"..."}]} for two to six steps in order; {"kind":"parts","title":"...","whole":"...","items":[{"label":"...","note":"..."}]} for a whole and its parts; {"kind":"compare","title":"...","sides":[{"title":"...","points":["..."]},{"title":"...","points":["..."]}]} for two things side by side; {"kind":"none","why":"..."} if a figure would not make it clearer. A label is at most six words.';
+// The prompt for a kind of help on the paragraph or the sentence (the whole article for 'shorter'), cut to fit a link.
 function promptFor(kind, scope) {
   let text;
   if (kind === 'shorter') text = state.session.paras.map((p) => p.text).join('\n\n');
@@ -64,6 +67,7 @@ function promptFor(kind, scope) {
   const room = MAX_LINK_CHARS - head.length;
   return { prompt: head + (text.length > room ? text.slice(0, room) : text), cut: text.length > room };
 }
+/** Opens Help for the current place: the tiles, and marking the current chunk. */
 export function openHelp() {
   if (!state.session) return;
   const tiles = el('div', 'tiles');
@@ -94,6 +98,7 @@ export function openHelp() {
     [tiles, acts(btn('btn', 'Back to the text', closeSheet))],
   );
 }
+// The prompt for one kind of help, which the reader can edit, and the two ways to send it.
 function openAsk(kind, scope) {
   const q = promptFor(kind, scope);
   const parts = [];
@@ -135,6 +140,8 @@ function openAsk(kind, scope) {
     parts,
   );
 }
+// Asks for the reader's Anthropic key, stores it with setKey() (extension or userscript-manager storage, never the
+// page's own), then runs then().
 function openKey(then) {
   const input = el('input', 'key');
   input.type = 'password';
@@ -161,6 +168,7 @@ function openKey(then) {
   );
   input.focus({ preventScroll: true });
 }
+// Draws a figure Claude sent back for Draw, as parsed by core.parseFigure(): flow, parts or compare.
 function figureEl(f) {
   const box = (cls, label, note) => {
     const b = el('div', 'box' + (cls ? ' ' + cls : ''), label);
@@ -192,6 +200,8 @@ function figureEl(f) {
   }
   return fig;
 }
+// Asks Claude with the reader's own key and shows the answer in a sheet. The key is read from extension or
+// userscript-manager storage and sent only to api.anthropic.com, by claude-client.js.
 async function answerHere(kind, scope, prompt) {
   if (!(await getKey())) return openKey(() => answerHere(kind, scope, prompt));
   const job = ++state.askJob;
@@ -207,7 +217,7 @@ async function answerHere(kind, scope, prompt) {
   const content = kind === 'draw' ? prompt.replace(' Make it as an artifact.', '') + '\n\n' + FIGURE_FORM : prompt;
   try {
     const r = await claude(content.slice(0, MAX_SENT_CHARS), kind === 'shorter' ? SHORTER_TOKENS : ANSWER_TOKENS);
-    if (job !== state.askJob || !state.session) return;
+    if (job !== state.askJob || !state.session) return; // closed, or asked again, while Claude was answering
     state.session.answered = (state.session.answered || 0) + 1;
     const parts = [];
     let note =
@@ -252,7 +262,7 @@ async function answerHere(kind, scope, prompt) {
     }
   } catch (e) {
     if (job !== state.askJob || !state.session) return;
-    if (e && e.code === 'key') setKey('');
+    if (e && e.code === 'key') setKey(''); // Anthropic refused the key: forget it so the next ask offers a new one
     openSheet('That did not work', claudeError(e), [
       acts(btn('btn cta', 'Try again', again), btn('btn', 'Back to the text', closeSheet)),
     ]);

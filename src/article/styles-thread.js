@@ -1,6 +1,8 @@
-/* The article reader's thread layout, its rules written with "&" for its selector prefix, which becomes
- * .root[data-layout="thread"]. Joined in styles.js after the themes and before PAGE. */
+/* The style rules of the thread layout. Each rule is written with "&" for its selector prefix, which the replace at
+ * the end turns into .root[data-layout="thread"], so these rules apply only in that layout. Joined in styles.js after
+ * the themes and before PAGE; a rule here can be overridden by a later one in PAGE for the same element. */
 
+/** The thread layout's style rules. */
 export const THREAD = String.raw`
 /* ---------- the thread layout: the article as a line of sentences. Read and coming sentences are one-line rows with a
    dot on the line; the one you are on opens as a card; the next is shown in full. Sections are numbered stops. ---------- */

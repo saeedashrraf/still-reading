@@ -1,5 +1,6 @@
 /* Sheets: the panel that slides up over the text, and the ones that are not Help: the contents, "Go back to where
- * you lost it?", the question when the pace stops following the text, and the summary at the end. */
+ * you lost it?", the probe, and the summary at the end. Stepping and listening wait while a sheet is
+ * open; Escape closes it. */
 import { close } from './main.js';
 import { jumpTo, setCur } from './session.js';
 import { now, state } from './state.js';
@@ -9,6 +10,12 @@ import { listenStop } from './voice.js';
 // sentences to go back when the tracker cannot say where the pace went off
 const FALLBACK_REWIND = 3;
 
+/**
+ * Opens a sheet over the text, in place of any open one, and focuses its first button.
+ * @param {string} title
+ * @param {string} body a line under the title, or ''
+ * @param {HTMLElement[]} parts what goes below it
+ */
 export function openSheet(title, body, parts) {
   const card = el('div', 'card');
   card.setAttribute('role', 'dialog');
@@ -23,17 +30,20 @@ export function openSheet(title, body, parts) {
   const f = card.querySelector('button, a');
   if (f) f.focus({ preventScroll: true });
 }
+/** Closes the sheet and starts the current chunk's clock again, so time on the sheet is not counted as reading. */
 export function closeSheet() {
   sheetEl.hidden = true;
   sheetEl.textContent = '';
   if (state.session) state.session.t0 = now();
   page.focus({ preventScroll: true });
 }
+/** A row of buttons for a sheet. @param {...HTMLElement} b @returns {HTMLElement} */
 export const acts = (...b) => {
   const d = el('div', 'acts');
   d.append(...b);
   return d;
 };
+// Offers to go back to where the pace went off, as the tracker sees it, from chunk resume.
 function goBack(resume) {
   const t = state.session.tracker.rewindTarget(resume - 1);
   const target = t === null ? Math.max(0, resume - FALLBACK_REWIND) : t;
@@ -61,6 +71,7 @@ function goBack(resume) {
     ],
   );
 }
+/** For "I drifted": counts it and offers to go back. */
 export function drifted() {
   if (!state.session || state.session.cur < 0) return;
   if (state.speaking) listenStop();
@@ -68,6 +79,7 @@ export function drifted() {
   state.session.lastAsk = state.session.cur;
   goBack(state.session.cur);
 }
+/** Opens the contents: the title and every heading, the one you are in marked. */
 export function openToc() {
   if (!state.session) return;
   if (state.speaking) listenStop();
@@ -89,6 +101,7 @@ export function openToc() {
   }
   openSheet('Contents', '', [list, acts(btn('btn', 'Back to the text', closeSheet))]);
 }
+/** Asks the probe, "Just now, where was your mind?"; "Somewhere else" offers to go back. */
 export function ask() {
   state.session.asked++;
   state.session.lastAsk = state.session.cur;
@@ -110,6 +123,7 @@ export function ask() {
     ),
   ]);
 }
+/** The end of the article: how the pace went, a mark per chunk, the marked sentences and a way to copy them. */
 export function finish() {
   state.session.done = true;
   const summary = state.session.tracker.summary ? state.session.tracker.summary() : null;

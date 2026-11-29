@@ -1,5 +1,6 @@
 /* The Aa panel: theme, accent, text size, layout, step size, voice and rate, reading aids, highlight and clicks.
- * Every choice is saved, applied and the panel drawn again. */
+ * Every choice is saved, applied and the panel drawn again from the settings, so the panel holds no state of
+ * its own. The ids on its buttons are what the tests press. */
 import { FEW_WORDS } from '../reader/settings.js';
 import { hlSpeed } from './highlight.js';
 import { SIZES, afterSettings, applySettings, fewWords, saveVoice, voice } from './settings.js';
@@ -18,6 +19,7 @@ const HL_SPEED_MIN = 0.3;
 const HL_SPEED_MAX = 1.5;
 const SPEED_STEP = 0.1;
 
+/** Draws the panel from the current settings. */
 export function paintPanel() {
   panel.textContent = '';
   const row = (label, ...kids) => {
@@ -25,6 +27,7 @@ export function paintPanel() {
     d.append(el('span', '', label), ...kids);
     return d;
   };
+  // a button that runs a change, then saves, applies and redraws; pressed, when given, is shown as aria-pressed
   const seg = (id, text, run, pressed) => {
     const b = btn('seg', text, () => {
       run();
@@ -266,6 +269,7 @@ export function paintPanel() {
     ),
   );
 }
+/** Opens or closes the panel. @param {boolean} [want] true to open, false to close; left out, it toggles */
 export function togglePanel(want) {
   const show = want === undefined ? panel.hidden : want;
   if (show) paintPanel();

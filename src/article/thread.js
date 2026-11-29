@@ -1,6 +1,7 @@
-/* The thread layout: the article as a line of sentences. Read and coming sentences are one-line rows with a dot
- * on the line; the one you are on opens as a card under a small header; the next is shown in full. All of it is
- * classes on the same elements the page layouts use. Also the reading record (pink dots) and the time left. */
+/* The thread layout: the article as a line of chunks. Read and coming chunks are one-line rows with a dot on the
+ * line; the current one opens as a card under a small header; the next is shown in full. All of it is classes on
+ * the same elements the page layouts use, so marking, the highlight and the voice work the same in every layout.
+ * Also the reading record (pink dots where the reader was off pace) and the time left. */
 import {
   cardHeader,
   dotPlace,
@@ -13,12 +14,12 @@ import {
 import { ASSUMED_WPM, state } from './state.js';
 import { col, root } from './view.js';
 
-/* ---------- the thread layout ----------
-   All of it is classes on the same elements the page layouts use, so marking, the highlight and the voice work
-   unchanged. */
-const BLOCK_HEADER = 'Code · not timed'; // the Claude version says 'Code or table · not timed'
+// the card's header over a code block (the Claude version says 'Code or table · not timed')
+const BLOCK_HEADER = 'Code · not timed';
+/** Whether the thread layout is the one in use. @returns {boolean} */
 export const isThread = () => root.dataset.layout === 'thread';
-/** The element the dot sits beside: the title, the first part of a long sentence, or the sentence. */
+/** The element the dot sits beside: the title, the first part of a long sentence, or the chunk.
+ *  @returns {HTMLElement} */
 export const cardEl = () =>
   state.session.cur < 0 ? state.session.h1 : state.session.th.group[0] || state.session.chunks[state.session.cur].el;
 /** Put the dot beside the card and fill the line down to it. Measured by layout offsets: the card may still be
@@ -32,16 +33,18 @@ function placeDot() {
   state.session.th.dot.style.top = at.top + 'px';
   state.session.th.fill.style.height = at.fill + 'px';
 }
-/** The reading record on the line: a pink dot where the pace stopped following the text, as the model sees it now. */
+/** The reading record on the line: a pink dot where the reader was off pace, as the tracker sees it now. */
 function paintRecord() {
   const marks = offPaceMarks(state.session.tracker, state.session.cur);
   if (!marks) return;
   try {
     for (const [j, off] of marks) state.session.chunks[j].el.classList.toggle('is-off', off);
   } catch (e) {
-    /* no record yet */
+    /* the tracker has no record yet */
   }
 }
+/** Shows the current place in the thread layout: the card (with all parts of a long sentence), the next chunk,
+ *  the card's header, the sections still ahead, the record and the dot. In the other layouts it only clears them. */
 export function paintThread() {
   const th = state.session.th;
   if (th.next) th.next.classList.remove('is-next');
@@ -74,8 +77,8 @@ export function paintThread() {
   paintRecord();
   placeDot();
 }
-/** "· 4 min left", from the words still to come and your pace: measured once the tracker has it, 230 words a minute
- *  until then. */
+/** The time left, such as "· 4 min left", from the words still to come and the reader's pace: measured once the
+ *  tracker has it, ASSUMED_WPM until then. @returns {string} */
 export function timeLeft() {
   if (!state.session.wordsFrom) state.session.wordsFrom = wordsFromEach(state.session.chunks);
   return timeLeftText(

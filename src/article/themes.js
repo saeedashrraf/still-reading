@@ -1,12 +1,15 @@
-/* Colour: six themes and six accents, chosen under Aa. Pink (off pace) and blue (marked) are never accents.
+/* The theme and accent in use. The six themes and six accents chosen under Aa are shared with the Claude version
+ * (src/reader/themes.js); Paper is a shade lighter here. Pink (off pace) and blue (marked) are never accents.
  * Without a choice the theme follows the device's light or dark setting. */
 import { ACCENTS, accentName, findTheme, themeTable } from '../reader/themes.js';
 import { voice } from './settings.js';
 
-// the theme and accent tables are shared with the Claude version; Paper is a shade lighter here
+/** The themes as rows of the shared table: [name, label, paper colour, ink colour, dark?]. */
 export const THEMES = themeTable('#F5F6F7');
 export { ACCENTS };
 const devicePrefersDark = () => !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-/** The theme in use: the one chosen, or Paper or Graphite after the device's light or dark setting. */
+/** The theme in use: the one chosen, or Paper or Graphite after the device's light or dark setting.
+ *  @returns {Array} its row of THEMES */
 export const themeNow = () => findTheme(THEMES, voice.theme) || THEMES[devicePrefersDark() ? 4 : 0];
+/** The name of the accent in use. @returns {string} */
 export const accentNow = () => accentName(voice.accent);

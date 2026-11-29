@@ -1,8 +1,9 @@
-/* The article reader's page: the Read button, the frame, the page layouts (the band, paragraphs, the lit sentence and
- * its highlights), the Aa panel, the tabs and buttons, and the sheets. Plain strings of CSS, joined in styles.js:
- * PAGE_TOP comes first of all, PAGE last, after the themes and the thread layout. */
+/* The style rules of the article reader's own page: the Read button, the frame, the page layouts (the band,
+ * paragraphs, the lit sentence and its highlights), the Aa panel, the tabs and buttons, and the sheets. Two plain
+ * strings, joined in styles.js: PAGE_TOP first of all, PAGE last, after the themes and the thread layout, so a rule
+ * in PAGE wins over one in the thread layout for the same element. */
 
-/* ---------- the frame: comes before the themes ---------- */
+/** The frame: the reset, the Read button and the root box. Comes before the themes. */
 export const PAGE_TOP = `
 :host{all:initial}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -13,7 +14,7 @@ export const PAGE_TOP = `
 .root[data-layout="stacked"] .chunk{display:block;margin-bottom:.5em}
 `;
 
-/* ---------- the page it draws: comes last, after the thread layout ---------- */
+/** The page itself, the panel, the tabs and the sheets. Comes last, after the thread layout. */
 export const PAGE = `
 .chunk.is-current.voiced .w{background-image:linear-gradient(var(--hl),var(--hl));background-repeat:no-repeat;background-size:0% 100%}
 .chunk.is-current.voiced{background:transparent;box-shadow:none}

@@ -1,5 +1,5 @@
-/* The click at each step: a short tone made in the browser, off under Aa. Every step is counted (state.clicks)
- * whether or not it is heard. */
+/* The click at each step: a short tone made in the browser with the Web Audio API, turned off under Aa. Every
+ * click is counted in state.clicks whether or not it is heard, so the tests can check the steps. */
 import { state } from './state.js';
 
 // The click's shape, in seconds and gain: a quick rise to a soft peak, gone within a twentieth of a second, so it
@@ -10,7 +10,8 @@ const RISE_S = 0.004;
 const FADE_S = 0.05;
 const STOP_S = 0.06;
 
-let audio = null;
+let audio = null; // made at the first click: browsers allow sound only after the reader has done something
+/** Counts a click and plays it when sound is on. @param {number} freq the pitch in Hz, one per kind of move */
 export function click(freq) {
   state.clicks++;
   if (!state.sound) return;

@@ -1,6 +1,7 @@
 /* The page the reader draws: its elements inside a shadow root (made once by makePage(), only on pages where the
  * reader runs), the article built into them (build(), which also makes the session object), paint(), which shows
- * where you are, and scrolling the current sentence into view. */
+ * where you are, and scrolling the current chunk into view. The shadow root keeps the site's styles out of the
+ * reader and the reader's out of the site. */
 import core from '../core/index.js';
 import { scrollTarget } from '../reader/thread.js';
 import { openHelp } from './help.js';
@@ -20,18 +21,24 @@ import { canSpeak, listenToggle } from './voice.js';
 // quarter, so the lines just read stay in view above it (the Claude version uses 0.26).
 const SENTENCE_LEAD = 0.28;
 
+/** Makes an element. Text goes in as text, never as markup. @param {string} tag @param {string} [cls] class names
+ *  @param {string} [text] @returns {HTMLElement} */
 export const el = (tag, cls, text) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (text !== undefined) e.textContent = text;
   return e;
 };
+/** Makes a button. @param {string} cls class names @param {string} text @param {() => void} run on a click
+ *  @returns {HTMLButtonElement} */
 export const btn = (cls, text, run) => {
   const b = el('button', cls, text);
   b.type = 'button';
   b.addEventListener('click', run);
   return b;
 };
+/** Lays the article out in the column, cut into chunks with the current settings, and makes a session for it.
+ *  @param {import('./extract.js').Article} a @returns {import('./state.js').Session} */
 export function build(a) {
   col.textContent = '';
   const chunks = [],
@@ -85,6 +92,7 @@ export function build(a) {
       mine.push(chunks.length - 1);
       p.appendChild(sp);
     } else {
+      // a leading list number stays; leading markup signs (#, >, |, `, -, *) do not
       const steps = core.parse(
         b.text.replace(/^[#>|`\-*\d.\s]+(?=\S)/, (m) => (/^[#>|`\-*]/.test(m) ? '' : m)),
         cutOptions(),
@@ -150,6 +158,7 @@ export function build(a) {
     done: false,
   };
 }
+/** Shows where the reader is: the current, read and marked chunks, the highlight, the tabs, the place and the line. */
 export function paint() {
   state.session.h1.classList.toggle('is-current', state.session.cur < 0);
   paintWords();
@@ -177,6 +186,7 @@ export function paint() {
   backBtn.disabled = state.session.cur < 0;
   nextBtn.textContent = state.session.cur >= state.session.chunks.length - 1 ? 'Finish' : 'Next';
 }
+/** Scrolls the current chunk (or the title) into view, smoothly unless the device asks for less motion. */
 export function scrollToCur() {
   if (!state.session) return;
   if (state.session.cur < 0) {
@@ -204,6 +214,9 @@ export function scrollToCur() {
   if (page.scrollTo && !calm) page.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
   else page.scrollTop = Math.max(0, top);
 }
+// The reader's elements, made by makePage(): hostEl holds the shadow root; root is the reader itself; page scrolls
+// and holds col, the article's column; place shows where you are; thread is the page layouts' progress line (not the
+// thread layout); the rest are the tabs, panel, sheet and buttons.
 export let hostEl,
   shadow,
   launch,

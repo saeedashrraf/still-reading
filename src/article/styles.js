@@ -8,4 +8,5 @@ import { PAGE_TOP, PAGE } from './styles-page.js';
 import { THEMES } from './styles-themes.js';
 import { THREAD } from './styles-thread.js';
 
+/** The whole stylesheet of the reader's shadow root. */
 export const CSS = PAGE_TOP + THEMES + THREAD + PAGE;

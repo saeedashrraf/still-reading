@@ -1,7 +1,8 @@
-/* The article reader's colours: the six themes and six accents chosen under Aa, the swatches that choose them; then
- * focus in the page layouts and the thread's dot and keyframes, which sat here in the one stylesheet and stay here so
- * that the order of the rules does not change. Joined in styles.js after PAGE_TOP and before the thread layout. */
+/* The style rules for colour: the six themes and six accents chosen under Aa and the swatches that choose them;
+ * then focus in the page layouts, and the thread's hidden dot and its keyframes, which must come before the thread
+ * layout's own rules. Joined in styles.js after PAGE_TOP and before the thread layout: keep that order. */
 
+/** The colour rules: themes, accents, swatches, page-layout focus. */
 export const THEMES = `/* ---------- colour: six themes and six accents, chosen under Aa. Pink (off pace) and blue (marked) are never accents. ---------- */
 .root{--paper:#F5F6F7;--surface:#FFFFFF;--ink:#15181D;--muted:#6B7280;--read:#3A404A;--row:#99A0AB;--line:#DCE0E5;--line-strong:#B4B9C2;--line-read:#8A919B;--dot-read:#B4B9C2;--border:#E3E6EB;--shadow:rgba(21,24,29,.28);--acc:var(--ink);--acc-ink:var(--paper);--acc-halo:rgba(21,24,29,.14);--acc-wash:rgba(21,24,29,.1);--off:#C2255C;--note:#1F4FD8}
 .root[data-th="cream"]{--paper:#F3EDE2;--surface:#FFFCF6;--ink:#2B241B;--muted:#7A6F60;--read:#4A4136;--row:#A3978A;--line:#E2D9C9;--line-strong:#C6BAA6;--line-read:#988C7A;--dot-read:#C6BAA6;--border:#E7DECF;--shadow:rgba(70,45,10,.24);--acc-halo:rgba(43,36,27,.14);--acc-wash:rgba(43,36,27,.1)}
