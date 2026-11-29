@@ -70,7 +70,7 @@ export function openFigure(at, para, after) {
     run: 0,
     zoom: null,
   };
-  app.S.sheet = { type: 'figure' };
+  app.session.sheet = { type: 'figure' };
   openSheet('', '', [
     {
       id: 'fig-close',
@@ -81,7 +81,7 @@ export function openFigure(at, para, after) {
       },
     },
   ]);
-  const live = () => app.S && app.S.sheet && app.S.sheet.type === 'figure' && !ctl.signal.aborted;
+  const live = () => app.session && app.session.sheet && app.session.sheet.type === 'figure' && !ctl.signal.aborted;
   const kindNow = () => FIG_KINDS.find((k) => k.id === F.kind);
   const idxNow = () => (F.scope === 'paragraph' ? para : [at]);
   const paintOpts = () => {
@@ -115,7 +115,7 @@ export function openFigure(at, para, after) {
     $('sheet-prompt').hidden = false;
   };
   const fresh = () => {
-    F.prompt = figurePrompt(app.S.chunks, idxNow(), kindNow());
+    F.prompt = figurePrompt(app.session.chunks, idxNow(), kindNow());
   };
   const showFig = (f) => {
     const k = kindNow();
@@ -161,8 +161,8 @@ export function openFigure(at, para, after) {
       .then((f) => {
         if (!live()) return;
         if (f && f.kind !== 'none') {
-          app.S.figured.add(at);
-          app.S.events.push({ type: 'figure', at, n: idxNow().length, kind: f.kind === 'diagram' ? f.type : f.kind });
+          app.session.figured.add(at);
+          app.session.events.push({ type: 'figure', at, n: idxNow().length, kind: f.kind === 'diagram' ? f.type : f.kind });
           F.done.set(key, f);
         }
         if (mine === F.run) showFig(f);

@@ -33,13 +33,13 @@ export const addTally = (a, b) => {
   return o;
 };
 export function finish() {
-  app.S.done = true;
-  if (app.S.source === 'paper' && app.paper && app.paperPart !== undefined) {
+  app.session.done = true;
+  if (app.session.source === 'paper' && app.paper && app.paperPart !== undefined) {
     if (app.paperPart === null) app.paper.data.sections.forEach((_, k) => app.paper.read.add(k));
     else app.paper.read.add(app.paperPart);
   }
-  const sum = app.S.tracker.summary();
-  const session = tallyOf(app.S.events);
+  const sum = app.session.tracker.summary();
+  const session = tallyOf(app.session.events);
   const store = loadStore();
   const stamp = Date.now();
   const sid = stamp.toString(36);
@@ -48,16 +48,16 @@ export function finish() {
   if (sum.ready && sum.on + sum.off >= 8) store.pace = { mu: sum.mu, sigma: sum.sigma };
 
   // notes: the marked sentences, as written; Claude can turn them into notes afterwards
-  const fallbackTitle = app.S.chunks[0].text.split(/\s+/).slice(0, 7).join(' ');
-  const marked = Array.from(app.S.notes)
+  const fallbackTitle = app.session.chunks[0].text.split(/\s+/).slice(0, 7).join(' ');
+  const marked = Array.from(app.session.notes)
     .filter((i) => i < sum.n)
     .sort((a, b) => a - b);
   const notes = marked.map((i) => ({
     id: sid + '-' + i,
     t: stamp,
-    title: app.S.title || fallbackTitle,
+    title: app.session.title || fallbackTitle,
     si: i,
-    src: app.S.chunks[i].text.slice(0, 400),
+    src: app.session.chunks[i].text.slice(0, 400),
     note: '',
   }));
   store.notes = (store.notes || []).concat(notes).slice(-200);
@@ -70,14 +70,14 @@ export function finish() {
   let predicted = 0;
   const passedPool = [];
   for (let i = 0; i < sum.n; i++) {
-    const c = app.S.chunks[i];
+    const c = app.session.chunks[i];
     const st = sum.state[i];
     if (timed(st)) {
       secs += sum.seconds[i];
-      predicted += D.overhead + Math.exp(app.S.predMu + Math.log(c.load));
+      predicted += D.overhead + Math.exp(app.session.predMu + Math.log(c.load));
     }
     if (c.kind === 'block' || st === 'skip' || st === 'unread') continue;
-    if (app.S.notes.has(i)) nw += c.words;
+    if (app.session.notes.has(i)) nw += c.words;
     else {
       ow += c.words;
       oc++;
@@ -88,20 +88,20 @@ export function finish() {
   if (marked.length) {
     const r = C.mulberry32(C.hashString(sid));
     while (passed.length < 6 && passedPool.length)
-      passed.push(app.S.chunks[passedPool.splice(Math.floor(r() * passedPool.length), 1)[0]].text.slice(0, 220));
+      passed.push(app.session.chunks[passedPool.splice(Math.floor(r() * passedPool.length), 1)[0]].text.slice(0, 220));
   }
   store.history = (store.history || [])
     .concat([
       {
         t: stamp,
-        source: app.S.source,
+        source: app.session.source,
         n: sum.n,
         timed: sum.on + sum.off,
         wpm: sum.ready && sum.on + sum.off >= 8 ? Math.round(sum.wpm) : null,
         off: sum.off,
         firstOff: sum.runs.length ? Math.round((1000 * sum.runs[0].from) / Math.max(1, sum.n - 1)) / 1000 : null,
         notes: marked.length,
-        rephrased: app.S.rephrased.size,
+        rephrased: app.session.rephrased.size,
         nw,
         ow,
         oc,
@@ -114,29 +114,29 @@ export function finish() {
   saveStore();
 
   const markers = [];
-  for (const e of app.S.events) {
+  for (const e of app.session.events) {
     if (e.type === 'probe' && e.at < sum.n)
       markers.push({ i: e.at, type: e.answer === 'off' ? 'said-off' : 'said-on' });
     if (e.type === 'self' && e.at < sum.n) markers.push({ i: e.at, type: 'self' });
   }
   app.resultData = {
     d: Object.assign({}, sum, { markers }),
-    chunks: app.S.chunks,
+    chunks: app.session.chunks,
     session,
     all: store.tally,
     sessions: store.sessions,
-    title: app.S.title || fallbackTitle,
-    source: app.S.source,
-    warmup: app.S.warmup,
+    title: app.session.title || fallbackTitle,
+    source: app.session.source,
+    warmup: app.session.warmup,
     notes,
     stamp,
-    rephrased: Array.from(app.S.rephrased).sort((a, b) => a - b),
-    figured: Array.from(app.S.figured).sort((a, b) => a - b),
-    shortened: !!app.S.full,
+    rephrased: Array.from(app.session.rephrased).sort((a, b) => a - b),
+    figured: Array.from(app.session.figured).sort((a, b) => a - b),
+    shortened: !!app.session.full,
     secs,
     predicted,
-    knownPace: app.S.knownPace,
-    budget: app.S.budget,
+    knownPace: app.session.knownPace,
+    budget: app.session.budget,
   };
   app.quiz = null;
   show('results');

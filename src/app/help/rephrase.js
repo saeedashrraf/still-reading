@@ -8,7 +8,7 @@ import { ASK, TIER_WORD, claudeError, modelOf, sampleFn, setTier, tierFor, tierR
 
 export function openExplain(idx, scope, after) {
   const ctl = new AbortController();
-  app.S.sheet = { type: 'explain' };
+  app.session.sheet = { type: 'explain' };
   openSheet(
     scope === 'explain' ? 'What this is saying' : 'Another way to say it',
     scope === 'explain' ? 'Claude is explaining it.' : 'Claude is rewording it.',
@@ -24,14 +24,14 @@ export function openExplain(idx, scope, after) {
       },
     ],
   );
-  const live = () => app.S && app.S.sheet && app.S.sheet.type === 'explain' && !ctl.signal.aborted;
+  const live = () => app.session && app.session.sheet && app.session.sheet.type === 'explain' && !ctl.signal.aborted;
   const put = (t) => {
     if (live() && t) {
       $('sheet-body').classList.add('reading');
       $('sheet-body').textContent = t;
     }
   };
-  rephrase(app.S.chunks, idx, scope, put, ctl.signal)
+  rephrase(app.session.chunks, idx, scope, put, ctl.signal)
     .then(put)
     .catch((err) => {
       if (!live()) return;
@@ -52,7 +52,7 @@ export function openAsk(at, para, kind0, after) {
     run: 0,
     done: new Map(),
   };
-  app.S.sheet = { type: 'ask' };
+  app.session.sheet = { type: 'ask' };
   openSheet('', '', [
     {
       id: 'ex-close',
@@ -63,7 +63,7 @@ export function openAsk(at, para, kind0, after) {
       },
     },
   ]);
-  const live = () => app.S && app.S.sheet && app.S.sheet.type === 'ask' && !ctl.signal.aborted;
+  const live = () => app.session && app.session.sheet && app.session.sheet.type === 'ask' && !ctl.signal.aborted;
   const idxNow = () => (A.scope === 'paragraph' ? para : [at]);
   const tierNow = () => tierFor(A.kind, ASK[A.kind].tier);
   const seg = (attr, id, label, on) =>
@@ -80,7 +80,7 @@ export function openAsk(at, para, kind0, after) {
     $('sheet-opts').hidden = false;
   };
   const fresh = () => {
-    A.prompt = helpPrompt(A.kind, app.S.chunks, idxNow(), A.scope);
+    A.prompt = helpPrompt(A.kind, app.session.chunks, idxNow(), A.scope);
   };
   const compose = (note) => {
     A.run++;
@@ -126,8 +126,8 @@ export function openAsk(at, para, kind0, after) {
     $('sheet-body').hidden = false;
     $('sheet-body').classList.remove('reading');
     $('sheet-body').textContent = ASK[A.kind].wait;
-    app.S.rephrased.add(at);
-    app.S.events.push({ type: A.kind === 'simpler' ? 'rephrase' : A.kind, at, n: idxNow().length });
+    app.session.rephrased.add(at);
+    app.session.events.push({ type: A.kind === 'simpler' ? 'rephrase' : A.kind, at, n: idxNow().length });
     askText(
       text,
       tier,

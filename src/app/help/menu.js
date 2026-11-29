@@ -10,19 +10,19 @@ import { openAsk } from './rephrase.js';
 
 /* ---------- another wording, from Claude ---------- */
 export function onHelp() {
-  if (!app.S || app.S.done || app.S.sheet || !app.claudeOK) return;
-  if (app.S.onTitle) {
-    app.S.onTitle = false;
+  if (!app.session || app.session.done || app.session.sheet || !app.claudeOK) return;
+  if (app.session.onTitle) {
+    app.session.onTitle = false;
     setCurrent(0);
   } // Help is about the text, so step off the title first
-  const i = app.S.cur;
-  app.S.untimed.add(i); // time spent in this menu is not reading time
-  app.S.sheet = { type: 'help' };
+  const i = app.session.cur;
+  app.session.untimed.add(i); // time spent in this menu is not reading time
+  app.session.sheet = { type: 'help' };
   const back = () => {
     closeSheet();
     setCurrent(i);
   };
-  const para = app.S.chunks.filter((c) => c.para === app.S.chunks[i].para).map((c) => c.i);
+  const para = app.session.chunks.filter((c) => c.para === app.session.chunks[i].para).map((c) => c.i);
   const many = para.length > 1;
   const b = [
     {
@@ -54,7 +54,7 @@ export function onHelp() {
       run: () => openFigure(i, para, back),
     },
   ];
-  if (app.S.full)
+  if (app.session.full)
     b.push({
       id: 'full-text',
       big: 'Full text',
@@ -62,7 +62,7 @@ export function onHelp() {
       wide: true,
       label: 'Bring back the full text',
       run: () => {
-        const f = app.S.full;
+        const f = app.session.full;
         $('sheet').hidden = true;
         startSession(f.text, f.title, f.ask, f.source, f.note);
       },

@@ -1,6 +1,6 @@
 /* The Claude version's shared state: the variables several modules read and reassign (the session being read,
  * the result, the conversation with Claude, the memory, the open PDF). One object, so every module sees the
- * same values: write app.S, never a copy. Used by most modules in src/app. */
+ * same values: write app.session, never a copy. Used by most modules in src/app. */
 export const app = {
   // store.js
   mem: {},
@@ -16,7 +16,7 @@ export const app = {
   current: 'home',
 
   // session.js
-  S: null,
+  session: null,
   chunkEls: [],
 
   // reader-view.js

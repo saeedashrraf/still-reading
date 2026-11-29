@@ -44,7 +44,7 @@ export function initSettingsPanel() {
       return;
     }
     const b = e.target.closest('.seg');
-    if (!b || !app.S) return;
+    if (!b || !app.session) return;
     if (b.id === 'sound-toggle') {
       loadStore().sound = !soundOn();
       saveStore();
@@ -57,7 +57,7 @@ export function initSettingsPanel() {
       store.hlSpeed = Math.round(clamp(hlSpeed() + (b.id === 'hl-faster' ? 0.1 : -0.1), 0.3, 1.5) * 10) / 10;
       saveStore(store);
       paintHl();
-      paintSweep(app.S.cur, !!app.S.onTitle && app.S.cur === 0);
+      paintSweep(app.session.cur, !!app.session.onTitle && app.session.cur === 0);
       return;
     }
     if (b.id === 'aid-focus' || b.id === 'aid-short' || b.id === 'aid-wide') {
@@ -89,14 +89,14 @@ export function initSettingsPanel() {
       store[k] = k === 'sweep2' ? store[k] !== true : store[k] === false;
       saveStore(store);
       paintHl();
-      paintSweep(app.S.cur, !!app.S.onTitle && app.S.cur === 0);
+      paintSweep(app.session.cur, !!app.session.onTitle && app.session.cur === 0);
       return;
     }
     if (b.id === 'rate-down' || b.id === 'rate-up') {
       store.rate = Math.round(clamp(rateNow() + (b.id === 'rate-up' ? 0.1 : -0.1), 0.7, 1.5) * 10) / 10;
       saveStore(store);
       paintListen();
-      if (VOICE.on) speakFrom(app.S.cur); // say the sentence again at the new speed
+      if (VOICE.on) speakFrom(app.session.cur); // say the sentence again at the new speed
       return;
     }
     if (b.id === 'size-down' || b.id === 'size-up') {

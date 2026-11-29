@@ -76,17 +76,17 @@ export function paintListen() {
 }
 // Everything before sentence k has been heard; the highlight moves to k.
 function heardUpTo(k) {
-  for (let j = app.S.maxSeen + 1; j < k; j++) app.S.tracker.record(j, 0, 'aside');
-  app.S.maxSeen = Math.max(app.S.maxSeen, k - 1);
-  if (k !== app.S.cur) setCurrent(k);
+  for (let j = app.session.maxSeen + 1; j < k; j++) app.session.tracker.record(j, 0, 'aside');
+  app.session.maxSeen = Math.max(app.session.maxSeen, k - 1);
+  if (k !== app.session.cur) setCurrent(k);
 }
 function listenEnd() {
   // the voice has read the last sentence
-  const last = app.S.chunks.length - 1;
+  const last = app.session.chunks.length - 1;
   heardUpTo(last);
-  if (app.S.maxSeen < last) {
-    app.S.tracker.record(last, 0, 'aside');
-    app.S.maxSeen = last;
+  if (app.session.maxSeen < last) {
+    app.session.tracker.record(last, 0, 'aside');
+    app.session.maxSeen = last;
   }
   listenStop();
   finish();
@@ -107,24 +107,24 @@ export function listenStop(note) {
     /* nothing was playing */
   }
   paintListen();
-  if (app.S && was) app.S.enter = clock();
-  if (note && app.S && !app.S.sheet) {
+  if (app.session && was) app.session.enter = clock();
+  if (note && app.session && !app.session.sheet) {
     $('where-sec').textContent = note;
   }
 }
 // What is said before sentence i: the title at the very start, and a heading when a section begins there.
 function spokenBefore(i) {
   const out = [];
-  if (app.S.onTitle && i === 0 && app.S.title) out.push(app.S.title);
-  for (const e of app.toc) if (e.first === i && !(out.length && e.text === app.S.title)) out.push(e.text);
+  if (app.session.onTitle && i === 0 && app.session.title) out.push(app.session.title);
+  for (const e of app.toc) if (e.first === i && !(out.length && e.text === app.session.title)) out.push(e.text);
   return out.map(speakable).filter(Boolean);
 }
 export function speakFrom(i) {
-  if (!app.S || app.S.done) return;
+  if (!app.session || app.session.done) return;
   const my = ++VOICE.token;
-  const n = app.S.chunks.length;
-  const titleFirst = app.S.onTitle && i === 0;
-  while (i < n && app.S.chunks[i].kind === 'block') i++; // a block of code or a table is not read out
+  const n = app.session.chunks.length;
+  const titleFirst = app.session.onTitle && i === 0;
+  while (i < n && app.session.chunks[i].kind === 'block') i++; // a block of code or a table is not read out
   if (i >= n) return listenEnd();
   const lead = spokenBefore(i);
   if (!titleFirst) heardUpTo(i);
@@ -138,15 +138,15 @@ export function speakFrom(i) {
     VOICE.words = false;
     // Claude's voice: a paragraph at a time, one line per sentence, so the highlight can follow
     const idx = [];
-    for (let k = i; k < n && app.S.chunks[k].para === app.S.chunks[i].para && app.S.chunks[k].kind !== 'block'; k++)
+    for (let k = i; k < n && app.session.chunks[k].para === app.session.chunks[i].para && app.session.chunks[k].kind !== 'block'; k++)
       idx.push(k);
     if (!VOICE.lined) {
       VOICE.lined = true;
       try {
         VOICE.tts.onLine((ev) => {
-          if (VOICE.on && ev && /^\d+$/.test(String(ev.id)) && app.S && !app.S.done) {
-            app.S.onTitle = false;
-            if (Number(ev.id) === app.S.cur) setCurrent(app.S.cur);
+          if (VOICE.on && ev && /^\d+$/.test(String(ev.id)) && app.session && !app.session.done) {
+            app.session.onTitle = false;
+            if (Number(ev.id) === app.session.cur) setCurrent(app.session.cur);
             heardUpTo(Number(ev.id));
           }
         });
@@ -164,7 +164,7 @@ export function speakFrom(i) {
       .map((t, k) => ({ text: t.slice(0, 1900), id: 'lead' + k, voice: which.slice(2) }))
       .concat(
         idx.map((k) => ({
-          text: speakable(app.S.chunks[k].text).slice(0, 1900),
+          text: speakable(app.session.chunks[k].text).slice(0, 1900),
           id: String(k),
           voice: which.slice(2),
         })),
@@ -199,11 +199,11 @@ export function speakFrom(i) {
   const U = window.__srUtterance || window.SpeechSynthesisUtterance;
   const name = which.slice(2);
   const v = name ? deviceVoices().find((x) => x.name === name) : null;
-  const texts = lead.concat([speakable(app.S.chunks[i].text)]); // the title or a heading first, then the sentence
+  const texts = lead.concat([speakable(app.session.chunks[i].text)]); // the title or a heading first, then the sentence
   const sayNext = (k) => {
     if (my !== VOICE.token || !VOICE.on) return;
     if (k === texts.length - 1 && titleFirst) {
-      app.S.onTitle = false;
+      app.session.onTitle = false;
       setCurrent(0);
       heardUpTo(0);
     }
@@ -216,10 +216,10 @@ export function speakFrom(i) {
     if (k === texts.length - 1)
       u.onboundary = (ev) => {
         const share = spokenShare(ev, texts[k].length); // null: not a word boundary
-        if (my !== VOICE.token || !VOICE.on || !app.S || share === null || loadStore().follow === false) return;
+        if (my !== VOICE.token || !VOICE.on || !app.session || share === null || loadStore().follow === false) return;
         if (!VOICE.words) {
           VOICE.words = true;
-          paintSweep(app.S.cur, false);
+          paintSweep(app.session.cur, false);
         }
         markSaid(share);
       };
@@ -247,13 +247,13 @@ export function speakFrom(i) {
   sayNext(0);
 }
 function listenToggle() {
-  if (!app.S || app.S.done || app.S.sheet) return;
+  if (!app.session || app.session.done || app.session.sheet) return;
   if (VOICE.on) return listenStop();
   if (!VOICE.tts && !synthOf()) return;
   VOICE.on = true;
   closePanels();
   paintListen();
-  speakFrom(app.S.cur);
+  speakFrom(app.session.cur);
 }
 
 export function initVoice() {
@@ -276,7 +276,7 @@ export function initVoiceControls() {
   $('voice').addEventListener('change', () => {
     loadStore().voice = $('voice').value;
     saveStore();
-    if (VOICE.on) speakFrom(app.S.cur);
+    if (VOICE.on) speakFrom(app.session.cur);
   });
   try {
     const sy = synthOf();

@@ -9,7 +9,7 @@ let drag = null;
 
 export function initSwipe() {
   page.addEventListener('pointerdown', (e) => {
-    if (!app.S || app.S.done || app.S.sheet) return;
+    if (!app.session || app.session.done || app.session.sheet) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     drag = {
       id: e.pointerId,
@@ -42,7 +42,7 @@ export function initSwipe() {
     'wheel',
     (e) => {
       e.preventDefault();
-      if (!app.S || app.S.done || app.S.sheet) return;
+      if (!app.session || app.session.done || app.session.sheet) return;
       clearTimeout(wheelTimer);
       wheelTimer = setTimeout(() => {
         wheelAcc = 0;
@@ -65,7 +65,7 @@ function endDrag(e, cancelled) {
   if (!drag || e.pointerId !== drag.id) return;
   const d = drag;
   drag = null;
-  if (!app.S || app.S.done || app.S.sheet) return;
+  if (!app.session || app.session.done || app.session.sheet) return;
   const dy = e.clientY - d.y;
   const dx = e.clientX - d.x;
   if (cancelled) return scrollToCurrent();
@@ -79,7 +79,7 @@ function endDrag(e, cancelled) {
     const el = d.target && d.target.closest ? d.target.closest('.chunk') : null;
     if (!el) return;
     const j = Number(el.dataset.i);
-    if (j === app.S.cur || j <= app.S.maxSeen) toggleNote(j);
+    if (j === app.session.cur || j <= app.session.maxSeen) toggleNote(j);
     else jumpTo(j);
   }
 }

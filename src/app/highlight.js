@@ -13,11 +13,11 @@ let sweepHTML = '',
   hueAt = -1,
   hueFor = '';
 export const hlSpeed = () => hlSpeedFrom(loadStore().hlSpeed);
-const paceMs = () => (VOICE.on ? voiceMsPerWord(rateNow()) : 60000 / measuredWpm(app.S.tracker, 230));
+const paceMs = () => (VOICE.on ? voiceMsPerWord(rateNow()) : 60000 / measuredWpm(app.session.tracker, 230));
 
 export function paintSweep(i, onTitle) {
   const st = loadStore();
-  const key = app.S.title + '|' + i + '|' + onTitle;
+  const key = app.session.title + '|' + i + '|' + onTitle;
   if (key !== hueFor) {
     hueFor = key;
     hueAt = (hueAt + 1) % HUES.length;

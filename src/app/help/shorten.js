@@ -35,8 +35,8 @@ async function shorten(text, onText, signal) {
 
 export function openShorten(after) {
   const ctl = new AbortController();
-  const old = app.S;
-  app.S.sheet = { type: 'shorten' };
+  const old = app.session;
+  app.session.sheet = { type: 'shorten' };
   const wait = 'Claude is writing a version about half as long.';
   openSheet('Shortening the whole text', wait, [
     {
@@ -49,7 +49,7 @@ export function openShorten(after) {
       },
     },
   ]);
-  const live = () => app.S === old && app.S.sheet && app.S.sheet.type === 'shorten' && !ctl.signal.aborted;
+  const live = () => app.session === old && app.session.sheet && app.session.sheet.type === 'shorten' && !ctl.signal.aborted;
   shorten(
     old.text,
     (t) => {

@@ -41,7 +41,7 @@ export function startSession(text, title, ask, source, note, extra) {
   const tracker = new C.Tracker(chunks, opts);
   const knownPace = opts.priorMu !== undefined;
   const predMu = knownPace ? opts.priorMu : D.priorMu;
-  app.S = {
+  app.session = {
     title,
     text,
     chunks,
@@ -74,11 +74,11 @@ export function startSession(text, title, ask, source, note, extra) {
     rng: C.mulberry32(seed),
     sheet: null,
   };
-  app.S.nextControl = app.S.warmup + 2 + Math.floor(app.S.rng() * 6);
-  app.S.cutKey = JSON.stringify(cutOptions());
+  app.session.nextControl = app.session.warmup + 2 + Math.floor(app.session.rng() * 6);
+  app.session.cutKey = JSON.stringify(cutOptions());
   renderText(layoutNow());
   $('noted-chip').hidden = true;
-  app.S.onTitle = !!title && !window.__srSkipTitle; // the title is the first thing read: the first Next moves on to the first sentence
+  app.session.onTitle = !!title && !window.__srSkipTitle; // the title is the first thing read: the first Next moves on to the first sentence
   show('reader');
   page.scrollTop = 0; // the page may still sit where the last text was left
   setCurrent(0);
@@ -88,30 +88,30 @@ export function startSession(text, title, ask, source, note, extra) {
  *  the same words. Sentences already passed are not timed again, so their dots are plain grey from here.
  *  While a voice is reading, or a sheet is open, it waits for the next text. Returns whether it re-cut. */
 export function recutIfNeeded() {
-  if (!app.S || app.S.done || app.S.cutKey === JSON.stringify(cutOptions())) return false;
-  if (app.S.sheet || VOICE.on) {
+  if (!app.session || app.session.done || app.session.cutKey === JSON.stringify(cutOptions())) return false;
+  if (app.session.sheet || VOICE.on) {
     $('parts-note').hidden = false;
     return false;
   }
-  const onTitle = !!app.S.onTitle && app.S.cur === 0;
-  const parsed = C.parse(app.S.text, cutOptions());
-  const { cur, marks } = samePlaces(app.S.chunks, parsed.chunks, app.S.cur, app.S.notes);
-  app.S.chunks = parsed.chunks;
-  app.S.blocks = parsed.blocks;
-  app.S.cutKey = JSON.stringify(cutOptions());
-  app.S.tracker = new C.Tracker(app.S.chunks, app.S.tracker.o);
-  app.S.notes = new Set(marks);
-  app.S.rereads = new Array(app.S.chunks.length).fill(0);
-  app.S.rephrased = new Set();
-  app.S.untimed = new Set();
-  app.S.figured = new Set();
-  app.S.predicted = C.expectedSeconds(app.S.chunks, app.S.predMu);
-  for (let k = 0; k < cur; k++) app.S.tracker.record(k, 0, app.S.chunks[k].kind === 'block' ? 'aside' : 'skip');
-  app.S.maxSeen = cur - 1;
-  app.S.lastAsk = cur;
-  app.S.onTitle = onTitle;
+  const onTitle = !!app.session.onTitle && app.session.cur === 0;
+  const parsed = C.parse(app.session.text, cutOptions());
+  const { cur, marks } = samePlaces(app.session.chunks, parsed.chunks, app.session.cur, app.session.notes);
+  app.session.chunks = parsed.chunks;
+  app.session.blocks = parsed.blocks;
+  app.session.cutKey = JSON.stringify(cutOptions());
+  app.session.tracker = new C.Tracker(app.session.chunks, app.session.tracker.o);
+  app.session.notes = new Set(marks);
+  app.session.rereads = new Array(app.session.chunks.length).fill(0);
+  app.session.rephrased = new Set();
+  app.session.untimed = new Set();
+  app.session.figured = new Set();
+  app.session.predicted = C.expectedSeconds(app.session.chunks, app.session.predMu);
+  for (let k = 0; k < cur; k++) app.session.tracker.record(k, 0, app.session.chunks[k].kind === 'block' ? 'aside' : 'skip');
+  app.session.maxSeen = cur - 1;
+  app.session.lastAsk = cur;
+  app.session.onTitle = onTitle;
   renderText(layoutNow());
-  for (const j of app.S.notes) if (app.chunkEls[j]) app.chunkEls[j].classList.add('is-noted');
+  for (const j of app.session.notes) if (app.chunkEls[j]) app.chunkEls[j].classList.add('is-noted');
   setCurrent(onTitle ? 0 : cur);
   paintHl();
   $('parts-note').hidden = true;
@@ -120,14 +120,14 @@ export function recutIfNeeded() {
   return true;
 }
 export function setCurrent(i) {
-  const n = app.S.chunks.length;
-  app.S.cur = i;
-  app.S.away = document.hidden === true;
-  const onTitle = !!app.S.onTitle && i === 0;
-  if (!onTitle) app.S.onTitle = false;
+  const n = app.session.chunks.length;
+  app.session.cur = i;
+  app.session.away = document.hidden === true;
+  const onTitle = !!app.session.onTitle && i === 0;
+  if (!onTitle) app.session.onTitle = false;
   app.chunkEls.forEach((el, j) => {
     el.classList.toggle('is-current', j === i && !onTitle);
-    el.classList.toggle('is-read', j !== i && j <= app.S.maxSeen);
+    el.classList.toggle('is-read', j !== i && j <= app.session.maxSeen);
   });
   const h1 = $('text').querySelector('.head h1');
   if (h1) h1.classList.toggle('is-current', onTitle);
@@ -145,67 +145,67 @@ export function setCurrent(i) {
   paintWhere(i);
   paintThread(i, onTitle);
   scrollToCurrent();
-  const done = Math.max(app.S.maxSeen + 1, 0);
+  const done = Math.max(app.session.maxSeen + 1, 0);
   $('progress-fill').style.width = ((100 * done) / n).toFixed(1) + '%';
   $('progress-fill').style.setProperty('--p', ((100 * done) / n).toFixed(1) + '%');
   $('progress').setAttribute('aria-valuemax', String(n));
   $('progress').setAttribute('aria-valuenow', String(done));
-  $('back').disabled = i === 0 && (onTitle || !app.S.title);
+  $('back').disabled = i === 0 && (onTitle || !app.session.title);
   $('next').textContent = i === n - 1 ? 'Finish' : 'Next';
-  app.S.enter = clock();
+  app.session.enter = clock();
 }
 
 // Mark or unmark a sentence for the notes.
 export function toggleNote(j) {
-  if (!app.S || app.S.done || app.S.sheet || j < 0 || j >= app.S.chunks.length) return;
-  if (app.S.notes.has(j)) {
-    app.S.notes.delete(j);
+  if (!app.session || app.session.done || app.session.sheet || j < 0 || j >= app.session.chunks.length) return;
+  if (app.session.notes.has(j)) {
+    app.session.notes.delete(j);
     SOUND.unmark();
   } else {
-    app.S.notes.add(j);
+    app.session.notes.add(j);
     SOUND.mark();
   }
-  app.chunkEls[j].classList.toggle('is-noted', app.S.notes.has(j));
-  const k = app.S.notes.size;
+  app.chunkEls[j].classList.toggle('is-noted', app.session.notes.has(j));
+  const k = app.session.notes.size;
   $('noted-chip').hidden = k === 0;
   $('noted-chip').textContent = `${k} ${plural(k, 'note', 'notes')}`;
 }
 
 export function onNext() {
-  if (!app.S || app.S.done || app.S.sheet) return;
-  if (app.S.onTitle) {
+  if (!app.session || app.session.done || app.session.sheet) return;
+  if (app.session.onTitle) {
     // from the title to the first sentence: nothing to time yet
-    app.S.onTitle = false;
+    app.session.onTitle = false;
     if (!VOICE.on) SOUND.next();
     setCurrent(0);
     if (VOICE.on) speakFrom(0);
     return;
   }
-  const i = app.S.cur;
-  const last = app.S.chunks.length - 1;
-  if (i > app.S.maxSeen) {
-    const seconds = (clock() - app.S.enter) / 1000;
+  const i = app.session.cur;
+  const last = app.session.chunks.length - 1;
+  if (i > app.session.maxSeen) {
+    const seconds = (clock() - app.session.enter) / 1000;
     // code blocks, and sentences where you opened Help, are not timed
     const kind =
-      app.S.chunks[i].kind === 'block' || app.S.rephrased.has(i) || app.S.untimed.has(i) || VOICE.on
+      app.session.chunks[i].kind === 'block' || app.session.rephrased.has(i) || app.session.untimed.has(i) || VOICE.on
         ? 'aside'
-        : app.S.away
+        : app.session.away
           ? 'away'
           : 'read';
-    app.S.tracker.record(i, seconds, kind);
-    app.S.maxSeen = i;
+    app.session.tracker.record(i, seconds, kind);
+    app.session.maxSeen = i;
     if (i === last) {
       SOUND.done();
       return finish();
     }
-    const p = app.S.tracker.pOffNow();
+    const p = app.session.tracker.pOffNow();
     if (shouldAsk(i, p)) {
       scrollToCurrent();
       SOUND.ask();
       return openProbe(i, p);
     }
   } else {
-    app.S.rereads[i]++;
+    app.session.rereads[i]++;
     if (i === last) {
       SOUND.done();
       return finish();
@@ -213,41 +213,41 @@ export function onNext() {
   }
   if (!VOICE.on) SOUND.next();
   setCurrent(i + 1);
-  if (VOICE.on) speakFrom(app.S.cur);
+  if (VOICE.on) speakFrom(app.session.cur);
 }
 
 export function onBack() {
-  if (!app.S || app.S.done || app.S.sheet) return;
-  if (app.S.cur === 0 && app.S.title && !app.S.onTitle) {
+  if (!app.session || app.session.done || app.session.sheet) return;
+  if (app.session.cur === 0 && app.session.title && !app.session.onTitle) {
     // back from the first sentence to the title
-    app.S.onTitle = true;
+    app.session.onTitle = true;
     if (!VOICE.on) SOUND.back();
     setCurrent(0);
     if (VOICE.on) speakFrom(0);
     return;
   }
-  if (app.S.cur === 0) return scrollToCurrent();
+  if (app.session.cur === 0) return scrollToCurrent();
   if (!VOICE.on) SOUND.back();
-  setCurrent(app.S.cur - 1);
-  if (VOICE.on) speakFrom(app.S.cur);
+  setCurrent(app.session.cur - 1);
+  if (VOICE.on) speakFrom(app.session.cur);
 }
 
 // Tap a sentence to go there. Sentences jumped over get no time and carry no evidence.
 export function jumpTo(j) {
-  if (!app.S || app.S.done || app.S.sheet || j < 0 || j >= app.S.chunks.length) return;
-  if (app.S.onTitle && j === app.S.cur) {
-    app.S.onTitle = false;
+  if (!app.session || app.session.done || app.session.sheet || j < 0 || j >= app.session.chunks.length) return;
+  if (app.session.onTitle && j === app.session.cur) {
+    app.session.onTitle = false;
     setCurrent(j);
     if (VOICE.on) speakFrom(j);
     return;
   }
-  if (j === app.S.cur) return;
-  app.S.onTitle = false;
-  if (j > app.S.cur) {
-    for (let k = Math.max(app.S.cur, app.S.maxSeen + 1); k < j; k++)
-      app.S.tracker.record(k, 0, app.S.chunks[k].kind === 'block' ? 'aside' : 'skip');
-    app.S.maxSeen = Math.max(app.S.maxSeen, j - 1);
+  if (j === app.session.cur) return;
+  app.session.onTitle = false;
+  if (j > app.session.cur) {
+    for (let k = Math.max(app.session.cur, app.session.maxSeen + 1); k < j; k++)
+      app.session.tracker.record(k, 0, app.session.chunks[k].kind === 'block' ? 'aside' : 'skip');
+    app.session.maxSeen = Math.max(app.session.maxSeen, j - 1);
   }
   setCurrent(j);
-  if (VOICE.on) speakFrom(app.S.cur);
+  if (VOICE.on) speakFrom(app.session.cur);
 }

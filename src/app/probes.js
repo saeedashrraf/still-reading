@@ -11,12 +11,12 @@ import { openExplain } from './help/rephrase.js';
 import { finish } from './results/finish.js';
 
 export function shouldAsk(i, p) {
-  if (!app.S.ask || p === null || VOICE.on) return false; // listening is not reading: there is nothing to ask about
-  if (i > app.S.chunks.length - 3) return false;
-  const since = i - app.S.lastAsk;
+  if (!app.session.ask || p === null || VOICE.on) return false; // listening is not reading: there is nothing to ask about
+  if (i > app.session.chunks.length - 3) return false;
+  const since = i - app.session.lastAsk;
   // A strong suspicion may follow a random question after two sentences; after its own kind it waits out the cooldown.
-  if (app.S.tracker.flagNow()) return since >= (app.S.lastAskFlagged ? app.S.cooldown : 2);
-  return since >= 6 && i >= app.S.nextControl;
+  if (app.session.tracker.flagNow()) return since >= (app.session.lastAskFlagged ? app.session.cooldown : 2);
+  return since >= 6 && i >= app.session.nextControl;
 }
 
 /* ---------- questions about attention ---------- */
@@ -55,24 +55,24 @@ export function openSheet(title, body, buttons) {
   if (first) first.focus({ preventScroll: true });
 }
 export function closeSheet() {
-  app.S.sheet = null;
+  app.session.sheet = null;
   $('sheet').hidden = true;
   $('next').focus({ preventScroll: true });
 }
 
 export function openProbe(i, p) {
-  app.S.lastAsk = i;
-  app.S.lastAskFlagged = app.S.tracker.flagNow();
-  app.S.nextControl = i + 8 + Math.floor(app.S.rng() * 7);
-  app.S.sheet = { type: 'probe', at: i };
+  app.session.lastAsk = i;
+  app.session.lastAskFlagged = app.session.tracker.flagNow();
+  app.session.nextControl = i + 8 + Math.floor(app.session.rng() * 7);
+  app.session.sheet = { type: 'probe', at: i };
   const suspected = p >= D.offAt;
   openSheet('Just now, where was your mind?', '', [
     {
       id: 'ans-on',
       label: 'On the text',
       run: () => {
-        app.S.events.push({ type: 'probe', at: i, p, suspected, answer: 'on' });
-        if (suspected) app.S.cooldown = Math.min(24, app.S.cooldown * 2); // a wrong suspicion (or deliberate skimming): ask less often
+        app.session.events.push({ type: 'probe', at: i, p, suspected, answer: 'on' });
+        if (suspected) app.session.cooldown = Math.min(24, app.session.cooldown * 2); // a wrong suspicion (or deliberate skimming): ask less often
         closeSheet();
         setCurrent(i + 1);
       },
@@ -81,7 +81,7 @@ export function openProbe(i, p) {
       id: 'ans-off',
       label: 'Somewhere else',
       run: () => {
-        app.S.events.push({ type: 'probe', at: i, p, suspected, answer: 'off' });
+        app.session.events.push({ type: 'probe', at: i, p, suspected, answer: 'off' });
         offerRewind(i, i + 1);
       },
     },
@@ -90,10 +90,10 @@ export function openProbe(i, p) {
 
 // lastRead: the latest sentence with a recorded time. resume: where to carry on if the reader declines.
 function offerRewind(lastRead, resume) {
-  const found = lastRead >= 0 && app.S.tracker.ready ? app.S.tracker.rewindTarget(lastRead) : null;
+  const found = lastRead >= 0 && app.session.tracker.ready ? app.session.tracker.rewindTarget(lastRead) : null;
   const target = found !== null ? found : Math.max(0, resume - 3);
   const k = resume - target;
-  app.S.sheet = { type: 'rewind' };
+  app.session.sheet = { type: 'rewind' };
   if (k <= 0) {
     openSheet('Noted.', 'Start this sentence again.', [
       {
@@ -118,7 +118,7 @@ function offerRewind(lastRead, resume) {
       label: 'Take me back',
       primary: true,
       run: () => {
-        app.S.events.push({ type: 'rewind', from: resume, to: target, found: found !== null });
+        app.session.events.push({ type: 'rewind', from: resume, to: target, found: found !== null });
         closeSheet();
         setCurrent(target);
       },
@@ -139,7 +139,7 @@ function offerRewind(lastRead, resume) {
       run: () => {
         const idx = [];
         for (let j = target; j < resume; j++) idx.push(j);
-        app.S.events.push({ type: 'rephrase', at: target, n: idx.length });
+        app.session.events.push({ type: 'rephrase', at: target, n: idx.length });
         openExplain(idx, 'stretch', () => {
           closeSheet();
           setCurrent(resume);
@@ -151,36 +151,36 @@ function offerRewind(lastRead, resume) {
 }
 
 export function onDrifted() {
-  if (!app.S || app.S.done || app.S.sheet) return;
-  const lastRead = app.S.maxSeen;
+  if (!app.session || app.session.done || app.session.sheet) return;
+  const lastRead = app.session.maxSeen;
   let noticed = false;
-  if (app.S.tracker.ready && lastRead >= 0) {
-    const f = app.S.tracker.compute().filtered;
+  if (app.session.tracker.ready && lastRead >= 0) {
+    const f = app.session.tracker.compute().filtered;
     for (let j = Math.max(0, lastRead - 3); j <= lastRead; j++) if (f[j] >= D.offAt) noticed = true;
   }
-  app.S.events.push({ type: 'self', at: app.S.cur, noticed, ready: app.S.tracker.ready });
-  app.S.lastAsk = Math.max(app.S.lastAsk, lastRead);
-  app.S.lastAskFlagged = true;
-  offerRewind(lastRead, app.S.cur);
+  app.session.events.push({ type: 'self', at: app.session.cur, noticed, ready: app.session.tracker.ready });
+  app.session.lastAsk = Math.max(app.session.lastAsk, lastRead);
+  app.session.lastAskFlagged = true;
+  offerRewind(lastRead, app.session.cur);
 }
 
 export function onStop() {
-  if (!app.S || app.S.done) return show('home');
-  if (app.S.sheet) {
-    app.S.sheet = null;
+  if (!app.session || app.session.done) return show('home');
+  if (app.session.sheet) {
+    app.session.sheet = null;
     $('sheet').hidden = true;
   }
   if (
-    app.S.maxSeen >= 0 &&
-    (app.S.source === 'ask' ||
-      app.S.source === 'chat' ||
-      app.S.source === 'paper' ||
-      app.S.full ||
-      app.S.tracker.validCount >= 8)
+    app.session.maxSeen >= 0 &&
+    (app.session.source === 'ask' ||
+      app.session.source === 'chat' ||
+      app.session.source === 'paper' ||
+      app.session.full ||
+      app.session.tracker.validCount >= 8)
   )
     finish();
   else {
-    app.S = null;
+    app.session = null;
     show('home');
     renderExample();
   }

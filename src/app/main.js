@@ -99,7 +99,7 @@ $('res-home').addEventListener('click', () => {
 initPdf();
 
 document.addEventListener('keydown', (e) => {
-  if (app.current !== 'reader' || !app.S || app.S.done || app.S.sheet) return;
+  if (app.current !== 'reader' || !app.session || app.session.done || app.session.sheet) return;
   if (e.target.closest && e.target.closest('button, a, input, textarea, summary')) return;
   if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowRight' || e.key === 'ArrowDown') {
     e.preventDefault();
@@ -112,11 +112,11 @@ document.addEventListener('keydown', (e) => {
     onDrifted();
   } else if (e.key === 'n' || e.key === 'N') {
     e.preventDefault();
-    toggleNote(app.S.cur);
+    toggleNote(app.session.cur);
   }
 });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && app.S && !app.S.done) app.S.away = true;
+  if (document.hidden && app.session && !app.session.done) app.session.away = true;
 });
 
 let resizeTimer = 0;
@@ -125,7 +125,7 @@ window.addEventListener('resize', () => {
   resizeTimer = setTimeout(() => {
     if (app.current === 'home') renderExample();
     else if (app.current === 'results' && app.resultData) renderResults();
-    else if (app.current === 'reader' && app.S && !app.S.done) {
+    else if (app.current === 'reader' && app.session && !app.session.done) {
       placeDot();
       scrollToCurrent();
     }
@@ -139,7 +139,7 @@ buildSwatches();
 applyTheme();
 window.__sr = {
   get session() {
-    return app.S;
+    return app.session;
   },
   get result() {
     return app.resultData;

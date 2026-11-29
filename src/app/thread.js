@@ -32,10 +32,10 @@ export const TH = {
 export const isThread = () => $('text').classList.contains('thread');
 /** The element the dot sits beside: the title, the first part of a long sentence, or the sentence. */
 export const cardEl = () =>
-  app.S.onTitle && app.S.cur === 0 ? $('text').querySelector('.head h1') : TH.group[0] || app.chunkEls[app.S.cur];
+  app.session.onTitle && app.session.cur === 0 ? $('text').querySelector('.head h1') : TH.group[0] || app.chunkEls[app.session.cur];
 /** Put the dot beside the card and fill the line down to it. Measured by layout offsets: the card may still be sliding in. */
 export function placeDot() {
-  if (!app.S || !isThread()) return;
+  if (!app.session || !isThread()) return;
   const card = cardEl();
   if (!card) return;
   const offsets = [];
@@ -46,7 +46,7 @@ export function placeDot() {
 }
 /** The reading record on the line: a pink dot where the pace stopped following the text, as the model sees it now. */
 function paintRecord(i) {
-  const marks = offPaceMarks(app.S.tracker, i);
+  const marks = offPaceMarks(app.session.tracker, i);
   if (!marks) return;
   for (const [j, off] of marks) if (app.chunkEls[j]) app.chunkEls[j].classList.toggle('is-off', off);
 }
@@ -55,8 +55,8 @@ export function paintThread(i, onTitle) {
   for (const el of TH.group) el.classList.remove('grp', 'grp-first', 'grp-last');
   TH.next = null;
   TH.group = [];
-  if (!app.S || !isThread()) return;
-  const parts = onTitle ? null : partsAround(app.S.chunks, i);
+  if (!app.session || !isThread()) return;
+  const parts = onTitle ? null : partsAround(app.session.chunks, i);
   if (parts) {
     TH.group = app.chunkEls.slice(parts[0], parts[1] + 1);
     for (const el of TH.group) el.classList.add('grp');
@@ -66,15 +66,15 @@ export function paintThread(i, onTitle) {
   TH.next = (onTitle ? app.chunkEls[0] : app.chunkEls[(parts ? parts[1] : i) + 1]) || null;
   if (TH.next) TH.next.classList.add('is-next');
   if (!onTitle && app.chunkEls[i])
-    (TH.group[0] || app.chunkEls[i]).dataset.hd = cardHeader(app.S.chunks[i], i, parts, app.S.where[i], BLOCK_HEADER);
+    (TH.group[0] || app.chunkEls[i]).dataset.hd = cardHeader(app.session.chunks[i], i, parts, app.session.where[i], BLOCK_HEADER);
   paintRecord(i);
   placeDot();
 }
 /** "· 4 min left", from the words still to come and your pace: measured once the tracker has it, the estimate until then. */
 export function timeLeft(i, onTitle) {
-  if (!app.S.wordsFrom) app.S.wordsFrom = wordsFromEach(app.S.chunks);
-  const words = app.S.wordsFrom[onTitle ? 0 : Math.max(0, i)];
+  if (!app.session.wordsFrom) app.session.wordsFrom = wordsFromEach(app.session.chunks);
+  const words = app.session.wordsFrom[onTitle ? 0 : Math.max(0, i)];
   if (!words) return '';
-  const estimate = app.S.predicted > 0 ? app.S.wordsFrom[0] / (app.S.predicted / 60) : 230;
-  return timeLeftText(words, measuredWpm(app.S.tracker, estimate), onTitle);
+  const estimate = app.session.predicted > 0 ? app.session.wordsFrom[0] / (app.session.predicted / 60) : 230;
+  return timeLeftText(words, measuredWpm(app.session.tracker, estimate), onTitle);
 }
