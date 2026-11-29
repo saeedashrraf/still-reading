@@ -7,7 +7,9 @@ import { SOUND } from './sound.js';
 import { refresh } from './harvest.js';
 import { closeSheet, openSheet } from './sheets.js';
 
-/* ---------- kept posts ---------- */
+const KEPT_CHARS = 2000; // characters of a post's text kept, to keep the saved settings small
+const PREVIEW_CHARS = 220; // characters of each kept post shown in the list
+
 export function toggleKeep(p, btn) {
   const i = saved.kept.findIndex((k) => k.key === p.key);
   if (i < 0) SOUND.mark();
@@ -18,7 +20,7 @@ export function toggleKeep(p, btn) {
       url: p.url,
       author: p.author,
       handle: p.handle,
-      text: p.text.slice(0, 2000),
+      text: p.text.slice(0, KEPT_CHARS),
       site: A.name,
       at: Date.now(),
     });
@@ -50,7 +52,11 @@ export function openKept() {
     ]);
   const ul = el('ul');
   for (const k of saved.kept.slice().reverse()) {
-    const li = el('li', '', k.text.length > 220 ? k.text.slice(0, 220) + '…' : k.text || '(no text)');
+    const li = el(
+      'li',
+      '',
+      k.text.length > PREVIEW_CHARS ? k.text.slice(0, PREVIEW_CHARS) + '…' : k.text || '(no text)',
+    );
     li.appendChild(el('small', '', [k.author, k.site].filter(Boolean).join(', ')));
     ul.appendChild(li);
   }

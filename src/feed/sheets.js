@@ -4,9 +4,11 @@ import core from '../core/index.js';
 import { el, scroller, sheetEl } from './view.js';
 import { setShowing } from './harvest.js';
 import { tick } from './track.js';
-import { feed, now } from './state.js';
+import { COOLDOWN, SKIM_COOLDOWN, feed, now } from './state.js';
 
-/* ---------- sheets ---------- */
+// a post you move to is scrolled to this share of the column's height from the top
+const POST_LEAD = 0.2;
+
 export function openSheet(title, body, buttons, list) {
   sheetEl.textContent = '';
   const card = el('div', 'card');
@@ -54,7 +56,7 @@ export function ask(k) {
         label: 'Skimming on purpose',
         run: () => {
           entry.answer = 'skim';
-          feed.cooldown = 40;
+          feed.cooldown = SKIM_COOLDOWN;
           closeSheet();
         },
       },
@@ -64,7 +66,7 @@ export function ask(k) {
         primary: true,
         run: () => {
           entry.answer = 'zoned';
-          feed.cooldown = 20;
+          feed.cooldown = COOLDOWN;
           openSheet('What now?', `It started ${n} posts back.`, [
             {
               id: 'back',
@@ -107,6 +109,6 @@ function openStop() {
 export function goTo(i) {
   const p = feed.posts[Math.max(0, Math.min(feed.posts.length - 1, i))];
   if (!p) return;
-  scroller.scrollTop = Math.max(0, p.el.offsetTop - scroller.clientHeight * 0.2);
+  scroller.scrollTop = Math.max(0, p.el.offsetTop - scroller.clientHeight * POST_LEAD);
   tick();
 }

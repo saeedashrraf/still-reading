@@ -94,6 +94,7 @@ export function paintMini(state, text) {
   miniEl.hidden = false;
 }
 // What you copied from Claude, as plain sentences: headings, bullets and bold marks are dropped.
+const MAX_ANSWER_CHARS = 8000; // far more than a summary or rewrite of one post needs
 const cleanAnswer = (raw) =>
   String(raw || '')
     .replace(/\r/g, '')
@@ -101,7 +102,7 @@ const cleanAnswer = (raw) =>
     .replace(/^\s*[-*•]\s+/gm, '')
     .replace(/(\*\*|__)(.+?)\1/g, '$2')
     .trim()
-    .slice(0, 8000);
+    .slice(0, MAX_ANSWER_CHARS);
 // The way back from Claude without any script touching Claude: you copy the answer there, and paste it here with one
 // tap.
 function buildPaste(body, p, kind) {

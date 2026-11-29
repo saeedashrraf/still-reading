@@ -5,7 +5,11 @@ import { el, scroller, viewer } from './view.js';
 import { setShowing } from './harvest.js';
 import { feed, now } from './state.js';
 
-/* ---------- photos and videos, full screen inside the reader ---------- */
+// px a finger must travel sideways for a swipe to the next or previous photo, so a tap is not a swipe
+const SWIPE_PX = 40;
+// ms to wait for a picture from the site's player before saying none is coming
+const NO_PICTURE_MS = 4000;
+
 let viewerClose = null;
 function openViewer(label, stageChild, foot, onClose) {
   closeViewer();
@@ -75,7 +79,7 @@ export function openPhotos(p, k) {
     x0 = e.clientX;
   });
   v.stage.addEventListener('pointerup', (e) => {
-    if (x0 !== null && n > 1 && Math.abs(e.clientX - x0) > 40) show(k + (e.clientX < x0 ? 1 : -1));
+    if (x0 !== null && n > 1 && Math.abs(e.clientX - x0) > SWIPE_PX) show(k + (e.clientX < x0 ? 1 : -1));
     x0 = null;
   });
   viewer.__keys = (e) => {
@@ -188,5 +192,5 @@ export function openVideo(p) {
   setTimeout(() => {
     if (!viewer.hidden && viewerClose && !v.videoWidth)
       note.textContent = 'Nothing is coming through from ' + A.name + "'s player. Try the original layout.";
-  }, 4000);
+  }, NO_PICTURE_MS);
 }

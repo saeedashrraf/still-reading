@@ -35,6 +35,13 @@ import { openReport, report } from './report.js';
 import { keptMarkdown, openKept } from './kept.js';
 import { feed } from './state.js';
 
+// ms of quiet in the site's page before reading its posts again: it changes many times while it loads
+const HARVEST_DELAY_MS = 200;
+// ms between checks of the address, the reader's place in the page and the time on the current post
+const CHECK_MS = 500;
+// ms after the site changes page before reading the new page's posts
+const NEW_PAGE_MS = 600;
+
 function start() {
   /* ---------- wiring ---------- */
   let raf = 0;
@@ -105,7 +112,7 @@ function start() {
       harvestTimer = setTimeout(() => {
         harvestTimer = 0;
         harvest();
-      }, 200);
+      }, HARVEST_DELAY_MS);
   });
 
   loadSaved().then(() => {
@@ -119,12 +126,12 @@ function start() {
       if (location.pathname !== feed.path) {
         feed.path = location.pathname;
         reset();
-        setTimeout(harvest, 600);
+        setTimeout(harvest, NEW_PAGE_MS);
       }
       if (!hostEl.isConnected) (document.body || document.documentElement).appendChild(hostEl);
       if (!feed.posts.length) refresh();
       tick();
-    }, 500);
+    }, CHECK_MS);
   });
 
   window.__srFeed = {

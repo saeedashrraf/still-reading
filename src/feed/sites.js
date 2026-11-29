@@ -6,6 +6,15 @@ const host = location.hostname.replace(/^(www|m|mobile|web)\./, '');
 export const site =
   window.__srSite || (/^(x|twitter)\.com$/.test(host) ? 'x' : /^facebook\.com$/.test(host) ? 'facebook' : null);
 
+// characters of a post's text that name it when it has no link of its own
+const KEY_TEXT_CHARS = 80;
+// photos read from one post: X shows at most four
+const MAX_IMAGES = 4;
+// px: narrower pictures in a Facebook post are avatars, icons and reactions
+const MIN_IMAGE_PX = 200;
+// characters: shorter blocks are names, buttons and labels, not the text of a Facebook post
+const MIN_TEXT_CHARS = 40;
+
 const txt = (el) => (el ? (el.innerText || el.textContent || '').replace(/ /g, ' ').trim() : '');
 
 // The video in a post: a direct file can be played here; a stream (blob:) can only be mirrored from the site's own
@@ -52,7 +61,7 @@ const ADAPTERS = {
       const link = timeEl.closest('a[href*="/status/"]');
       const text = txt(texts[0]);
       return {
-        key: link ? link.getAttribute('href') : handle + '|' + text.slice(0, 80),
+        key: link ? link.getAttribute('href') : handle + '|' + text.slice(0, KEY_TEXT_CHARS),
         url: link ? link.href : '',
         author: lines[0] || handle,
         handle,
@@ -63,7 +72,7 @@ const ADAPTERS = {
           .filter((im) => !im.closest('[data-testid="videoPlayer"], [data-testid="videoComponent"]'))
           .map((im) => im.currentSrc || im.src)
           .filter(Boolean)
-          .slice(0, 4)
+          .slice(0, MAX_IMAGES)
           .map((src) => ({ src, full: src.replace(/([?&]name=)[^&]+/, '$1large') })),
         video: videoOf(a),
         context: txt(a.querySelector('[data-testid="socialContext"]')),
@@ -99,7 +108,7 @@ const ADAPTERS = {
         const cands = Array.from(a.querySelectorAll('div[dir="auto"]'))
           .filter(own)
           .map(txt)
-          .filter((s) => s.length >= 40);
+          .filter((s) => s.length >= MIN_TEXT_CHARS);
         text = cands.sort((p, q) => q.length - p.length)[0] || '';
       }
       const author = txt(a.querySelector('[data-ad-rendering-role="profile_name"], h2, h3, h4')).split('\n')[0];
@@ -120,7 +129,9 @@ const ADAPTERS = {
         }
       }
       return {
-        key: url ? url.split('?')[0] + (url.includes('story_fbid') ? url : '') : author + '|' + text.slice(0, 80),
+        key: url
+          ? url.split('?')[0] + (url.includes('story_fbid') ? url : '')
+          : author + '|' + text.slice(0, KEY_TEXT_CHARS),
         url,
         author,
         handle: '',
@@ -128,10 +139,10 @@ const ADAPTERS = {
         text,
         quote: '',
         images: Array.from(a.querySelectorAll('img'))
-          .filter((im) => own(im) && Math.max(im.naturalWidth, im.width) >= 200)
+          .filter((im) => own(im) && Math.max(im.naturalWidth, im.width) >= MIN_IMAGE_PX)
           .map((im) => im.currentSrc || im.src)
           .filter(Boolean)
-          .slice(0, 4)
+          .slice(0, MAX_IMAGES)
           .map((src) => ({ src, full: src })),
         video: videoOf(a, own),
         context: '',

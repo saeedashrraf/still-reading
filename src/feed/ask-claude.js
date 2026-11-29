@@ -13,6 +13,8 @@ const ANDROID = window.__srAndroid !== undefined ? !!window.__srAndroid : /Andro
 const PLACES = ANDROID ? ['tab', 'app', 'chrome'] : ['tab'];
 const PLACE_NAME = { tab: 'a browser tab', app: 'the Claude app', chrome: 'Chrome' };
 const PLACE_PKG = { app: 'com.anthropic.claude', chrome: 'com.android.chrome' };
+// a pasted key shorter than this is a slip, not an Anthropic key
+const MIN_KEY_LENGTH = 20;
 const placeNow = () => (PLACES.includes(saved.claudeIn) ? saved.claudeIn : 'tab');
 // An Android link that asks one particular app to open the address.
 const intentUrl = (url, pkg) =>
@@ -160,7 +162,7 @@ export function openKey(then) {
         primary: true,
         run: () => {
           const v = input.value.trim();
-          if (v.length < 20) {
+          if (v.length < MIN_KEY_LENGTH) {
             input.value = '';
             input.placeholder = 'That does not look like a key';
             return;

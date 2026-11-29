@@ -5,13 +5,14 @@ import { el, shadow } from './view.js';
 import { harvest, setShowing } from './harvest.js';
 import { feed } from './state.js';
 
-/* ---------- when nothing shows: say what this script can see on the page ---------- */
+const BROWSER_CHARS = 110; // characters of the browser's name and version: enough to tell which browser
+
 export function report() {
   const q = (sel) => document.querySelectorAll(sel).length;
   const lines = [
     'Still Reading? feed ' + VERSION,
     'site: ' + A.name + ', page: ' + location.pathname,
-    'browser: ' + navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, 110),
+    'browser: ' + navigator.userAgent.replace(/^Mozilla\/5\.0 /, '').slice(0, BROWSER_CHARS),
   ];
   if (site === 'x')
     lines.push(

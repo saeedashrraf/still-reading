@@ -13,13 +13,14 @@ import { openPhotos, openVideo } from './media.js';
 import { toggleKeep } from './kept.js';
 import { feed } from './state.js';
 
-/* ---------- posts ---------- */
 export const MU = core.DEFAULTS.priorMu; // 240 words a minute. An assumption: this page does not learn your pace.
 export const OVERHEAD = 1.0; // seconds to scroll to a post and find its start
 export const FAST = 0.3; // on screen for under 30% of its reading time = went by too fast to have been read
-export const RUN = 6;
-// ms without posts before the page says so                 // this many in a row before it asks
+export const RUN = 6; // this many posts in a row too fast to read before "Still reading?" is asked
+// ms with no posts found before the button offers a report of what the page shows (tests set it shorter)
 export const DIAG_AFTER = window.__srDiagDelay || 6000;
+// the sentence you step to is scrolled to this share of the column's height from the top
+const STEP_LEAD = 0.36;
 
 export function addPost(p) {
   const m = core.measure(p.text);
@@ -181,9 +182,9 @@ export function stepTo(pi, si, sound) {
     e.classList.toggle('cur', k === si);
     e.classList.toggle('done', k < si);
   });
-  const r = steps[si].getBoundingClientRect();
-  const sr = scroller.getBoundingClientRect();
-  scroller.scrollTop += r.top - sr.top - scroller.clientHeight * 0.36;
+  const box = steps[si].getBoundingClientRect();
+  const columnBox = scroller.getBoundingClientRect();
+  scroller.scrollTop += box.top - columnBox.top - scroller.clientHeight * STEP_LEAD;
   if (sound === 'next') (newPost ? SOUND.post : SOUND.next)();
   else if (sound) SOUND[sound]();
   tick();
@@ -196,18 +197,18 @@ export function onScreen(e) {
 }
 // Next and Back move one sentence. If you have scrolled away from your sentence, they pick up at the post you are
 // looking at.
-export function stepBy(d) {
+export function stepBy(direction) {
   if (!feed.posts.length || !sheetEl.hidden || !viewer.hidden) return;
   // while Claude's window is open, the buttons read it
-  if (feed.mini && feed.mini.steps.length) return miniStep(feed.mini.si + d, d > 0 ? 'next' : 'back');
+  if (feed.mini && feed.mini.steps.length) return miniStep(feed.mini.si + direction, direction > 0 ? 'next' : 'back');
   if (
     !feed.at ||
     !feed.posts[feed.at.pi] ||
     !onScreen(stepsOf(feed.posts[feed.at.pi])[feed.at.si] || feed.posts[feed.at.pi].el)
   )
-    return stepTo(Math.max(feed.cur, 0), 0, d > 0 ? 'next' : 'back');
+    return stepTo(Math.max(feed.cur, 0), 0, direction > 0 ? 'next' : 'back');
   const n = stepsOf(feed.posts[feed.at.pi]).length;
-  if (d > 0) {
+  if (direction > 0) {
     if (feed.at.si + 1 < n) stepTo(feed.at.pi, feed.at.si + 1, 'next');
     else if (feed.at.pi + 1 < feed.posts.length) stepTo(feed.at.pi + 1, 0, 'next');
   } else if (feed.at.si > 0) stepTo(feed.at.pi, feed.at.si - 1, 'back');

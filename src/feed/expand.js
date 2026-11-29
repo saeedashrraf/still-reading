@@ -7,7 +7,14 @@ import { harvest } from './harvest.js';
 import { liveNode } from './media.js';
 import { feed } from './state.js';
 
-/* ---------- the full text of a post the site has cut short ---------- */
+// Fetching the rest: look for the full text every LOOK_MS, LOOKS times (six seconds); then wait up to
+// BACK_WAITS x BACK_MS (five seconds) for the site to come back to the feed, and SETTLE_MS more before reading it.
+const LOOK_MS = 200;
+const LOOKS = 30;
+const BACK_MS = 100;
+const BACK_WAITS = 50;
+const SETTLE_MS = 500;
+
 function readSafe(node) {
   try {
     const q = A.read(node);
@@ -63,22 +70,22 @@ export function expandPost(p, line, btn) {
         break;
       }
     }
-    if (!full && tries < 30) return;
+    if (!full && tries < LOOKS) return;
     clearInterval(id);
     if (location.pathname !== home) history.back();
     let waits = 0;
-    const rel = setInterval(() => {
-      if (location.pathname === home || ++waits > 50) {
-        clearInterval(rel);
+    const backId = setInterval(() => {
+      if (location.pathname === home || ++waits > BACK_WAITS) {
+        clearInterval(backId);
         feed.path = location.pathname;
         setTimeout(() => {
           feed.hold = false;
           harvest();
-        }, 500);
+        }, SETTLE_MS);
       }
-    }, 100);
+    }, BACK_MS);
     if (!full) return fail(' The rest did not arrive. Try again, or open it on ' + A.name + '.');
     setText(p, full);
     line.remove();
-  }, 200);
+  }, LOOK_MS);
 }

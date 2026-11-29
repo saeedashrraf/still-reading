@@ -9,6 +9,9 @@ import { tick } from './track.js';
 import { closeViewer } from './media.js';
 import { feed, now } from './state.js';
 
+// ms to wait for a long post the site is opening before reading the posts again
+const OPENING_MS = 250;
+
 export function harvest() {
   if (feed.hold) return 0;
   let added = 0;
@@ -23,7 +26,7 @@ export function harvest() {
       skip('error');
     }
     if (p === 'later') {
-      setTimeout(harvest, 250);
+      setTimeout(harvest, OPENING_MS);
       break;
     } // wait for the long post to open, so the order holds
     if (!p || feed.byKey.has(p.key)) continue;
