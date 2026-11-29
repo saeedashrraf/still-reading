@@ -6,6 +6,7 @@ import { voice } from './settings.js';
 
 /** The themes as rows of the shared table: [name, label, paper colour, ink colour, dark?]. */
 export const THEMES = themeTable('#F5F6F7');
+// the accents as rows of the shared table: [name, label, colour]
 export { ACCENTS };
 const devicePrefersDark = () => !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
 /** The theme in use: the one chosen, or Paper or Graphite after the device's light or dark setting.

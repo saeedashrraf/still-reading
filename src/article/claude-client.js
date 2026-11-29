@@ -5,6 +5,8 @@
  * The tests answer for Claude (window.__srClaude). */
 import { GMX, claudeError, ext, keyWhere, makeClaudeClient } from '../reader/claude-client.js';
 
+// for settings.js, the extension's (ext) and the userscript manager's (GMX) storage; for help.js, claudeError puts a
+// failed request in words and keyWhere says, in words, where the key is kept
 export { GMX, claudeError, ext, keyWhere };
 // ms the userscript manager waits for Anthropic before giving up; a long answer can take most of a minute
 const WAIT_MS = 60000;
