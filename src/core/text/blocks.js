@@ -1,7 +1,17 @@
 // Text -> blocks: plain text or Markdown cut into paragraphs, headings, list items, code blocks and tables.
-// The first stage of turning a text into reading steps; used by text/steps.js and by the programs (parseBlocks,
-// splitParagraphs) through index.js.
+// The first stage of turning a text into chunks; used by text/steps.js and by the programs (parseBlocks,
+// splitParagraphs) through index.js. Plain text has no marks, so line lengths and short lines are read for hints.
 
+/**
+ * @typedef {object} Block one block of a text
+ * @property {'p' | 'h' | 'li' | 'code' | 'table'} type paragraph, heading, list item, code block or table
+ * @property {string} text its text (a table: its rows, one per line)
+ * @property {number} [level] a heading's level, 1 to 6
+ * @property {string} [marker] a list item's marker: "1." for a numbered one, "•" for any other
+ * @property {number[]} [chunks] the chunks made from it, once parse() has run (text/steps.js)
+ */
+
+// a line with its runs of spaces and tabs as one space, trimmed
 const tidy = (l) => l.replace(/[ \t ]+/g, ' ').trim();
 
 // A run of consecutive lines is either hard-wrapped prose or several one-line paragraphs.
@@ -12,11 +22,17 @@ function joinLines(b) {
   return wrapped >= body.length * 0.5 ? [b.join(' ')] : b.slice();
 }
 
+// A list item ("- ", "* ", "1. ", "2) "), a Markdown heading, and the start or end of a fenced code block.
 const RE_ITEM = /^([-*•+]|\d{1,3}[.)])\s+(.*)$/;
 const RE_HEAD = /^(#{1,6})\s+(.*?)\s*#*$/;
 const RE_FENCE = /^\s*(```|~~~)/;
 
-/** Plain text or Markdown -> blocks: p (paragraph), h (heading), li (list item), code, table. */
+/**
+ * Plain text or Markdown cut into blocks. Rules (---) and the ">" of quotes are dropped; a list item's following
+ * lines join it; in plain text a short line with no full stop just before a long paragraph becomes a heading.
+ * @param {string} text
+ * @returns {Block[]}
+ */
 function parseBlocks(text) {
   const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
   const blocks = [];
@@ -60,6 +76,7 @@ function parseBlocks(text) {
       i++;
       continue;
     }
+    // a table: a row in pipes, then a row of dashes under it
     if (
       /^\|.*\|$/.test(line) &&
       i + 1 < lines.length &&
@@ -93,8 +110,8 @@ function parseBlocks(text) {
     i++;
   }
   flush();
-  // Plain text has no heading marks.
-  // A short line standing alone, with no full stop, just before a real paragraph, is one.
+  // Plain text has no heading marks: a short line standing alone, with no full stop, just before a real
+  // paragraph, is one.
   for (let k = 0; k + 1 < blocks.length; k++) {
     const b = blocks[k];
     const nx = blocks[k + 1];
@@ -113,6 +130,11 @@ function parseBlocks(text) {
   return blocks;
 }
 
+/**
+ * The paragraphs and list items of a text, as their texts.
+ * @param {string} text
+ * @returns {string[]}
+ */
 function splitParagraphs(text) {
   return parseBlocks(text)
     .filter((b) => b.type === 'p' || b.type === 'li')

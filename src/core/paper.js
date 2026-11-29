@@ -1,25 +1,33 @@
 // A research paper from the text of a PDF: title, sections and paragraphs, with running heads, footnotes,
-// equations and citation marks left out. Used by the Claude version when a PDF is opened. The article
-// userscript has no use for it: build/build.mjs swaps this module for paper-stub.js there.
+// equations and citation marks left out. Used by the Claude version when a PDF is opened; the article
+// userscript has no use for it, so build/build.mjs swaps this module for paper-stub.js there. Every threshold here
+// is a rule of thumb about how papers are laid out, checked on the stand-in papers of test/fixtures/paper by
+// test/app/pdf. It reports what it left out, so the reader can be told.
 
 import { stripCitations } from './citations.js';
 import { median } from './math.js';
 import { linesOf, mathy } from './paper-lines.js';
 
-/* ------------------------------------------------------------------ *
- * A research paper from the text of a PDF.
- * pages: [{ w, h, items: [{ s, x, y, h, w, eol }] }] in the order the PDF stores its text
- * (x, y in points from the bottom left; h is the type size). Everything here is a rule of thumb
- * about how papers are laid out. It reports what it left out, so the reader can be told.
- * ------------------------------------------------------------------ */
+// Section headings papers use, and the headings of the reference list (where reading stops).
 const PAPER_HEADS =
   /^(abstract|summary|introduction|related work|background|preliminaries|methods?|methodology|materials and methods|experiments?|experimental setup|evaluation|results|results and discussion|discussion|general discussion|limitations|conclusions?|future work|acknowledge?ments?|references|bibliography|works cited|literature cited|appendix(?: [a-z])?|supplementary material)$/i;
 const PAPER_REFS =
   /^(?:(?:\d{1,2}|[ivx]{1,4})\.?\s+)?(references|bibliography|works cited|literature cited|references and notes)$/i;
+// "3.2 Model": a numbered heading. A caption: "Figure 3." or "Table 2:". A line that ends a sentence.
 const NUMBERED_HEAD = /^(\d{1,2}(?:\.\d{1,2}){0,2})\.?\s+(\p{Lu}[^.!?]{1,78})$/u;
 const CAPTION = /^(fig(?:ure)?\.?|table|tab\.|algorithm|listing)\s*\d+\s*[.:|]/i;
 const SENT_END = /[.!?:]["'”’)\]]*$/;
 
+/**
+ * A paper's title and sections from the text of its pages.
+ * @param {Array<import('./paper-lines.js').PdfPage>} pages
+ * @param {{ citations?: boolean }} [opts] citations: false keeps the citation marks in the text
+ * @returns {{ title: string, sections: Array<{ title: string, name: string, parent: string, level: number,
+ *   text: string }>, stats: { pages: number, refs: boolean, dropped: number, notes: number, cites: number,
+ *   chars: number } }} a section's title includes its parent's ("Methods: Model"), its name does not; stats say
+ *   what was left out: refs (a reference list was found and skipped), dropped (equation and table lines), notes
+ *   (small print), cites (citation marks), and chars (the characters read from the PDF)
+ */
 function paperFromPages(pages, opts) {
   const o = Object.assign({ citations: true }, opts);
   // 1. lines
@@ -58,6 +66,8 @@ function paperFromPages(pages, opts) {
   const title = titleLines.map((l) => l.text).join(' ');
   const titleSet = new Set(titleLines);
 
+  // A line's heading, { title, level }, or null: a known section name, a numbered heading set apart by size or a
+  // short line, or a short line in larger type that does not end like a sentence.
   const headingOf = (l) => {
     const t = l.text;
     const words = t.split(' ').length;
@@ -211,8 +221,13 @@ function paperFromPages(pages, opts) {
   }
   return { title, sections: out, stats };
 }
-// The sections of a paper as one text the reader can open, with their headings.
-// Sections under a shared heading keep it: "## Methods" once, then "### Participants", "### Model".
+/**
+ * The sections of a paper as one Markdown text the reader can open, with their headings. Sections under a shared
+ * heading keep it: "## Methods" once, then "### Participants", "### Model".
+ * @param {Array<{ title: string, name?: string, parent?: string, level: number, text: string }>} sections as
+ *   paperFromPages() gives them
+ * @returns {string}
+ */
 function paperText(sections) {
   let open = '';
   return sections

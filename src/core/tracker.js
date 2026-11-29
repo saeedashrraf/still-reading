@@ -1,24 +1,22 @@
-// The tracker: a two-state hidden Markov model (reading / off the text) over the time spent on each step.
-// The reader session records each step's time here and asks it when to check in and where a lapse began.
-// DEFAULTS are also used by simulate.js and time.js.
+// The tracker: is the reader following the text? The idea (Franklin, Smallwood & Schooler 2011; Mills & D'Mello
+// 2015): while you read, the time spent on a chunk follows how much there is to read in it; once your mind has
+// left, you keep tapping, faster and at a pace that no longer follows the text. Two hidden states per chunk, "on"
+// and "off", in a hidden Markov model: each says what a chunk's time should look like, and the model weighs both
+// against the time recorded. Every session records each chunk's time here and asks it when to put the probe and
+// where an off-pace stretch began. Times are compared as logarithms. Its settings are in tracker-defaults.js.
 
 import { clamp, median, normal } from './math.js';
 import { DEFAULTS } from './tracker-defaults.js';
 
-/* ------------------------------------------------------------------ *
- * The tracker
- *
- * Idea (Franklin, Smallwood & Schooler 2011; Mills & D'Mello 2015):
- * when you are reading, the time you spend on a sentence follows how
- * much there is to read in it. When your mind has left, you keep
- * tapping, faster and at a pace that no longer follows the text.
- *
- * Two hidden states per step, "on" and "off", joined in a 2-state
- * hidden Markov model. Each state says what a step's time should
- * look like; the model weighs both against the time recorded.
- * ------------------------------------------------------------------ */
-
+/**
+ * The model for one session's chunks. Record each chunk's time as it is read; the questions (flagNow,
+ * rewindTarget, summary) are answered from everything recorded so far.
+ */
 class Tracker {
+  /**
+   * @param {Array<import('./text/steps.js').Chunk>} chunks
+   * @param {Partial<typeof DEFAULTS>} [opts] settings that differ from DEFAULTS (kept in .o)
+   */
   constructor(chunks, opts) {
     this.o = Object.assign({}, DEFAULTS, opts);
     this.chunks = chunks;
@@ -26,13 +24,19 @@ class Tracker {
     this.lnL = chunks.map((c) => Math.log(c.load));
     const prose = chunks.filter((c) => c.kind !== 'block');
     this.lnLmed = Math.log(median((prose.length ? prose : chunks).map((c) => c.load)));
-    this.obs = new Array(this.n).fill(null); // {t, kind}
+    this.obs = new Array(this.n).fill(null); // per chunk: { t: seconds, kind } once recorded
     this.last = -1;
     this._cache = null;
   }
 
-  /** Record the first reading of step i. kind: 'read', or a reason it carries no evidence:
-   *  'away' (left the page), 'skip' (jumped past), 'aside' (code or table). Returns the stored kind. */
+  /**
+   * Records the first reading of chunk i. A 'read' that is far too long is stored as 'pause' (a break).
+   * @param {number} i
+   * @param {number} seconds
+   * @param {'read' | 'away' | 'skip' | 'aside'} [kind] 'read' (the default), or why it carries no evidence:
+   *   'away' (left the page), 'skip' (jumped past), 'aside' (code or table)
+   * @returns {string} the kind stored
+   */
   record(i, seconds, kind) {
     const o = this.o;
     let k = kind || 'read';
@@ -46,6 +50,7 @@ class Tracker {
     return k;
   }
 
+  // The expected seconds on chunk i from what was recorded before it, or null before any timed chunk.
   _expectedQuick(i) {
     const s = this.compute();
     if (!s.validCount) return null;
@@ -53,15 +58,23 @@ class Tracker {
     return this.o.overhead + Math.exp((Number.isFinite(mu) ? mu : s.muAll) + this.lnL[i]);
   }
 
+  /** The number of chunks timed as reading. */
   get validCount() {
     let c = 0;
     for (const ob of this.obs) if (ob && ob.kind === 'read') c++;
     return c;
   }
+  /** Whether enough chunks have been timed for the model to say anything. */
   get ready() {
     return this.validCount >= this.o.warmup;
   }
 
+  /**
+   * Everything the model believes, recomputed after each record and kept until the next. Per chunk up to the
+   * latest: y (log reading time), x (y less the log load), mu (local pace), filtered and smoothed (probability of
+   * "off" knowing only the past, and with hindsight), expected (seconds), dev (doublings away from expected),
+   * eOn and eOff (how well the time fits each state). Also N (chunks so far), muAll, sigma and validCount.
+   */
   compute() {
     if (this._cache) return this._cache;
     const o = this.o;
@@ -101,7 +114,7 @@ class Tracker {
       mu[i] = w.length >= 9 ? (o.priorN * o.priorMu + w.length * median(w)) / (o.priorN + w.length) : muAll;
     }
 
-    // Emissions
+    // How well each recorded time fits "on" and "off" (the emission densities).
     const eOn = new Array(N);
     const eOff = new Array(N);
     for (let i = 0; i < N; i++) {
@@ -197,10 +210,16 @@ class Tracker {
     return Math.max(0, start - o.rewindMargin);
   }
 
+  /** The reader's measured pace, in words a minute. */
   wpm() {
     return 60 / Math.exp(this.compute().muAll);
   }
 
+  /**
+   * The reading as a whole, for the results: each chunk's state ('on', 'off', 'unread', or the kind that set it
+   * aside), the off-pace stretches (runs), counts, and the per-chunk numbers of compute().
+   * @returns {object}
+   */
   summary() {
     const s = this.compute();
     const o = this.o;

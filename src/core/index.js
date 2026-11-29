@@ -1,6 +1,7 @@
-/* Still Reading? — core logic. No DOM. Runs in the page and under Node tests. */
-// The core's API in one place: every module's exports by name, and the whole of it as one object for callers that
-// write C.parse(...). The programs and the tests import only this file.
+// Still Reading? core: the pure logic every program shares (cutting a text into chunks, the tracker, times, notes,
+// the profile, the memory check, figures and PDF papers). No DOM and no browser globals: it runs in the page and
+// under plain Node in the tests. The programs and the tests import only this file. The names exported here (and
+// the default object holding the same) are what the programs rely on: add to them, do not rename them.
 import { parseBlocks, splitParagraphs } from './text/blocks.js';
 import { splitSentences } from './text/sentences.js';
 import { tokenize, measure } from './text/measure.js';
@@ -15,6 +16,7 @@ import { pickQuizTargets } from './quiz.js';
 import { parseFigure } from './figure.js';
 import { paperFromPages, paperText, stripCitations } from './paper.js';
 
+/** The whole core as one object, for callers that write core.parse(...). */
 const SRCore = {
   splitParagraphs,
   splitSentences,
@@ -46,7 +48,7 @@ const SRCore = {
   pickQuizTargets,
 };
 
-// Each part of the API by name, and the whole of it as one object for callers that write C.parse(...).
+// The same, name by name.
 export {
   splitParagraphs,
   splitSentences,

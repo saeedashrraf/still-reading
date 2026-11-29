@@ -1,11 +1,17 @@
 // Memory check: which sentences of a finished text to ask about.
-// Used by the results view after a reading.
+// Used by the Claude version's results view after a reading. Comparing answers on sentences read off pace with
+// those on sentences followed is the point, so it picks from both.
 
-/* ------------------------------------------------------------------ *
- * Memory check: which sentences to ask about
- * ------------------------------------------------------------------ */
-
-// Up to three: one from each off-rhythm stretch (at most two), the rest from followed sentences spread over the text.
+/**
+ * Up to three chunks to ask about: one from each off-pace stretch (at most two), the rest from followed chunks
+ * spread over the text and, where there are enough, clear of the stretches. Only timed text chunks of at least
+ * 8 words are asked about; among those, the densest first.
+ * @param {string[]} state the tracker summary's state for each chunk ('on', 'off', 'skip', ...)
+ * @param {Array<{ from: number, to: number }>} runs the off-pace stretches from the tracker summary
+ * @param {Array<import('./text/steps.js').Chunk>} chunks
+ * @param {number} n how many chunks were reached
+ * @returns {number[]} chunk numbers, in text order
+ */
 function pickQuizTargets(state, runs, chunks, n) {
   const isTimed = (st) => st === 'on' || st === 'off';
   const ok = (i) => chunks[i].kind !== 'block' && chunks[i].words >= 8 && isTimed(state[i]);

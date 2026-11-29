@@ -1,6 +1,32 @@
 // The first reading of a PDF's text for paper.js: its pieces joined into lines, and the test for a line that is
 // an equation or a row of a table. Only paper.js imports it, so it is left out of the article userscript with it.
 
+/**
+ * @typedef {object} PdfPage one page's text as the PDF library gives it, in the order the PDF stores it
+ * @property {number} w the page's width, in points
+ * @property {number} h the page's height, in points
+ * @property {Array<{ s: string, x: number, y: number, h: number, w: number, eol: boolean }>} items pieces of
+ *   text: s the text, x and y in points from the bottom left, h the type size, w the width, eol whether a line
+ *   ends after it
+ */
+
+/**
+ * @typedef {object} PdfLine one line of a page
+ * @property {number} page the page's number, from 0
+ * @property {string} text
+ * @property {number} size the type size
+ * @property {number} x where the line starts, in points from the left
+ * @property {number} end where it ends
+ * @property {number} y its baseline, in points from the bottom
+ * @property {number} rel its height on the page, from 0 (bottom) to 1 (top)
+ */
+
+/**
+ * The pages' text as lines: pieces on one baseline joined, with a space where there is a gap between them.
+ * Raised marks after a word (footnote signs, numbered citations) are counted and left out.
+ * @param {PdfPage[]} pages
+ * @returns {{ lines: PdfLine[], marks: number }} the lines in order, and how many raised marks were left out
+ */
 function linesOf(pages) {
   const lines = [];
   let marks = 0;
@@ -16,7 +42,7 @@ function linesOf(pages) {
     for (const it of pg.items || []) {
       const str = String(it.s || '')
         .normalize('NFKC')
-        .replace(/­/g, '');
+        .replace(/­/g, ''); // soft hyphens
       if (cur && Math.abs(it.y - cur.y) > Math.max(2.5, cur.size * 0.5)) flush();
       // a raised mark after a word: a footnote sign or a numbered citation
       if (
@@ -44,6 +70,12 @@ function linesOf(pages) {
   return { lines, marks };
 }
 
+/**
+ * Whether a line is an equation or a row of a table: a short line mostly of symbols and numbers, or a line whose
+ * words are mostly numbers.
+ * @param {string} t the line's text
+ * @returns {boolean}
+ */
 const mathy = (t) => {
   const solid = t.replace(/\s/g, '');
   const letters = (solid.match(/\p{L}/gu) || []).length;

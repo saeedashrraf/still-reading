@@ -1,5 +1,6 @@
 // Citations in the running text of a paper: "[3]", "(Smith et al., 2011)". Used by paper.js, and through it
-// by the Claude version (stripCitations), so it is left out of the article userscript with paper.js.
+// by the Claude version (stripCitations). Only paper.js imports it, so it is left out of the article userscript
+// together with paper.js.
 
 // "(Smith et al., 2011; Mills and D'Mello, 2015)": every part names someone and ends in a year.
 function isCitation(inner) {
@@ -11,6 +12,12 @@ function isCitation(inner) {
       ),
     );
 }
+/**
+ * The text with its citation marks taken out: numbered ones ("[3]", "[4-6, 9]") and author-year ones in brackets.
+ * Spacing and punctuation left around a removed mark are tidied.
+ * @param {string} text
+ * @returns {{ text: string, n: number }} the text, and how many marks were taken out
+ */
 function stripCitations(text) {
   let n = 0;
   let out = text.replace(/\s*\[(?:\d{1,3}(?:\s*[-–,]\s*\d{1,3})*)\]/g, () => {

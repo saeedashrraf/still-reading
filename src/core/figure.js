@@ -1,7 +1,20 @@
 // A figure Claude was asked to draw for a sentence, checked and cleaned before anything is drawn.
-// Used by the Claude version's figure help.
+// Used by the Claude version's figure help (in Help). Claude's answer is not trusted: every text is cut to a
+// length the page can show, and a Mermaid diagram that could style, link or run script is refused.
 
-// A figure arrives from Claude as JSON. Only a known shape with enough in it is drawn; anything else is refused.
+/**
+ * The figure in Claude's answer, or null when there is none worth drawing. The answer holds one JSON object
+ * (anything around it is ignored); only a known kind with enough in it is kept.
+ * @param {string} raw Claude's answer
+ * @returns {null | { kind: 'none', why: string }
+ *   | { kind: 'flow', title: string, items: Array<{ label: string, note: string }> }
+ *   | { kind: 'parts', title: string, whole: string, items: Array<{ label: string, note: string }> }
+ *   | { kind: 'diagram', title: string, code: string, type: string }
+ *   | { kind: 'table', title: string, columns: string[], rows: string[][] }
+ *   | { kind: 'bars', title: string, unit: string, items: Array<{ label: string, value: number }> }
+ *   | { kind: 'compare', title: string, sides: Array<{ title: string, points: string[] }> }}
+ *   'none' is Claude saying why the sentence has no figure; type is the diagram's kind ('flowchart', 'pie')
+ */
 function parseFigure(raw) {
   if (typeof raw !== 'string') return null;
   const a = raw.indexOf('{');
@@ -14,6 +27,7 @@ function parseFigure(raw) {
     return null;
   }
   if (!o || typeof o !== 'object') return null;
+  // a text on one line, at most n characters; '' for anything that is not a string
   const str = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
   const title = str(o.title, 80);
   if (o.kind === 'none') return { kind: 'none', why: str(o.why, 200) };

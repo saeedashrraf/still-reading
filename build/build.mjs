@@ -163,7 +163,7 @@ const COMMA_MARGIN = 40;
 const COMPACT_PASSES = 6;
 
 /**
- * Shorter names and no comments, but still one statement to a line: no very long lines, no text across lines.
+ * Shorter names and most comments gone, but still one statement to a line: no very long lines, no text across lines.
  * Whitespace-minified code (everything on a few huge lines) is what the userscript manager refused.
  * @param {string} body the plain-ASCII article bundle
  * @returns {string}
