@@ -5,6 +5,25 @@
  * Used by the Claude version (src/app: thread.js, reader-view.js, highlight.js) and the article reader
  * (src/article: thread.js, view.js, highlight.js). */
 
+// A measured pace outside these bounds (words a minute) is not believed: it is likelier a misreading than a reader.
+const WPM_MIN = 90;
+const WPM_MAX = 600;
+// The slowest pace counted for the time left, in words a minute: anything slower is not a reading pace.
+const WPM_FLOOR = 60;
+// How many chunks before the current one have their pink mark brought up to date: a new time changes the model's
+// view of recent chunks most.
+const MARKS_BACK = 30;
+// The dot's distance below the card's top, in pixels (lower on the title), and how far past it the line fills.
+const DOT_TOP = 12;
+const DOT_TOP_TITLE = 22;
+const FILL_PAST_DOT = 7;
+// The scroll zone, as shares of the view's height: the page stays while the card's top is between ZONE_TOP and
+// ZONE_BOTTOM and its bottom above ZONE_FLOOR; once it leaves, the card's top goes to SCROLL_TO.
+const ZONE_TOP = 0.1;
+const ZONE_BOTTOM = 0.52;
+const ZONE_FLOOR = 0.86;
+const SCROLL_TO = 0.3;
+
 /**
  * The first and last chunk of the sentence that chunk i is a part of, or null when the sentence is one chunk.
  * @param {Array<{ sent?: *, parts?: number }>} steps the chunks
@@ -12,12 +31,12 @@
  * @returns {[number, number] | null}
  */
 export function partsAround(steps, i) {
-  const c = steps[i];
-  if (!c || !(c.parts > 1)) return null;
+  const step = steps[i];
+  if (!step || !(step.parts > 1)) return null;
   let from = i,
     to = i;
-  while (from > 0 && steps[from - 1].sent === c.sent) from--;
-  while (to < steps.length - 1 && steps[to + 1].sent === c.sent) to++;
+  while (from > 0 && steps[from - 1].sent === step.sent) from--;
+  while (to < steps.length - 1 && steps[to + 1].sent === step.sent) to++;
   return from < to ? [from, to] : null;
 }
 
@@ -34,8 +53,8 @@ export function partsAround(steps, i) {
 export function cardHeader(step, i, parts, where, blockLabel) {
   if (step.kind === 'block') return blockLabel;
   if (parts) return `Sentence ${parts[0] + 1}  ·  part ${step.part + 1} of ${step.parts}`;
-  const w = where;
-  return `Sentence ${i + 1}` + (w ? `  ·  ¶${w[0]}` + (w[2] > 1 ? ` · ${w[1]} of ${w[2]}` : '') : '');
+  const place = where ? `  ·  ¶${where[0]}` + (where[2] > 1 ? ` · ${where[1]} of ${where[2]}` : '') : '';
+  return `Sentence ${i + 1}` + place;
 }
 
 /**
@@ -48,8 +67,8 @@ export function cardHeader(step, i, parts, where, blockLabel) {
 export function measuredWpm(tracker, fallback) {
   try {
     if (tracker && tracker.ready) {
-      const x = tracker.wpm();
-      if (x > 90 && x < 600) return x;
+      const wpm = tracker.wpm();
+      if (wpm > WPM_MIN && wpm < WPM_MAX) return wpm;
     }
   } catch (e) {
     /* keep the fallback */
@@ -77,7 +96,8 @@ export function wordsFromEach(steps) {
  */
 export function timeLeftText(words, wpm, onTitle) {
   if (!words) return '';
-  return `· ${Math.max(1, Math.round(words / Math.max(60, wpm)))} min ${onTitle ? 'read' : 'left'}`;
+  const minutes = Math.max(1, Math.round(words / Math.max(WPM_FLOOR, wpm)));
+  return `· ${minutes} min ${onTitle ? 'read' : 'left'}`;
 }
 
 /**
@@ -92,10 +112,10 @@ export function offPaceMarks(tracker, i) {
     if (!tracker || !tracker.ready) return null;
     const seen = tracker.compute();
     const out = [];
-    for (let j = Math.max(0, i - 30); j <= Math.min(i, seen.N - 1); j++) {
+    for (let j = Math.max(0, i - MARKS_BACK); j <= Math.min(i, seen.N - 1); j++) {
       // a new time can change the reading of the sentences just before it
-      const ob = tracker.obs[j];
-      out.push([j, !!ob && ob.kind === 'read' && seen.smoothed[j] >= tracker.o.offAt]);
+      const recorded = tracker.obs[j];
+      out.push([j, !!recorded && recorded.kind === 'read' && seen.smoothed[j] >= tracker.o.offAt]);
     }
     return out;
   } catch (e) {
@@ -110,10 +130,10 @@ export function offPaceMarks(tracker, i) {
  * @returns {{ top: number, fill: number }}
  */
 export function dotPlace(offsets, onTitle) {
-  let y = onTitle ? 22 : 12;
-  for (const o of offsets) y += o;
+  let y = onTitle ? DOT_TOP_TITLE : DOT_TOP;
+  for (const offset of offsets) y += offset;
   y = Math.round(y);
-  return { top: y, fill: y + 7 };
+  return { top: y, fill: y + FILL_PAST_DOT };
 }
 
 /**
@@ -126,6 +146,6 @@ export function dotPlace(offsets, onTitle) {
  */
 export function scrollTarget({ thread, scrollTop, top, bottom, height, lead }) {
   if (!thread) return scrollTop + top - height * lead;
-  if (top >= height * 0.1 && top <= height * 0.52 && bottom <= height * 0.86) return null;
-  return scrollTop + top - height * 0.3;
+  if (top >= height * ZONE_TOP && top <= height * ZONE_BOTTOM && bottom <= height * ZONE_FLOOR) return null;
+  return scrollTop + top - height * SCROLL_TO;
 }

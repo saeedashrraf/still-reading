@@ -11,9 +11,9 @@
  * @returns {number}
  */
 export function wordsBefore(steps, i) {
-  let w = 0;
-  for (let k = 0; k < i; k++) w += steps[k].words;
-  return w;
+  let words = 0;
+  for (let k = 0; k < i; k++) words += steps[k].words;
+  return words;
 }
 
 /**
@@ -24,9 +24,9 @@ export function wordsBefore(steps, i) {
  */
 export function stepAtWord(steps, w) {
   let sum = 0;
-  for (const c of steps) {
-    sum += c.words;
-    if (sum > w) return c.i;
+  for (const step of steps) {
+    sum += step.words;
+    if (sum > w) return step.i;
   }
   return steps.length - 1;
 }

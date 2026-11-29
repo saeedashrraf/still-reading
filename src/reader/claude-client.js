@@ -13,6 +13,8 @@ export const ext =
 export const GMX = typeof GM !== 'undefined' && GM ? GM : null;
 const gmXhr = (GMX && GMX.xmlHttpRequest) || (typeof GM_xmlhttpRequest !== 'undefined' ? GM_xmlhttpRequest : null);
 const API = 'https://api.anthropic.com/v1/messages';
+// Characters of Anthropic's own error message shown to the reader: enough to say what went wrong.
+const ERROR_MESSAGE_MAX = 160;
 
 /** Where the key is kept, in words for the reader. The key never goes into the page's own storage. */
 export const keyWhere = ext
@@ -40,7 +42,7 @@ function send(body, key, gmTimeout) {
   if (ext && typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
     return new Promise((done) => {
       try {
-        chrome.runtime.sendMessage({ type: 'sr-claude', key, body }, (r) => done(r || { status: 0, text: '' }));
+        chrome.runtime.sendMessage({ type: 'sr-claude', key, body }, (reply) => done(reply || { status: 0, text: '' }));
       } catch (e) {
         done({ status: 0, text: String(e) });
       }
@@ -54,14 +56,14 @@ function send(body, key, gmTimeout) {
         headers,
         data: JSON.stringify(body),
         timeout: gmTimeout,
-        onload: (r) => done({ status: r.status, text: r.responseText || '' }),
+        onload: (reply) => done({ status: reply.status, text: reply.responseText || '' }),
         onerror: () => done({ status: 0, text: '' }),
         ontimeout: () => done({ status: 0, text: 'timeout' }),
       });
     });
   }
   return fetch(API, { method: 'POST', headers, body: JSON.stringify(body) })
-    .then(async (r) => ({ status: r.status, text: await r.text() }))
+    .then(async (reply) => ({ status: reply.status, text: await reply.text() }))
     .catch(() => ({ status: 0, text: '' }));
 }
 
@@ -83,18 +85,18 @@ export async function askModels({ getKey, send, models, remembered, remember }, 
   const key = await getKey();
   if (!key) throw { code: 'nokey' };
   if (typeof content === 'function') content = content();
-  const ok = remembered();
-  const order = ok ? [ok].concat(models.filter((m) => m !== ok)) : models;
+  const known = remembered();
+  const order = known ? [known].concat(models.filter((m) => m !== known)) : models;
   for (const model of order) {
-    const last = await send({ model, max_tokens: max, messages: [{ role: 'user', content }] }, key);
-    let j = null;
+    const reply = await send({ model, max_tokens: max, messages: [{ role: 'user', content }] }, key);
+    let parsed = null;
     try {
-      j = JSON.parse(last.text);
+      parsed = JSON.parse(reply.text);
     } catch (e) {
-      j = null;
+      parsed = null;
     }
-    if (last.status === 200 && j && Array.isArray(j.content)) {
-      const out = j.content
+    if (reply.status === 200 && parsed && Array.isArray(parsed.content)) {
+      const out = parsed.content
         .filter((c) => c && c.type === 'text')
         .map((c) => c.text)
         .join('')
@@ -103,18 +105,18 @@ export async function askModels({ getKey, send, models, remembered, remember }, 
       remember(model);
       return { text: out, model };
     }
-    const type = j && j.error && j.error.type;
-    if (last.status === 404 || type === 'not_found_error') continue; // this model name is not offered: try the next
+    const type = parsed && parsed.error && parsed.error.type;
+    if (reply.status === 404 || type === 'not_found_error') continue; // this model name is not offered: try the next
     throw {
       code:
-        last.status === 401
+        reply.status === 401
           ? 'key'
-          : last.status === 429 || last.status === 529
+          : reply.status === 429 || reply.status === 529
             ? 'busy'
-            : last.status === 0
+            : reply.status === 0
               ? 'net'
               : 'api',
-      message: j && j.error && j.error.message,
+      message: parsed && parsed.error && parsed.error.message,
     };
   }
   throw { code: 'model' };
@@ -134,11 +136,11 @@ export async function askModels({ getKey, send, models, remembered, remember }, 
  *   ask: (content: string | (() => string), max: number) => Promise<{ text: string, model: string }> }}
  */
 export function makeClaudeClient({ keyName, gmTimeout, models, remembered, remember, deleteEmpty }) {
-  let memKey = '';
+  let memKey = ''; // the key when there is nowhere to keep it, and the fallback when storage fails
   function getKey() {
     return new Promise((done) => {
       try {
-        if (ext) return ext.get(keyName, (r) => done((r && r[keyName]) || ''));
+        if (ext) return ext.get(keyName, (stored) => done((stored && stored[keyName]) || ''));
         if (GMX && GMX.getValue)
           return Promise.resolve(GMX.getValue(keyName, '')).then(
             (v) => done(v || ''),
@@ -176,11 +178,12 @@ export function makeClaudeClient({ keyName, gmTimeout, models, remembered, remem
  * @returns {string}
  */
 export function claudeError(e) {
-  const c = e && e.code;
-  if (c === 'key') return 'Anthropic did not accept the key.';
-  if (c === 'busy') return 'Claude is busy or your key has hit its limit. Wait a minute, then try again.';
-  if (c === 'net') return 'Could not reach Anthropic from this browser.';
-  if (c === 'model') return 'None of the Claude models this reader knows are available to your key.';
-  if (c === 'empty') return 'Claude sent back nothing.';
-  return 'Anthropic answered with an error' + (e && e.message ? ': ' + String(e.message).slice(0, 160) : '.');
+  const code = e && e.code;
+  if (code === 'key') return 'Anthropic did not accept the key.';
+  if (code === 'busy') return 'Claude is busy or your key has hit its limit. Wait a minute, then try again.';
+  if (code === 'net') return 'Could not reach Anthropic from this browser.';
+  if (code === 'model') return 'None of the Claude models this reader knows are available to your key.';
+  if (code === 'empty') return 'Claude sent back nothing.';
+  const message = e && e.message ? ': ' + String(e.message).slice(0, ERROR_MESSAGE_MAX) : '.';
+  return 'Anthropic answered with an error' + message;
 }

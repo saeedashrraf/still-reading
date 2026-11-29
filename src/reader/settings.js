@@ -33,6 +33,7 @@ export const stepSizeFor = (thread, parts) =>
  */
 export function cutOptionsFor(thread, parts, words) {
   const few = fewWordsFrom(words);
+  // the most words in a chunk, for each step size; a few words also says when a chunk is too short to stand alone
   return {
     whole: { maxWords: 45 },
     parts: { maxWords: 28 },

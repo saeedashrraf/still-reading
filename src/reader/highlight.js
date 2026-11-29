@@ -4,14 +4,28 @@
  * its sentence into word elements and sets their styles) or know which program it is in.
  * Used by the Claude version (src/app/highlight.js) and the article reader (src/article/highlight.js). */
 
+// The highlight speed a reader may choose, and the one used when nothing valid is saved.
+const SPEED_MIN = 0.3;
+const SPEED_MAX = 1.5;
+const SPEED_START = 0.7;
+// A device voice at rate 1 says about this many words a minute.
+const VOICE_WPM = 170;
+// The share of a word's slot the wipe takes: nearly all of it behind a voice, which does not pause between words;
+// less at reading pace, so that each word stands still a moment. Never shorter than WIPE_MIN_MS milliseconds.
+const WIPE_SHARE_VOICE = 0.9;
+const WIPE_SHARE_READING = 0.6;
+const WIPE_MIN_MS = 60;
+// Half a character of slack, so that a voice at the very start of a word counts as having said it.
+const SAID_SLACK = 0.5;
+
 /**
  * The highlight speed: the saved number if it is from 0.3 to 1.5 (rounded to a tenth), else 0.7.
  * @param {*} saved
  * @returns {number}
  */
 export const hlSpeedFrom = (saved) => {
-  const x = Number(saved);
-  return x >= 0.3 && x <= 1.5 ? Math.round(x * 10) / 10 : 0.7;
+  const speed = Number(saved);
+  return speed >= SPEED_MIN && speed <= SPEED_MAX ? Math.round(speed * 10) / 10 : SPEED_START;
 };
 
 /**
@@ -19,7 +33,7 @@ export const hlSpeedFrom = (saved) => {
  * @param {number} rate
  * @returns {number}
  */
-export const voiceMsPerWord = (rate) => 60000 / (170 * rate);
+export const voiceMsPerWord = (rate) => 60000 / (VOICE_WPM * rate);
 
 /**
  * The sweep, word by word: each word gets a slot as long as it takes to read (or say), in proportion to its
@@ -36,7 +50,8 @@ export function sweepTimings(lengths, total, gap, follow) {
   let at = 0;
   for (const len of lengths) {
     const slot = (gap * lengths.length * len) / total;
-    out.push({ delay: Math.round(at), duration: Math.max(60, Math.round(slot * (follow ? 0.9 : 0.6))) });
+    const wipe = slot * (follow ? WIPE_SHARE_VOICE : WIPE_SHARE_READING);
+    out.push({ delay: Math.round(at), duration: Math.max(WIPE_MIN_MS, Math.round(wipe)) });
     at += slot;
   }
   return out;
@@ -54,7 +69,7 @@ export function saidWords(lengths, share, total) {
   const out = [];
   let seen = 0;
   for (const len of lengths) {
-    out.push(seen <= share * total + 0.5);
+    out.push(seen <= share * total + SAID_SLACK);
     seen += len;
   }
   return out;

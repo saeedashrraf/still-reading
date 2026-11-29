@@ -4,6 +4,13 @@
  * Used by the Claude version (src/app/sound.js) and the feed reader (src/feed/sound.js); the article reader's
  * click is a different tone (a triangle wave with its own envelope) and stays its own. */
 
+// The tone's envelope: from near silence up to its gain in ATTACK seconds, then down to near silence by its end;
+// the oscillator runs TAIL seconds longer so the fade is never cut off. An exponential ramp cannot start or end
+// at 0, hence SILENT.
+const SILENT = 0.0001;
+const ATTACK = 0.004;
+const TAIL = 0.02;
+
 /**
  * A function that plays one tone: blip(freq, len, gain, when) plays `freq` Hz for `len` seconds at `gain`,
  * `when` seconds from now. Silent, without error, when the browser has no audio.
@@ -18,22 +25,22 @@ export function makeBlip({ isOn, onTry, onPlayed }) {
     if (!isOn()) return;
     if (onTry) onTry();
     try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!audio) audio = new AC();
+      const AudioContextType = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextType) return;
+      if (!audio) audio = new AudioContextType();
       if (audio.state === 'suspended') audio.resume();
-      const t0 = audio.currentTime + (when || 0);
+      const start = audio.currentTime + (when || 0);
       const osc = audio.createOscillator();
-      const g = audio.createGain();
+      const volume = audio.createGain();
       osc.type = 'sine';
       osc.frequency.value = freq;
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(gain, t0 + 0.004);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
-      osc.connect(g);
-      g.connect(audio.destination);
-      osc.start(t0);
-      osc.stop(t0 + len + 0.02);
+      volume.gain.setValueAtTime(SILENT, start);
+      volume.gain.exponentialRampToValueAtTime(gain, start + ATTACK);
+      volume.gain.exponentialRampToValueAtTime(SILENT, start + len);
+      osc.connect(volume);
+      volume.connect(audio.destination);
+      osc.start(start);
+      osc.stop(start + len + TAIL);
       if (onPlayed) onPlayed();
     } catch (e) {
       /* no sound here: carry on silently */
