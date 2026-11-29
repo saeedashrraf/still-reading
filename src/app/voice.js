@@ -8,6 +8,7 @@ import { setCurrent } from './session.js';
 import { markSaid, paintSweep } from './highlight.js';
 import { closePanels } from './settings-panel.js';
 import { finish } from './results/finish.js';
+import { spokenShare } from '../reader/voice.js';
 
 /* ---------- reading aloud ----------
  * Two voices, whichever this view offers: Claude's (not offered in the mobile apps or Safari) and the device's own.
@@ -214,19 +215,13 @@ export function speakFrom(i) {
     }
     if (k === texts.length - 1)
       u.onboundary = (ev) => {
-        if (
-          my !== VOICE.token ||
-          !VOICE.on ||
-          !app.S ||
-          (ev && ev.name && ev.name !== 'word') ||
-          loadStore().follow === false
-        )
-          return;
+        const share = spokenShare(ev, texts[k].length); // null: not a word boundary
+        if (my !== VOICE.token || !VOICE.on || !app.S || share === null || loadStore().follow === false) return;
         if (!VOICE.words) {
           VOICE.words = true;
           paintSweep(app.S.cur, false);
         }
-        markSaid((Number(ev && ev.charIndex) || 0) / Math.max(1, texts[k].length));
+        markSaid(share);
       };
     u.onend = () => {
       if (my !== VOICE.token || !VOICE.on) return;

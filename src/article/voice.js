@@ -1,6 +1,7 @@
 /* Reading aloud, in the device's own voice: the voices offered (the page's language first, the better grades
  * first), the one chosen, a sample, and speaking sentence after sentence. Sentences heard are not timed.
  * The tests stand in for the speech engine (window.__srSpeech, window.__srUtterance). */
+import { spokenShare } from '../reader/voice.js';
 import { voiceFill } from './highlight.js';
 import { setCur } from './session.js';
 import { voice } from './settings.js';
@@ -96,19 +97,13 @@ function speakFrom(i) {
   const job = ++voiceJob;
   if (i >= 0)
     u.onboundary = (ev) => {
-      if (
-        !state.speaking ||
-        job !== voiceJob ||
-        !state.S ||
-        voice.follow === false ||
-        (ev && ev.name && ev.name !== 'word')
-      )
-        return;
+      if (!state.speaking || job !== voiceJob || !state.S || voice.follow === false) return;
+      const share = spokenShare(ev, state.S.chunks[i].text.length); // null: not a word boundary
+      if (share === null) return;
       if (!state.S.voiceWords) {
         state.S.voiceWords = true;
         paint();
       } // this voice reports its words: follow them instead of a timer
-      const share = (Number(ev && ev.charIndex) || 0) / Math.max(1, state.S.chunks[i].text.length);
       voiceFill(i, share);
     };
   u.onend = () => {
