@@ -22,6 +22,8 @@ const ADDRESS_CHECK_MS = 1000;
 const MAX_BUTTON_SCALE = 4;
 // px: the narrowest screen the button size is worked out against
 const MIN_SCREEN_PX = 320;
+// below this factor the page is close enough to the screen's width that the button is left as it is
+const SCALE_FROM = 1.05;
 
 let held = null; // what hold() changed on the page, so that release() can put it back
 // Puts the page behind away, so the reader gets a phone-width screen even on a page laid out for a desk.
@@ -104,7 +106,7 @@ function offer() {
         window.innerWidth / Math.max(MIN_SCREEN_PX, Math.min(screen.width, window.innerWidth)),
       ),
     );
-    launch.style.transform = k > 1.05 ? 'scale(' + k.toFixed(2) + ')' : '';
+    launch.style.transform = k > SCALE_FROM ? 'scale(' + k.toFixed(2) + ')' : '';
     launch.style.transformOrigin = '100% 100%';
   }
 }

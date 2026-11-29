@@ -17,6 +17,10 @@ const PLACE_NAME = { tab: 'a browser tab', app: 'the Claude app', chrome: 'Chrom
 const PLACE_PKG = { app: 'com.anthropic.claude', chrome: 'com.android.chrome' };
 // a pasted key shorter than this is a slip, not an Anthropic key
 const MIN_KEY_LENGTH = 20;
+// px: the popup's left edge stands this far left of the screen's right edge (its width and a margin)
+const POPUP_FROM_RIGHT_PX = 460;
+// px: the screen width assumed when the browser does not give one
+const ASSUMED_SCREEN_PX = 1200;
 const placeNow = () => (PLACES.includes(saved.claudeIn) ? saved.claudeIn : 'tab');
 // An Android link that asks one particular app to open the address.
 const intentUrl = (url, pkg) =>
@@ -36,7 +40,7 @@ export function sendToClaude(p, kind) {
         url,
         CLAUDE_WINDOW,
         'popup=yes,width=440,height=720,left=' +
-          Math.max(0, (window.screen ? window.screen.availWidth : 1200) - 460) +
+          Math.max(0, (window.screen ? window.screen.availWidth : ASSUMED_SCREEN_PX) - POPUP_FROM_RIGHT_PX) +
           ',top=60',
       );
     } catch (e) {
