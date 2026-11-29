@@ -10,6 +10,9 @@
  * @property {string} [note] the note Claude wrote for it, if any
  */
 
+// A slug longer than this many characters is cut: the file name stays readable.
+const SLUG_MAX = 40;
+
 const pad2 = (n) => String(n).padStart(2, '0');
 /**
  * The local date as YYYY-MM-DD.
@@ -17,8 +20,8 @@ const pad2 = (n) => String(n).padStart(2, '0');
  * @returns {string}
  */
 function dayStamp(ms) {
-  const d = new Date(ms);
-  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  const date = new Date(ms);
+  return date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' + pad2(date.getDate());
 }
 /**
  * A title as a file-name part: lower case, accents dropped, anything else between letters and digits a hyphen,
@@ -34,7 +37,7 @@ function slug(text) {
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
-      .slice(0, 40)
+      .slice(0, SLUG_MAX)
       .replace(/-+$/, '') || 'reading'
   );
 }
@@ -46,9 +49,9 @@ function slug(text) {
  */
 const notesFilename = (title, ms) => 'notes-' + dayStamp(ms) + '-' + slug(title) + '.md';
 // A note as Markdown lines: the note, with the sentence quoted under it; or the sentence alone.
-function noteLines(n) {
-  const out = ['- ' + (n.note || n.src)];
-  if (n.note) out.push('  > ' + n.src);
+function noteLines(note) {
+  const out = ['- ' + (note.note || note.src)];
+  if (note.note) out.push('  > ' + note.src);
   return out;
 }
 /**
@@ -65,9 +68,10 @@ function notesMarkdown(title, ms, notes) {
     dayStamp(ms) + ', ' + notes.length + (notes.length === 1 ? ' note' : ' notes'),
     '',
   ];
-  for (const n of notes) lines.push(...noteLines(n));
+  for (const note of notes) lines.push(...noteLines(note));
   return lines.join('\n') + '\n';
 }
+
 /**
  * Every note as one Markdown file, a section for each reading in the order they first appear.
  * @param {Note[]} notes
@@ -75,19 +79,19 @@ function notesMarkdown(title, ms, notes) {
  */
 function allNotesMarkdown(notes) {
   const groups = [];
-  const by = new Map();
-  for (const n of notes) {
-    const k = String(n.id).replace(/-\d+$/, '');
-    if (!by.has(k)) {
-      by.set(k, { title: n.title, t: n.t, items: [] });
-      groups.push(by.get(k));
+  const byReading = new Map();
+  for (const note of notes) {
+    const reading = String(note.id).replace(/-\d+$/, '');
+    if (!byReading.has(reading)) {
+      byReading.set(reading, { title: note.title, t: note.t, items: [] });
+      groups.push(byReading.get(reading));
     }
-    by.get(k).items.push(n);
+    byReading.get(reading).items.push(note);
   }
   const lines = ['# All reading notes'];
-  for (const g of groups) {
-    lines.push('', '## ' + (g.title || 'Reading') + ' (' + dayStamp(g.t) + ')', '');
-    for (const n of g.items) lines.push(...noteLines(n));
+  for (const group of groups) {
+    lines.push('', '## ' + (group.title || 'Reading') + ' (' + dayStamp(group.t) + ')', '');
+    for (const note of group.items) lines.push(...noteLines(note));
   }
   return lines.join('\n') + '\n';
 }

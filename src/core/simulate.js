@@ -21,26 +21,26 @@ import { DEFAULTS } from './tracker.js';
  * @returns {{ times: number[], off: boolean[] }} seconds per chunk, and which chunks were read off the text
  */
 function simulateTimes(chunks, opts) {
-  const o = Object.assign(
+  const options = Object.assign(
     { wpm: 250, sigma: 0.22, offPace: 0.6, offSigma: 0.3, overhead: DEFAULTS.overhead, seed: 1 },
     opts,
   );
-  const rng = mulberry32(o.seed);
+  const rng = mulberry32(options.seed);
   // a standard normal number (Box-Muller)
   const gauss = () => {
     let u = 0;
     while (u === 0) u = rng();
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng());
   };
-  const mu = Math.log(60 / o.wpm);
-  const lnLmed = Math.log(median(chunks.map((c) => c.load)));
-  const off = o.off ? Array.from(o.off) : new Array(chunks.length).fill(false);
-  for (const [a, b] of o.offRanges || []) for (let i = a; i <= b && i < off.length; i++) off[i] = true;
+  const mu = Math.log(60 / options.wpm);
+  const logMedianLoad = Math.log(median(chunks.map((c) => c.load)));
+  const off = options.off ? Array.from(options.off) : new Array(chunks.length).fill(false);
+  for (const [from, to] of options.offRanges || []) for (let i = from; i <= to && i < off.length; i++) off[i] = true;
   const times = chunks.map((c, i) => {
     const read = off[i]
-      ? Math.exp(mu + lnLmed + Math.log(o.offPace) + o.offSigma * gauss())
-      : Math.exp(mu + Math.log(c.load) + o.sigma * gauss());
-    return o.overhead + read;
+      ? Math.exp(mu + logMedianLoad + Math.log(options.offPace) + options.offSigma * gauss())
+      : Math.exp(mu + Math.log(c.load) + options.sigma * gauss());
+    return options.overhead + read;
   });
   return { times, off };
 }

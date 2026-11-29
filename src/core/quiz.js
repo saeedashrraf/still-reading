@@ -2,6 +2,12 @@
 // Used by the Claude version's results view after a reading. Comparing answers on sentences read off pace with
 // those on sentences followed is the point, so it picks from both.
 
+// How many questions to ask, and how many of them may come from off-pace stretches.
+const QUESTIONS = 3;
+const MAX_FROM_STRETCHES = 2;
+// The fewest words in a chunk worth asking about: a shorter one holds too little to remember.
+const MIN_WORDS = 8;
+
 /**
  * Up to three chunks to ask about: one from each off-pace stretch (at most two), the rest from followed chunks
  * spread over the text and, where there are enough, clear of the stretches. Only timed text chunks of at least
@@ -13,31 +19,33 @@
  * @returns {number[]} chunk numbers, in text order
  */
 function pickQuizTargets(state, runs, chunks, n) {
-  const isTimed = (st) => st === 'on' || st === 'off';
-  const ok = (i) => chunks[i].kind !== 'block' && chunks[i].words >= 8 && isTimed(state[i]);
-  const offs = [];
-  const ons = [];
-  for (let i = 0; i < n; i++) if (ok(i)) (state[i] === 'off' ? offs : ons).push(i);
-  const dense = (a, b) => chunks[b].load - chunks[a].load;
-  const pick = [];
-  for (const r of runs) {
-    const c = offs.filter((i) => i >= r.from && i <= r.to).sort(dense)[0];
-    if (c !== undefined && pick.length < 2) pick.push(c);
+  const isTimed = (s) => s === 'on' || s === 'off';
+  const askable = (i) => chunks[i].kind !== 'block' && chunks[i].words >= MIN_WORDS && isTimed(state[i]);
+  const offPace = [];
+  const followed = [];
+  for (let i = 0; i < n; i++) if (askable(i)) (state[i] === 'off' ? offPace : followed).push(i);
+  const densestFirst = (a, b) => chunks[b].load - chunks[a].load;
+  const picks = [];
+  for (const run of runs) {
+    const best = offPace.filter((i) => i >= run.from && i <= run.to).sort(densestFirst)[0];
+    if (best !== undefined && picks.length < MAX_FROM_STRETCHES) picks.push(best);
   }
-  const need = 3 - pick.length;
-  const far = ons.filter((i) => !runs.some((r) => i >= r.from - 1 && i <= r.to + 1));
-  const pool = far.length >= need ? far : ons;
+  // the rest: the densest followed chunk in each of `need` equal parts of the text, away from the stretches
+  const need = QUESTIONS - picks.length;
+  const clear = followed.filter((i) => !runs.some((run) => i >= run.from - 1 && i <= run.to + 1));
+  const pool = clear.length >= need ? clear : followed;
   for (let k = 0; k < need; k++) {
-    const lo = Math.floor((k * n) / need);
-    const hi = Math.floor(((k + 1) * n) / need);
-    const c = pool.filter((i) => i >= lo && i < hi && !pick.includes(i)).sort(dense)[0];
-    if (c !== undefined) pick.push(c);
+    const from = Math.floor((k * n) / need);
+    const to = Math.floor(((k + 1) * n) / need);
+    const best = pool.filter((i) => i >= from && i < to && !picks.includes(i)).sort(densestFirst)[0];
+    if (best !== undefined) picks.push(best);
   }
-  for (const i of pool.slice().sort(dense)) {
-    if (pick.length >= 3) break;
-    if (!pick.includes(i)) pick.push(i);
+  // a part with nothing to ask about leaves a gap: fill it from anywhere
+  for (const i of pool.slice().sort(densestFirst)) {
+    if (picks.length >= QUESTIONS) break;
+    if (!picks.includes(i)) picks.push(i);
   }
-  return pick.sort((a, b) => a - b);
+  return picks.sort((a, b) => a - b);
 }
 
 export { pickQuizTargets };

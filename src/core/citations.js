@@ -19,24 +19,24 @@ function isCitation(inner) {
  * @returns {{ text: string, n: number }} the text, and how many marks were taken out
  */
 function stripCitations(text) {
-  let n = 0;
+  let removed = 0;
   let out = text.replace(/\s*\[(?:\d{1,3}(?:\s*[-–,]\s*\d{1,3})*)\]/g, () => {
-    n++;
+    removed++;
     return '';
   });
-  out = out.replace(/\s*\(([^()]{4,200})\)/g, (m, inner) => {
+  out = out.replace(/\s*\(([^()]{4,200})\)/g, (bracketed, inner) => {
     if (isCitation(inner)) {
-      n++;
+      removed++;
       return '';
     }
-    return m;
+    return bracketed;
   });
   return {
     text: out
       .replace(/\s+([.,;:!?])/g, '$1')
       .replace(/[,;](?=[,;.:!?])/g, '')
       .replace(/ {2,}/g, ' '),
-    n,
+    n: removed,
   };
 }
 

@@ -6,7 +6,7 @@
 
 import { stripCitations } from './citations.js';
 import { median } from './math.js';
-import { linesOf, mathy } from './paper-lines.js';
+import { linesOf, looksLikeMath } from './paper-lines.js';
 
 // Section headings papers use, and the headings of the reference list (where reading stops).
 const PAPER_HEADS =
@@ -17,6 +17,37 @@ const PAPER_REFS =
 const NUMBERED_HEAD = /^(\d{1,2}(?:\.\d{1,2}){0,2})\.?\s+(\p{Lu}[^.!?]{1,78})$/u;
 const CAPTION = /^(fig(?:ure)?\.?|table|tab\.|algorithm|listing)\s*\d+\s*[.:|]/i;
 const SENT_END = /[.!?:]["'”’)\]]*$/;
+
+// Layout thresholds. Sizes are type sizes in points; "x body" is a multiple of the body type size; widths are
+// shares of a full line; heights on the page are shares of the page's height, from the bottom.
+const BODY_SIZE_SLACK = 0.6; // points either side of the body size that still count as body type
+const FULL_LINE_MIN_CHARS = 30; // a line this long or longer is used to measure the full width
+const DEFAULT_FULL_WIDTH = 200; // points, when no full line is found
+const EDGE_TOP = 0.86; // above this or below EDGE_BOTTOM: a running head or foot, if it repeats
+const EDGE_BOTTOM = 0.13;
+const PAGE_NO_TOP = 0.85; // a bare number above this or below PAGE_NO_BOTTOM is a page number
+const PAGE_NO_BOTTOM = 0.2;
+const REPEAT_PAGES = 3; // pages a running head must appear on (or all pages, for shorter papers; at least 2)
+const TITLE_SIZE = 1.25; // x body: the title's type is at least this large
+const TITLE_SIZE_SLACK = 0.6; // points under the largest size that still belong to the title
+const TITLE_MAX_LINES = 4;
+const NAMED_HEAD_MAX_WORDS = 6; // "Results and discussion" with a number before it
+const HEAD_MAX_WORDS = 12;
+const HEAD_MAX_CHARS = 90;
+const NUMBERED_HEAD_SIZE = 1.05; // x body: a numbered heading is a little larger than body type,
+const NUMBERED_HEAD_WIDTH = 0.8; // or shorter than this share of a full line
+const HEAD_SIZE = 1.12; // x body: an unnumbered heading is clearly larger than body type
+const TOP_HEAD_SIZE = 1.3; // x body: from this size a heading is a top-level one
+const CAPTION_GAP = 1.7; // type sizes: a caption's next line follows at most this far below
+const CAPTION_SIZE_SLACK = 0.4; // points: in the same type size
+const CAPTION_INDENT = 0.6; // type sizes: after a full stop, only a line starting this close continues it
+const SMALL_PRINT = 0.84; // x body: type this small or smaller is a footnote or other small print
+const TABLE_HEAD_MAX_WORDS = 8; // a short line before a row of numbers is the table's header row
+const SHORT_LINE = 0.86; // a line shorter than this share of a full line ends its paragraph
+const SAME_COLUMN = 0.5; // the next line starts within this share of a full line: the same column
+const INDENT_MIN = 0.5; // type sizes: an indent from this to INDENT_MAX starts a new paragraph
+const INDENT_MAX = 4;
+const PARA_GAP = 2.1; // type sizes: a gap this deep between lines starts a new paragraph
 
 /**
  * A paper's title and sections from the text of its pages.
@@ -29,7 +60,7 @@ const SENT_END = /[.!?:]["'”’)\]]*$/;
  *   (small print), cites (citation marks), and chars (the characters read from the PDF)
  */
 function paperFromPages(pages, opts) {
-  const o = Object.assign({ citations: true }, opts);
+  const options = Object.assign({ citations: true }, opts);
   // 1. lines
   const { lines, marks } = linesOf(pages);
   const stats = { pages: pages.length, refs: false, dropped: 0, notes: 0, cites: marks, chars: 0 };
@@ -39,183 +70,196 @@ function paperFromPages(pages, opts) {
   // 2. the size of body type, and the usual width of a full line
   const bySize = new Map();
   for (const l of lines) {
-    const k = Math.round(l.size * 2) / 2;
-    bySize.set(k, (bySize.get(k) || 0) + l.text.length);
+    const size = Math.round(l.size * 2) / 2; // to the half point
+    bySize.set(size, (bySize.get(size) || 0) + l.text.length);
   }
   const body = Array.from(bySize.entries()).sort((a, b) => b[1] - a[1])[0][0];
-  const fullWidth =
-    median(lines.filter((l) => Math.abs(l.size - body) < 0.6 && l.text.length > 30).map((l) => l.end - l.x)) || 200;
+  const isFull = (l) => Math.abs(l.size - body) < BODY_SIZE_SLACK && l.text.length > FULL_LINE_MIN_CHARS;
+  const fullWidth = median(lines.filter(isFull).map((l) => l.end - l.x)) || DEFAULT_FULL_WIDTH;
 
   // 3. running heads, feet and page numbers: the same thing near an edge on several pages, or a bare number
-  const edge = (l) => l.rel > 0.86 || l.rel < 0.13;
+  const edge = (l) => l.rel > EDGE_TOP || l.rel < EDGE_BOTTOM;
   const edgeKey = (l) => l.text.replace(/\d+/g, '#').toLowerCase();
   const seen = new Map();
   for (const l of lines)
     if (edge(l)) {
-      const k = edgeKey(l);
-      if (!seen.has(k)) seen.set(k, new Set());
-      seen.get(k).add(l.page);
+      const key = edgeKey(l);
+      if (!seen.has(key)) seen.set(key, new Set());
+      seen.get(key).add(l.page);
     }
-  const pageNo = (l) => (l.rel > 0.85 || l.rel < 0.2) && /^(page\s+)?\d{1,4}(\s*(of|\/)\s*\d{1,4})?$/i.test(l.text);
-  const repeated = (l) => pageNo(l) || (edge(l) && seen.get(edgeKey(l)).size >= Math.min(3, Math.max(2, pages.length)));
+  const nearEnd = (l) => l.rel > PAGE_NO_TOP || l.rel < PAGE_NO_BOTTOM;
+  const pageNo = (l) => nearEnd(l) && /^(page\s+)?\d{1,4}(\s*(of|\/)\s*\d{1,4})?$/i.test(l.text);
+  const repeatPages = Math.min(REPEAT_PAGES, Math.max(2, pages.length));
+  const repeated = (l) => pageNo(l) || (edge(l) && seen.get(edgeKey(l)).size >= repeatPages);
 
   // 4. the title: the largest type on the first page
   const first = lines.filter((l) => l.page === 0 && !repeated(l));
   const maxSize = first.reduce((a, l) => Math.max(a, l.size), 0);
-  const titleLines = maxSize >= body * 1.25 ? first.filter((l) => l.size >= maxSize - 0.6).slice(0, 4) : [];
+  const titleLines =
+    maxSize >= body * TITLE_SIZE
+      ? first.filter((l) => l.size >= maxSize - TITLE_SIZE_SLACK).slice(0, TITLE_MAX_LINES)
+      : [];
   const title = titleLines.map((l) => l.text).join(' ');
   const titleSet = new Set(titleLines);
 
   // A line's heading, { title, level }, or null: a known section name, a numbered heading set apart by size or a
   // short line, or a short line in larger type that does not end like a sentence.
-  const headingOf = (l) => {
-    const t = l.text;
-    const words = t.split(' ').length;
-    if (CAPTION.test(t)) return null;
-    const bare = t.replace(/^(?:\d{1,2}(?:\.\d{1,2}){0,2}|[IVX]{1,4})\.?\s+/, '');
-    if (PAPER_HEADS.test(bare) && words <= 6) return { title: bare, level: /^\d{1,2}\.\d/.test(t) ? 2 : 1 };
-    const m = NUMBERED_HEAD.exec(t);
-    if (m && words <= 12 && (l.size >= body * 1.05 || l.end - l.x < fullWidth * 0.8))
-      return { title: m[2].trim(), level: m[1].includes('.') ? 2 : 1 };
-    if (l.size >= body * 1.12 && words <= 12 && t.length <= 90 && !SENT_END.test(t.replace(/:$/, '.')) === false)
-      return null;
-    if (l.size >= body * 1.12 && words <= 12 && t.length <= 90 && /\p{L}{3}/u.test(t))
-      return { title: t, level: l.size >= body * 1.3 ? 1 : 2 };
+  const headingOf = (line) => {
+    const text = line.text;
+    const words = text.split(' ').length;
+    if (CAPTION.test(text)) return null;
+    const bare = text.replace(/^(?:\d{1,2}(?:\.\d{1,2}){0,2}|[IVX]{1,4})\.?\s+/, '');
+    if (PAPER_HEADS.test(bare) && words <= NAMED_HEAD_MAX_WORDS) {
+      return { title: bare, level: /^\d{1,2}\.\d/.test(text) ? 2 : 1 };
+    }
+    const numbered = NUMBERED_HEAD.exec(text);
+    const setApart = line.size >= body * NUMBERED_HEAD_SIZE || line.end - line.x < fullWidth * NUMBERED_HEAD_WIDTH;
+    if (numbered && words <= HEAD_MAX_WORDS && setApart)
+      return { title: numbered[2].trim(), level: numbered[1].includes('.') ? 2 : 1 };
+    const large = line.size >= body * HEAD_SIZE && words <= HEAD_MAX_WORDS && text.length <= HEAD_MAX_CHARS;
+    if (large && SENT_END.test(text.replace(/:$/, '.'))) return null;
+    if (large && /\p{L}{3}/u.test(text)) return { title: text, level: line.size >= body * TOP_HEAD_SIZE ? 1 : 2 };
     return null;
   };
 
   // 5. walk the lines: sections, paragraphs, and what is left out
   const sections = [];
   let parent = '';
-  let sec = { title: '', level: 1, paras: [] };
+  let current = { title: '', level: 1, paras: [] }; // the section being collected
   let para = null; // { text, last }
-  let cap = null; // a caption being collected: { text, last, size }
+  let caption = null; // a caption being collected: { text, last, size }
   let held = []; // captions that fell in the middle of a paragraph: they go after it
   let started = false; // false until the first heading: before it sit authors and addresses
-  const endCap = () => {
-    if (cap) {
-      if (para) held.push(cap.text);
-      else sec.paras.push(cap.text);
+  const endCaption = () => {
+    if (caption) {
+      if (para) held.push(caption.text);
+      else current.paras.push(caption.text);
     }
-    cap = null;
+    caption = null;
   };
   const endPara = () => {
-    endCap();
-    if (para && para.text.trim()) sec.paras.push(para.text.trim());
+    endCaption();
+    if (para && para.text.trim()) current.paras.push(para.text.trim());
     para = null;
-    for (const c of held) sec.paras.push(c);
+    for (const c of held) current.paras.push(c);
     held = [];
   };
-  const endSec = () => {
+  const endSection = () => {
     endPara();
-    if (sec.paras.length) sections.push(sec);
+    if (current.paras.length) sections.push(current);
   };
-  const join = (acc, l) => {
-    if (/\p{Ll}-$/u.test(acc.text) && /^\p{Ll}/u.test(l.text))
-      acc.text = acc.text.slice(0, -1) + l.text; // a word broken across lines
-    else acc.text += ' ' + l.text;
-    acc.last = l;
+  // adds a line to a paragraph or caption
+  const join = (into, line) => {
+    if (/\p{Ll}-$/u.test(into.text) && /^\p{Ll}/u.test(line.text))
+      into.text = into.text.slice(0, -1) + line.text; // a word broken across lines
+    else into.text += ' ' + line.text;
+    into.last = line;
   };
   const frontMatter = lines.some((l) => l.page <= 1 && !titleSet.has(l) && headingOf(l));
   const live = lines.filter((l) => !repeated(l) && !titleSet.has(l));
   for (let i = 0; i < live.length; i++) {
-    const l = live[i];
-    const inline = /^abstract\s*[.:—–-]+\s*(\S.*)$/i.exec(l.text);
-    if (inline && l.page === 0) {
-      endSec();
+    const line = live[i];
+    const inline = /^abstract\s*[.:—–-]+\s*(\S.*)$/i.exec(line.text);
+    if (inline && line.page === 0) {
+      endSection();
       started = true;
       parent = '';
-      sec = { title: 'Abstract', level: 1, paras: [] };
-      para = { text: inline[1], last: l };
+      current = { title: 'Abstract', level: 1, paras: [] };
+      para = { text: inline[1], last: line };
       continue;
     }
-    const h = headingOf(l);
-    if (h) {
-      if (PAPER_REFS.test(l.text) || /^(references|bibliography|works cited|literature cited)$/i.test(h.title)) {
+    const heading = headingOf(line);
+    if (heading) {
+      const refs = /^(references|bibliography|works cited|literature cited)$/i;
+      if (PAPER_REFS.test(line.text) || refs.test(heading.title)) {
         stats.refs = true;
         break;
       }
-      endSec();
+      endSection();
       started = true;
-      if (h.level === 1) parent = h.title;
-      sec = {
-        title: h.level === 2 && parent ? parent + ': ' + h.title : h.title,
-        name: h.title,
-        parent: h.level === 2 ? parent : '',
-        level: h.level,
+      if (heading.level === 1) parent = heading.title;
+      current = {
+        title: heading.level === 2 && parent ? parent + ': ' + heading.title : heading.title,
+        name: heading.title,
+        parent: heading.level === 2 ? parent : '',
+        level: heading.level,
         paras: [],
       };
       continue;
     }
     if (!started && frontMatter) continue; // authors, addresses, dates
-    if (CAPTION.test(l.text)) {
-      endCap();
-      cap = { text: l.text, last: l, size: l.size };
+    if (CAPTION.test(line.text)) {
+      endCaption();
+      caption = { text: line.text, last: line, size: line.size };
       continue;
     }
-    if (cap) {
+    if (caption) {
       const below =
-        l.page === cap.last.page &&
-        cap.last.y - l.y > 0 &&
-        cap.last.y - l.y < l.size * 1.7 &&
-        Math.abs(l.size - cap.size) < 0.4;
-      if (below && (!SENT_END.test(cap.text) || Math.abs(l.x - cap.last.x) < l.size * 0.6)) {
-        join(cap, l);
+        line.page === caption.last.page &&
+        caption.last.y - line.y > 0 &&
+        caption.last.y - line.y < line.size * CAPTION_GAP &&
+        Math.abs(line.size - caption.size) < CAPTION_SIZE_SLACK;
+      if (below && (!SENT_END.test(caption.text) || Math.abs(line.x - caption.last.x) < line.size * CAPTION_INDENT)) {
+        join(caption, line);
         continue;
       }
-      endCap();
+      endCaption();
     }
-    if (l.size <= body * 0.84) {
+    // footnotes and other small print
+    if (line.size <= body * SMALL_PRINT) {
       stats.notes++;
       continue;
-    } // footnotes and other small print
+    }
+    // an equation, or a row of a table
     const open = para && !SENT_END.test(para.text);
-    if (mathy(l.text)) {
+    if (looksLikeMath(line.text)) {
       stats.dropped++;
       if (open && !/\[equation\]$/.test(para.text)) para.text += ' [equation]';
       continue;
-    } // an equation, or a row of a table
+    }
+    // the header row of a table
     const next = live[i + 1];
-    if (!open && next && mathy(next.text) && !SENT_END.test(l.text) && l.text.split(' ').length <= 8) {
+    const shortLine = line.text.split(' ').length <= TABLE_HEAD_MAX_WORDS;
+    if (!open && next && looksLikeMath(next.text) && !SENT_END.test(line.text) && shortLine) {
       stats.dropped++;
       continue;
-    } // the header row of a table
+    }
     // does this line start a new paragraph?
     let fresh = !para;
     if (para) {
-      const p = para.last;
+      const prev = para.last;
       const ended = SENT_END.test(para.text);
-      const short = p.end - p.x < fullWidth * 0.86;
-      const indent = l.x - p.x;
-      const sameCol = l.page === p.page && Math.abs(indent) < fullWidth * 0.5 && l.y < p.y;
+      const short = prev.end - prev.x < fullWidth * SHORT_LINE;
+      const indent = line.x - prev.x;
+      const sameCol = line.page === prev.page && Math.abs(indent) < fullWidth * SAME_COLUMN && line.y < prev.y;
       if (ended && short) fresh = true;
-      else if (ended && sameCol && indent > l.size * 0.5 && indent < l.size * 4) fresh = true;
-      else if (ended && sameCol && p.y - l.y > l.size * 2.1) fresh = true;
+      else if (ended && sameCol && indent > line.size * INDENT_MIN && indent < line.size * INDENT_MAX) fresh = true;
+      else if (ended && sameCol && prev.y - line.y > line.size * PARA_GAP) fresh = true;
     }
     if (fresh) {
       endPara();
-      para = { text: l.text, last: l };
-    } else join(para, l);
+      para = { text: line.text, last: line };
+    } else join(para, line);
   }
-  endSec();
+  endSection();
 
   // 6. tidy: citation marks out, empty sections out
   const out = [];
-  for (const sc of sections) {
-    const paras = sc.paras
+  for (const section of sections) {
+    const paras = section.paras
       .map((t) => {
-        if (!o.citations) return t;
-        const r = stripCitations(t);
-        stats.cites += r.n;
-        return r.text;
+        if (!options.citations) return t;
+        const stripped = stripCitations(t);
+        stats.cites += stripped.n;
+        return stripped.text;
       })
       .filter((t) => t.length > 1);
     if (paras.length)
       out.push({
-        title: sc.title || (out.length ? '' : 'Opening'),
-        name: sc.name || sc.title || '',
-        parent: sc.parent || '',
-        level: sc.level,
+        title: section.title || (out.length ? '' : 'Opening'),
+        name: section.name || section.title || '',
+        parent: section.parent || '',
+        level: section.level,
         text: paras.join('\n\n'),
       });
   }
@@ -231,17 +275,17 @@ function paperFromPages(pages, opts) {
 function paperText(sections) {
   let open = '';
   return sections
-    .map((sc) => {
+    .map((section) => {
       let head = '';
-      if (sc.level === 2 && sc.parent) {
-        if (sc.parent !== open) head += '## ' + sc.parent + '\n\n';
-        head += '### ' + (sc.name || sc.title) + '\n\n';
-        open = sc.parent;
+      if (section.level === 2 && section.parent) {
+        if (section.parent !== open) head += '## ' + section.parent + '\n\n';
+        head += '### ' + (section.name || section.title) + '\n\n';
+        open = section.parent;
       } else {
-        if (sc.title) head = '## ' + sc.title + '\n\n';
-        open = sc.level === 1 ? sc.title : open;
+        if (section.title) head = '## ' + section.title + '\n\n';
+        open = section.level === 1 ? section.title : open;
       }
-      return head + sc.text;
+      return head + section.text;
     })
     .join('\n\n');
 }

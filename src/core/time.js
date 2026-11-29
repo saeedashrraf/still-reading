@@ -3,6 +3,13 @@
 
 import { DEFAULTS } from './tracker.js';
 
+// Seconds counted for a glance at a code block or table, which is not timed.
+const BLOCK_SECONDS = 3;
+// The shortest text worth asking Claude for, in words.
+const MIN_BUDGET_WORDS = 40;
+// The share of the time left for reading words; the rest goes to the pauses between sentences.
+const READING_SHARE = 0.9;
+
 /**
  * How long the chunks should take a reader of pace `mu`, tapping included.
  * @param {Array<import('./text/steps.js').Chunk>} chunks
@@ -11,11 +18,12 @@ import { DEFAULTS } from './tracker.js';
  * @returns {number} seconds
  */
 function expectedSeconds(chunks, mu, overhead) {
-  const oh = overhead === undefined ? DEFAULTS.overhead : overhead;
-  let s = 0;
-  // a code block or table is not timed: count a few seconds for a glance at it
-  for (const c of chunks) s += c.kind === 'block' ? oh + 3 : oh + Math.exp(mu + Math.log(c.load));
-  return s;
+  const tapping = overhead === undefined ? DEFAULTS.overhead : overhead;
+  let seconds = 0;
+  for (const c of chunks) {
+    seconds += c.kind === 'block' ? tapping + BLOCK_SECONDS : tapping + Math.exp(mu + Math.log(c.load));
+  }
+  return seconds;
 }
 
 /**
@@ -26,7 +34,7 @@ function expectedSeconds(chunks, mu, overhead) {
  * @returns {number}
  */
 function wordBudget(seconds, wpm) {
-  return Math.max(40, Math.round(((seconds / 60) * wpm * 0.9) / 10) * 10);
+  return Math.max(MIN_BUDGET_WORDS, Math.round(((seconds / 60) * wpm * READING_SHARE) / 10) * 10);
 }
 
 /**

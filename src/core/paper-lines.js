@@ -1,6 +1,23 @@
 // The first reading of a PDF's text for paper.js: its pieces joined into lines, and the test for a line that is
 // an equation or a row of a table. Only paper.js imports it, so it is left out of the article userscript with it.
 
+// Pieces of text belong to one line while their baselines are within BASELINE_SLACK points or BASELINE_SHARE of
+// the type size of each other. A piece in type under RAISED_SIZE of the line's, set RAISED_LIFT of a type size or
+// more above its baseline, is a raised mark. A gap of WORD_GAP type sizes between pieces is a space.
+const BASELINE_SLACK = 2.5;
+const BASELINE_SHARE = 0.5;
+const RAISED_SIZE = 0.82;
+const RAISED_LIFT = 0.2;
+const WORD_GAP = 0.18;
+// The type size assumed for a piece that gives none, in points.
+const DEFAULT_SIZE = 10;
+// An equation: a line under MATH_MAX_CHARS characters (spaces left out) with letters under MATH_LETTER_SHARE of
+// them. A row of a table: at least NUMBER_ROW_MIN_WORDS words, at least NUMBER_ROW_SHARE of them numbers.
+const MATH_MAX_CHARS = 70;
+const MATH_LETTER_SHARE = 0.55;
+const NUMBER_ROW_MIN_WORDS = 3;
+const NUMBER_ROW_SHARE = 0.5;
+
 /**
  * @typedef {object} PdfPage one page's text as the PDF library gives it, in the order the PDF stores it
  * @property {number} w the page's width, in points
@@ -30,40 +47,42 @@
 function linesOf(pages) {
   const lines = [];
   let marks = 0;
-  pages.forEach((pg, pi) => {
-    let cur = null;
+  pages.forEach((page, pageIndex) => {
+    let line = null; // the line being collected
     const flush = () => {
-      if (cur) {
-        cur.text = cur.text.replace(/\s+/g, ' ').trim();
-        if (cur.text) lines.push(cur);
+      if (line) {
+        line.text = line.text.replace(/\s+/g, ' ').trim();
+        if (line.text) lines.push(line);
       }
-      cur = null;
+      line = null;
     };
-    for (const it of pg.items || []) {
-      const str = String(it.s || '')
+    for (const item of page.items || []) {
+      const piece = String(item.s || '')
         .normalize('NFKC')
         .replace(/­/g, ''); // soft hyphens
-      if (cur && Math.abs(it.y - cur.y) > Math.max(2.5, cur.size * 0.5)) flush();
+      if (line && Math.abs(item.y - line.y) > Math.max(BASELINE_SLACK, line.size * BASELINE_SHARE)) flush();
       // a raised mark after a word: a footnote sign or a numbered citation
       if (
-        cur &&
-        str.trim() &&
-        (it.h || 0) < cur.size * 0.82 &&
-        it.y > cur.y + cur.size * 0.2 &&
-        /^[\d∗*†‡§¶,\s–-]+$/.test(str)
+        line &&
+        piece.trim() &&
+        (item.h || 0) < line.size * RAISED_SIZE &&
+        item.y > line.y + line.size * RAISED_LIFT &&
+        /^[\d∗*†‡§¶,\s–-]+$/.test(piece)
       ) {
         marks++;
-        if (it.eol) flush();
+        if (item.eol) flush();
         continue;
       }
-      if (str.trim()) {
-        if (!cur)
-          cur = { page: pi, text: '', size: it.h || 10, y: it.y, x: it.x, end: it.x, rel: pg.h ? it.y / pg.h : 0.5 };
-        if (cur.text && !/\s$/.test(cur.text) && it.x - cur.end > cur.size * 0.18) cur.text += ' ';
-        cur.text += str;
-        cur.end = it.x + (it.w || 0);
-      } else if (cur && str && !/\s$/.test(cur.text)) cur.text += ' ';
-      if (it.eol) flush();
+      if (piece.trim()) {
+        if (!line) {
+          const rel = page.h ? item.y / page.h : 0.5;
+          line = { page: pageIndex, text: '', size: item.h || DEFAULT_SIZE, y: item.y, x: item.x, end: item.x, rel };
+        }
+        if (line.text && !/\s$/.test(line.text) && item.x - line.end > line.size * WORD_GAP) line.text += ' ';
+        line.text += piece;
+        line.end = item.x + (item.w || 0);
+      } else if (line && piece && !/\s$/.test(line.text)) line.text += ' ';
+      if (item.eol) flush();
     }
     flush();
   });
@@ -76,17 +95,17 @@ function linesOf(pages) {
  * @param {string} t the line's text
  * @returns {boolean}
  */
-const mathy = (t) => {
+const looksLikeMath = (t) => {
   const solid = t.replace(/\s/g, '');
   const letters = (solid.match(/\p{L}/gu) || []).length;
-  const toks = t.split(' ');
-  const nums = toks.filter((k) => /^[-+−(]?[\d.,%±]+\)?$/.test(k)).length;
+  const words = t.split(' ');
+  const numbers = words.filter((w) => /^[-+−(]?[\d.,%±]+\)?$/.test(w)).length;
   const symbols = /[=<>±×÷∑∏∫≤≥≈≠∈→∂√^{}|\\]/.test(t);
-  const word = /\p{L}{4}/u.test(t);
+  const realWord = /\p{L}{4}/u.test(t);
   return (
-    (solid.length < 70 && letters / solid.length < 0.55 && (symbols || !word)) ||
-    (toks.length >= 3 && nums / toks.length >= 0.5)
+    (solid.length < MATH_MAX_CHARS && letters / solid.length < MATH_LETTER_SHARE && (symbols || !realWord)) ||
+    (words.length >= NUMBER_ROW_MIN_WORDS && numbers / words.length >= NUMBER_ROW_SHARE)
   );
 };
 
-export { linesOf, mathy };
+export { linesOf, looksLikeMath };

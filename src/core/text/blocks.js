@@ -11,15 +11,28 @@
  * @property {number[]} [chunks] the chunks made from it, once parse() has run (text/steps.js)
  */
 
+// A hard-wrapped line, in characters: long enough to have been wrapped, short enough to be one line of a narrow
+// column. When at least WRAPPED_SHARE of a run's lines (all but its last) look like this and end mid-sentence,
+// the run is one paragraph.
+const WRAPPED_MIN = 40;
+const WRAPPED_MAX = 100;
+const WRAPPED_SHARE = 0.5;
+// A plain-text heading: at most this many characters and words, standing just before a paragraph of at least
+// HEADING_BEFORE characters, as headings do.
+const HEADING_MAX_CHARS = 64;
+const HEADING_MAX_WORDS = 9;
+const HEADING_BEFORE = 120;
+
 // a line with its runs of spaces and tabs as one space, trimmed
 const tidy = (l) => l.replace(/[ \t ]+/g, ' ').trim();
 
 // A run of consecutive lines is either hard-wrapped prose or several one-line paragraphs.
-function joinLines(b) {
-  if (b.length === 1) return [b[0]];
-  const body = b.slice(0, -1);
-  const wrapped = body.filter((l) => l.length >= 40 && l.length <= 100 && !/[.!?:"”’')\]]$/.test(l)).length;
-  return wrapped >= body.length * 0.5 ? [b.join(' ')] : b.slice();
+function joinLines(run) {
+  if (run.length === 1) return [run[0]];
+  const body = run.slice(0, -1);
+  const looksWrapped = (l) => l.length >= WRAPPED_MIN && l.length <= WRAPPED_MAX && !/[.!?:"”’')\]]$/.test(l);
+  const wrapped = body.filter(looksWrapped).length;
+  return wrapped >= body.length * WRAPPED_SHARE ? [run.join(' ')] : run.slice();
 }
 
 // A list item ("- ", "* ", "1. ", "2) "), a Markdown heading, and the start or end of a fenced code block.
@@ -64,10 +77,10 @@ function parseBlocks(text) {
       i++;
       continue;
     }
-    let m;
-    if ((m = line.match(RE_HEAD))) {
+    let match;
+    if ((match = line.match(RE_HEAD))) {
       flush();
-      blocks.push({ type: 'h', level: m[1].length, text: m[2] });
+      blocks.push({ type: 'h', level: match[1].length, text: match[2] });
       i++;
       continue;
     }
@@ -92,18 +105,18 @@ function parseBlocks(text) {
       blocks.push({ type: 'table', text: rows.join('\n') });
       continue;
     }
-    if ((m = line.match(RE_ITEM))) {
+    if ((match = line.match(RE_ITEM))) {
       flush();
-      let t = m[2];
-      const marker = /^\d/.test(m[1]) ? m[1].replace(')', '.') : '•';
+      let itemText = match[2];
+      const marker = /^\d/.test(match[1]) ? match[1].replace(')', '.') : '•';
       i++;
       while (i < lines.length) {
-        const nx = tidy(lines[i]);
-        if (!nx || RE_ITEM.test(nx) || RE_HEAD.test(nx) || RE_FENCE.test(lines[i])) break;
-        t += ' ' + nx;
+        const next = tidy(lines[i]);
+        if (!next || RE_ITEM.test(next) || RE_HEAD.test(next) || RE_FENCE.test(lines[i])) break;
+        itemText += ' ' + next;
         i++;
       }
-      blocks.push({ type: 'li', marker, text: t });
+      blocks.push({ type: 'li', marker, text: itemText });
       continue;
     }
     para.push(line.replace(/^>\s?/, ''));
@@ -113,19 +126,19 @@ function parseBlocks(text) {
   // Plain text has no heading marks: a short line standing alone, with no full stop, just before a real
   // paragraph, is one.
   for (let k = 0; k + 1 < blocks.length; k++) {
-    const b = blocks[k];
-    const nx = blocks[k + 1];
-    if (b.type !== 'p' || nx.type !== 'p' || nx.text.length < 120) continue;
-    const words = b.text.split(/\s+/).length;
+    const block = blocks[k];
+    const next = blocks[k + 1];
+    if (block.type !== 'p' || next.type !== 'p' || next.text.length < HEADING_BEFORE) continue;
+    const words = block.text.split(/\s+/).length;
     if (
-      b.text.length <= 64 &&
+      block.text.length <= HEADING_MAX_CHARS &&
       words >= 1 &&
-      words <= 9 &&
-      /^[\p{Lu}\d]/u.test(b.text) &&
-      !/[.!?,;:…]["'”’)]*$/.test(b.text) &&
-      !/[.!?]\s/.test(b.text)
+      words <= HEADING_MAX_WORDS &&
+      /^[\p{Lu}\d]/u.test(block.text) &&
+      !/[.!?,;:…]["'”’)]*$/.test(block.text) &&
+      !/[.!?]\s/.test(block.text)
     )
-      blocks[k] = { type: 'h', level: 2, text: b.text };
+      blocks[k] = { type: 'h', level: 2, text: block.text };
   }
   return blocks;
 }

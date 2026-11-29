@@ -6,6 +6,14 @@ import { parseBlocks } from './blocks.js';
 import { measure, wordCount } from './measure.js';
 import { splitSentences, stripLinks } from './sentences.js';
 
+// The step size when the caller names none, in words: a shorter chunk joins a neighbour, a longer sentence is cut.
+const DEFAULT_MIN_WORDS = 6;
+const DEFAULT_MAX_WORDS = 45;
+// The fewest words either part of a sentence cut at a clause may have: a shorter part reads as a fragment.
+const MIN_PART_WORDS = 6;
+// The fewest words a piece of a few-word cut may have (or half the step size, if that is less).
+const MIN_PIECE_WORDS = 3;
+
 /**
  * @typedef {object} Chunk one step of the text
  * @property {number} i its number, from 0
@@ -28,8 +36,8 @@ const JOINING =
 function splitFine(sentence, maxWords) {
   if (wordCount(sentence) <= maxWords) return [sentence];
   const mid = sentence.length / 2;
-  const least = Math.min(3, Math.floor(maxWords / 2));
-  for (const re of [
+  const least = Math.min(MIN_PIECE_WORDS, Math.floor(maxWords / 2));
+  for (const where of [
     /[;:—–]\s+/g,
     /,\s+(?=(?:and|but|or|which|because|while|although|so|und|aber|oder|weil|dass)\b)/gi,
     /,\s+/g,
@@ -37,17 +45,19 @@ function splitFine(sentence, maxWords) {
     /\s+/g,
   ]) {
     const cuts = [];
-    let m;
-    re.lastIndex = 0;
-    while ((m = re.exec(sentence)) !== null) {
-      cuts.push(m.index + m[0].length);
-      if (m[0].length === 0) re.lastIndex++;
+    let found;
+    where.lastIndex = 0;
+    while ((found = where.exec(sentence)) !== null) {
+      cuts.push(found.index + found[0].length);
+      if (found[0].length === 0) where.lastIndex++;
     }
     cuts.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
     for (const cut of cuts) {
-      const a = sentence.slice(0, cut).trim(),
-        b = sentence.slice(cut).trim();
-      if (wordCount(a) >= least && wordCount(b) >= least) return [...splitFine(a, maxWords), ...splitFine(b, maxWords)];
+      const head = sentence.slice(0, cut).trim(),
+        tail = sentence.slice(cut).trim();
+      if (wordCount(head) >= least && wordCount(tail) >= least) {
+        return [...splitFine(head, maxWords), ...splitFine(tail, maxWords)];
+      }
     }
   }
   return [sentence];
@@ -64,34 +74,34 @@ function splitFine(sentence, maxWords) {
 function splitLong(sentence, maxWords, fine) {
   if (fine) return splitFine(sentence, maxWords);
   if (wordCount(sentence) <= maxWords) return [sentence];
-  const cands = [];
+  const cuts = [];
   const strong = /[;:—–]\s+/g;
-  let m;
-  while ((m = strong.exec(sentence)) !== null) cands.push(m.index + m[0].length);
-  if (!cands.length) {
+  let found;
+  while ((found = strong.exec(sentence)) !== null) cuts.push(found.index + found[0].length);
+  if (!cuts.length) {
     const weak = /,\s+(?=(?:and|but|or|which|because|while|although|so|und|aber|oder|weil|dass)\b)/gi;
-    while ((m = weak.exec(sentence)) !== null) cands.push(m.index + m[0].length);
+    while ((found = weak.exec(sentence)) !== null) cuts.push(found.index + found[0].length);
   }
-  if (!cands.length) return [sentence];
+  if (!cuts.length) return [sentence];
   const mid = sentence.length / 2;
-  cands.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
-  const cut = cands[0];
-  const a = sentence.slice(0, cut).trim();
-  const b = sentence.slice(cut).trim();
-  if (wordCount(a) < 6 || wordCount(b) < 6) return [sentence];
-  return [...splitLong(a, maxWords), ...splitLong(b, maxWords)];
+  cuts.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
+  const cut = cuts[0];
+  const head = sentence.slice(0, cut).trim();
+  const tail = sentence.slice(cut).trim();
+  if (wordCount(head) < MIN_PART_WORDS || wordCount(tail) < MIN_PART_WORDS) return [sentence];
+  return [...splitLong(head, maxWords), ...splitLong(tail, maxWords)];
 }
 
 // A paragraph as chunks. Each is { t, sid, k, n }: its text, which sentence of the paragraph it came from, and
 // that it is part k of n of that sentence (n > 1 only when a long sentence was cut).
-function chunkParagraph(par, o) {
+function chunkParagraph(paragraph, options) {
   const pieces = [];
-  splitSentences(par).forEach((sentence, sid) => {
-    const cut = splitLong(sentence, o.maxWords, o.fine);
+  splitSentences(paragraph).forEach((sentence, sid) => {
+    const cut = splitLong(sentence, options.maxWords, options.fine);
     cut.forEach((t, k) => pieces.push({ t, sid, k, n: cut.length }));
   });
-  const isShort = (p) => wordCount(p.t) < o.minWords;
-  const fits = (a, b) => wordCount(a.t) + wordCount(b.t) <= o.maxWords;
+  const isShort = (p) => wordCount(p.t) < options.minWords;
+  const fits = (a, b) => wordCount(a.t) + wordCount(b.t) <= options.maxWords;
   // A very short sentence joins a neighbour, so that every chunk carries enough reading to be timed. It counts as
   // part of that neighbour.
   const steps = [];
@@ -119,41 +129,40 @@ function chunkParagraph(par, o) {
  * @returns {{ blocks: Array<import('./blocks.js').Block>, chunks: Chunk[] }}
  */
 function parse(text, opts) {
-  const o = Object.assign({ minWords: 6, maxWords: 45 }, opts);
+  const options = Object.assign({ minWords: DEFAULT_MIN_WORDS, maxWords: DEFAULT_MAX_WORDS }, opts);
   const blocks = parseBlocks(text);
   const chunks = [];
-  blocks.forEach((b, bi) => {
-    b.chunks = [];
-    if (b.type === 'h') return;
-    if (b.type === 'code' || b.type === 'table') {
-      const m = measure(b.text);
+  blocks.forEach((block, blockIndex) => {
+    block.chunks = [];
+    if (block.type === 'h') return;
+    if (block.type === 'code' || block.type === 'table') {
+      const measured = measure(block.text);
       chunks.push({
         i: chunks.length,
-        para: bi,
-        text: b.text,
-        words: m.words,
-        load: Math.max(m.load, 1),
+        para: blockIndex,
+        text: block.text,
+        words: measured.words,
+        load: Math.max(measured.load, 1),
         kind: 'block',
       });
-      b.chunks.push(chunks.length - 1);
+      block.chunks.push(chunks.length - 1);
       return;
     }
-    for (const step of chunkParagraph(stripLinks(b.text), o)) {
-      const t = step.t;
-      const m = measure(t);
-      if (!m.words) continue;
+    for (const piece of chunkParagraph(stripLinks(block.text), options)) {
+      const measured = measure(piece.t);
+      if (!measured.words) continue;
       chunks.push({
         i: chunks.length,
-        para: bi,
-        text: t,
-        words: m.words,
-        load: m.load,
+        para: blockIndex,
+        text: piece.t,
+        words: measured.words,
+        load: measured.load,
         kind: 'text',
-        sent: bi + '.' + step.sid,
-        part: step.k,
-        parts: step.n,
+        sent: blockIndex + '.' + piece.sid,
+        part: piece.k,
+        parts: piece.n,
       });
-      b.chunks.push(chunks.length - 1);
+      block.chunks.push(chunks.length - 1);
     }
   });
   return { blocks: blocks.filter((b) => b.type === 'h' || b.chunks.length), chunks };

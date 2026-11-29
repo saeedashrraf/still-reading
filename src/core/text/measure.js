@@ -1,6 +1,18 @@
 // How much there is to read in a piece of text: its words, and its load in "standard words".
 // Used by text/steps.js to cut and weigh chunks; the tracker reads the load of each chunk.
 
+// The cost of words, in standard words: a word costs a base plus a share per letter, so that an average 4.7-letter
+// word costs about 1; each letter past LONG_WORD_LETTERS costs a little more; a word with a digit costs a fixed
+// amount (numbers are read slowly whatever their length).
+const WORD_BASE_COST = 0.5;
+const LETTER_COST = 0.1;
+const LONG_WORD_LETTERS = 8;
+const LONG_LETTER_COST = 0.05;
+const NUMBER_COST = 1.5;
+// Each pause mark (comma, colon, bracket, dash) adds a little, and so does starting a new chunk at all.
+const PAUSE_COST = 0.2;
+const CHUNK_COST = 0.5;
+
 /**
  * The words of a text: runs of letters and digits, kept whole across inner apostrophes, hyphens, dots and commas
  * ("don't", "3.5", "1,000").
@@ -11,12 +23,12 @@ function tokenize(text) {
   return text.match(/[\p{L}\p{N}]+(?:[’'\-.,][\p{L}\p{N}]+)*/gu) || [];
 }
 
-// Cost of one word in "standard words": an average 4.7-letter word costs about 1, long words a little more each
-// letter, and anything with a digit in it 1.5.
-function wordCost(tok) {
-  if (/\p{N}/u.test(tok)) return 1.5;
-  const n = tok.replace(/[^\p{L}]/gu, '').length;
-  return 0.5 + 0.1 * n + (n > 8 ? 0.05 * (n - 8) : 0);
+// The cost of one word, in standard words.
+function wordCost(word) {
+  if (/\p{N}/u.test(word)) return NUMBER_COST;
+  const letters = word.replace(/[^\p{L}]/gu, '').length;
+  const past = letters - LONG_WORD_LETTERS;
+  return WORD_BASE_COST + LETTER_COST * letters + (past > 0 ? LONG_LETTER_COST * past : 0);
 }
 
 /**
@@ -26,11 +38,11 @@ function wordCost(tok) {
  * @returns {{ words: number, load: number }} load in standard words
  */
 function measure(text) {
-  const toks = tokenize(text);
-  let s = 0;
-  for (const t of toks) s += wordCost(t);
+  const words = tokenize(text);
+  let cost = 0;
+  for (const word of words) cost += wordCost(word);
   const pauses = (text.match(/[,;:()—–]/g) || []).length;
-  return { words: toks.length, load: s + 0.2 * pauses + 0.5 };
+  return { words: words.length, load: cost + PAUSE_COST * pauses + CHUNK_COST };
 }
 
 /**
