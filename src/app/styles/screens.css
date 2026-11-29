@@ -3,8 +3,8 @@
    Order matters: this deliberately restyles base.css, ask.css and others for the same elements, so it comes late.
    Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* ---------- every screen: the same hand as the reading page ----------
-   A critic's list, fixed here: the reader was bold and the screens around it were plain; headings were small sans labels;
-   buttons were rectangles in one place and pills in another; four ways in had the same weight; cards had hairline borders. */
+   So the screens around the reader look like it: large headings in the reading face rather than small sans labels,
+   buttons that are pills everywhere, one way in stronger than the others, and cards without hairline borders. */
 .col {
   --gx: 20px;
   --gt: 28px;

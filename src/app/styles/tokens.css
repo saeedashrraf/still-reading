@@ -1,8 +1,7 @@
-/* style.css: The tokens: the colour, type and spacing custom properties on :root, light, dark by system setting,
+/* tokens.css: The tokens: the colour, type and spacing custom properties on :root, light, dark by system setting,
    and dark chosen under Aa.
    Order matters: the dark sets follow the light set so that they override it.
-   This file would be tokens.css; it keeps the name style.css because test/app/hygiene.js reads the light and dark
-   tokens from this path.
+   test/app/hygiene.js reads the light and dark tokens from this file, so keep them here.
    Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 :root {
   /* Layout idea: one left-aligned reading column, like an annotated page. Yellow marks where you are, pink marks where you were not. */
