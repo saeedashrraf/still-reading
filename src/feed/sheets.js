@@ -1,5 +1,5 @@
-/* Sheets: the card that slides up from the bottom, the "Still reading?" question,
- * the end-of-visit summary and moving to a post. */
+/* Sheets: the card that slides up from the bottom, the "Still reading?" question (the feed reader's probe), the
+ * summary of the visit, and moving to a post. Time spent on a sheet is not counted as time on a post. */
 import core from '../core/index.js';
 import { el, scroller, sheetEl } from './view.js';
 import { setShowing } from './harvest.js';
@@ -9,6 +9,12 @@ import { COOLDOWN, SKIM_COOLDOWN, feed, now } from './state.js';
 // a post you move to is scrolled to this share of the column's height from the top
 const POST_LEAD = 0.2;
 
+/**
+ * Opens a sheet, in place of any open one, and focuses its first button.
+ * @param {string} title @param {string} body a line under the title, or ''
+ * @param {{ id: string, label: string, primary?: boolean, run: () => void }[]} buttons id: the data-id the tests use
+ * @param {HTMLElement} [list] shown between the line and the buttons
+ */
 export function openSheet(title, body, buttons, list) {
   sheetEl.textContent = '';
   const card = el('div', 'card');
@@ -34,12 +40,15 @@ export function openSheet(title, body, buttons, list) {
   const first = row.querySelector('button');
   if (first) first.focus({ preventScroll: true });
 }
+/** Closes the sheet and starts the current post's clock again. */
 export function closeSheet() {
   sheetEl.hidden = true;
   feed.lastT = now();
   scroller.focus({ preventScroll: true });
 }
 
+/** Asks "Still reading?" after a run of posts that went by too fast; "I zoned out" offers to go back to where the
+ *  run started. @param {number} k the post the run ended at */
 export function ask(k) {
   const first = feed.run[0];
   const n = feed.run.length;
@@ -85,6 +94,7 @@ export function ask(k) {
   );
 }
 
+// The visit so far, for "Stop for now".
 function openStop() {
   const judged = feed.posts.filter((p) => p.state === 'read' || p.state === 'fast');
   const read = judged.filter((p) => p.state === 'read').length;
@@ -106,6 +116,7 @@ function openStop() {
   );
 }
 
+/** Scrolls to post i, kept within the column, near the top of the view. @param {number} i */
 export function goTo(i) {
   const p = feed.posts[Math.max(0, Math.min(feed.posts.length - 1, i))];
   if (!p) return;

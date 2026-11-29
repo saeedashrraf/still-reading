@@ -1,4 +1,5 @@
-/* When nothing shows: a report of what the script can see on the page, to send for a fix. */
+/* When nothing shows: a report of what the feed reader can see on the page (counts of the elements the adapters
+ * look for, why posts were passed over, the last error), to send for a fix. It holds no text of any post. */
 import { A, VERSION, site } from './sites.js';
 import { saved } from './storage.js';
 import { el, shadow } from './view.js';
@@ -7,6 +8,7 @@ import { feed } from './state.js';
 
 const BROWSER_CHARS = 110; // characters of the browser's name and version: enough to tell which browser
 
+/** The report, as plain lines. @returns {string} */
 export function report() {
   const q = (sel) => document.querySelectorAll(sel).length;
   const lines = [
@@ -43,6 +45,7 @@ export function report() {
   );
   return lines.join('\n');
 }
+/** Looks for posts once more; when there are still none, shows the report with a way to copy it. */
 export function openReport() {
   harvest();
   if (feed.posts.length) return setShowing(true);

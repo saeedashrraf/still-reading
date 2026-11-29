@@ -1,5 +1,5 @@
-/* Reading the posts the site has loaded into the column, the status line, showing or hiding the reader,
- * and starting over when the site changes page. */
+/* Reading the posts the site has loaded into the column, the status line, showing or hiding the reader, and
+ * starting over when the site changes page. Posts are read in the site's order and added once each (by key). */
 import { A, skip } from './sites.js';
 import { saved } from './storage.js';
 import { endNote, keptBtn, pill, root, scroller, sheetEl, stat } from './view.js';
@@ -12,6 +12,8 @@ import { feed, now } from './state.js';
 // ms to wait for a long post the site is opening before reading the posts again
 const OPENING_MS = 250;
 
+/** Adds the posts the site has loaded that are not in the column yet. Does nothing while a full text is fetched.
+ *  @returns {number} how many were added */
 export function harvest() {
   if (feed.hold) return 0;
   let added = 0;
@@ -26,9 +28,10 @@ export function harvest() {
       skip('error');
     }
     if (p === 'later') {
+      // wait for the long post to open, so the order holds
       setTimeout(harvest, OPENING_MS);
       break;
-    } // wait for the long post to open, so the order holds
+    }
     if (!p || feed.byKey.has(p.key)) continue;
     if (!p.text && !p.images.length && !p.video) {
       skip('nothing to show');
@@ -45,6 +48,7 @@ export function harvest() {
   return added;
 }
 
+/** Shows or hides the reader and its button, and writes the status line and the Kept count. */
 export function refresh() {
   const has = feed.posts.length > 0;
   root.hidden = !(has && feed.showing && saved.on);
@@ -63,6 +67,7 @@ export function refresh() {
   keptBtn.textContent = 'Kept' + (saved.kept.length ? ' (' + saved.kept.length + ')' : '');
 }
 
+/** Shows the reader over the site, or the site's original layout. @param {boolean} v true for the reader */
 export function setShowing(v) {
   feed.showing = v;
   refresh();
@@ -73,6 +78,7 @@ export function setShowing(v) {
   }
 }
 
+/** Starts over: empties the column and closes what is open, for a new page of the site. */
 export function reset() {
   for (const p of feed.posts) p.el.remove();
   feed.posts = [];

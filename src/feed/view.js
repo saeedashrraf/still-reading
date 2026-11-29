@@ -1,6 +1,8 @@
-/* The page the feed reader draws over the site: its styles, and the bar, column, bottom buttons, sheet,
- * viewer and small Claude window inside a shadow root. buildView() makes them once at start-up. */
-/* ---------- the page ---------- */
+/* The page the feed reader draws over the site: its style rules, and the bar, column, bottom buttons, sheet,
+ * viewer and small Claude window inside a shadow root, which keeps the site's styles out of the reader and the
+ * reader's out of the site. buildView() makes them once at start-up; until then every element below is undefined. */
+
+// the reader's style rules, adopted into its shadow root
 const CSS = `
 :host { all: initial; }
 .root { --paper:#F5F6F7; --surface:#FFFFFF; --ink:#15181D; --ink-read:#666C76; --muted:#5C626C; --rule:#DADEE3; --mark:#FFE14D; --cta-ink:#15181D; --off:#C2255C; --note:#1F4FD8; --scrim:rgba(21,24,29,.32);
@@ -97,12 +99,17 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
 .pill { position:fixed; right:14px; bottom:14px; z-index:2147483600; font:600 14px/1 "Segoe UI",system-ui,-apple-system,Arial,sans-serif; background:#FFE14D; color:#15181D; border:0; border-radius:999px; padding:12px 16px; box-shadow:0 2px 10px rgba(0,0,0,.25); cursor:pointer; }
 @media (max-width:420px) { .bar .name { display:none; } .col { padding-left:22px; padding-right:14px; } }
 `;
+/** Makes an element. Text goes in as text, never as markup, so a post's text can never run as markup.
+ *  @param {string} tag @param {string} [cls] class names @param {string} [text] @returns {HTMLElement} */
 export const el = (tag, cls, text) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
   if (text !== undefined) e.textContent = text;
   return e;
 };
+// The reader's elements: hostEl holds the shadow root; root is the reader over the site, with its bar (stat, the
+// Kept and Original layout buttons), scroller and its col of posts ending in endNote, the bottom buttons, the sheet,
+// the photo and video viewer, and miniEl, the small Claude window; pill brings the reader back.
 export let hostEl,
   shadow,
   root,
@@ -119,6 +126,7 @@ export let hostEl,
   nextBtn,
   miniEl,
   pill;
+/** Makes the reader's elements, once, hidden until there are posts to show. */
 export function buildView() {
   hostEl = el('div');
   hostEl.id = 'still-reading-feed';

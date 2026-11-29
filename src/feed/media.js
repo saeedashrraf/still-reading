@@ -1,5 +1,5 @@
-/* Photos and videos full screen inside the reader. A video the site streams is mirrored
- * from the site's own player. */
+/* Photos and videos full screen inside the reader. A plain video file plays here; a video the site streams only
+ * its own player can fetch, so that player runs underneath and its picture is mirrored here. */
 import { A } from './sites.js';
 import { el, scroller, viewer } from './view.js';
 import { setShowing } from './harvest.js';
@@ -10,7 +10,8 @@ const SWIPE_PX = 40;
 // ms to wait for a picture from the site's player before saying none is coming
 const NO_PICTURE_MS = 4000;
 
-let viewerClose = null;
+let viewerClose = null; // what to tidy when the viewer closes, such as pausing the site's player
+// Opens the viewer with a label, what to show, an optional footer, and what to do on closing.
 function openViewer(label, stageChild, foot, onClose) {
   closeViewer();
   viewer.textContent = '';
@@ -30,6 +31,7 @@ function openViewer(label, stageChild, foot, onClose) {
   x.focus({ preventScroll: true });
   return { lab, stage };
 }
+/** Closes the viewer, tidies what it opened, and starts the current post's clock again. */
 export function closeViewer() {
   if (viewer.hidden) return;
   const fn = viewerClose;
@@ -48,6 +50,8 @@ export function closeViewer() {
   scroller.focus({ preventScroll: true });
 }
 
+/** Shows a post's photos full screen, from photo k; a swipe, the arrow keys or the buttons go through them.
+ *  @param {import('./state.js').Post} p @param {number} k */
 export function openPhotos(p, k) {
   const n = p.images.length;
   const im = el('img');
@@ -89,7 +93,8 @@ export function openPhotos(p, k) {
   show(k);
 }
 
-// The post as it stands on the site right now, if the site still has it loaded.
+/** The post as it stands on the site right now, if the site still has it loaded.
+ *  @param {import('./state.js').Post} p @returns {Element | null} */
 export function liveNode(p) {
   if (p.node && p.node.isConnected) return p.node;
   for (const node of A.posts()) {
@@ -107,6 +112,7 @@ export function liveNode(p) {
   return null;
 }
 
+/** Plays a post's video full screen, or says why it cannot be played here. @param {import('./state.js').Post} p */
 export function openVideo(p) {
   const foot = el('div', 'foot');
   const note = el('p', '', '');

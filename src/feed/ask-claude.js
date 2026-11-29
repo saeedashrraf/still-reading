@@ -1,5 +1,6 @@
-/* Asking Claude about a post: the sheet of choices, opening Claude itself with the request filled in
- * (the reader's subscription, in a tab or an Android app), and entering an API key. */
+/* Asking Claude about a post: the sheet of choices, opening Claude itself with the request filled in (the reader's
+ * subscription, in a tab or an Android app), and entering an API key. The key is stored by claude.js in extension
+ * or userscript-manager storage, never in the page's own, and is sent only to api.anthropic.com. */
 import { save, saved } from './storage.js';
 import { CLAUDE_WINDOW, KINDS, claudeUrl, getKey, keyWhere, promptFor, setKey } from './claude.js';
 import { el, shadow } from './view.js';
@@ -10,6 +11,7 @@ import { feed } from './state.js';
 // On Android, Claude can open in another app, so that the phone's own split screen or pop-up window can show it beside
 // the feed.
 const ANDROID = window.__srAndroid !== undefined ? !!window.__srAndroid : /Android/i.test(navigator.userAgent);
+// where Claude can open, and the Android app that opens each
 const PLACES = ANDROID ? ['tab', 'app', 'chrome'] : ['tab'];
 const PLACE_NAME = { tab: 'a browser tab', app: 'the Claude app', chrome: 'Chrome' };
 const PLACE_PKG = { app: 'com.anthropic.claude', chrome: 'com.android.chrome' };
@@ -20,14 +22,15 @@ const placeNow = () => (PLACES.includes(saved.claudeIn) ? saved.claudeIn : 'tab'
 const intentUrl = (url, pkg) =>
   'intent://' + url.replace(/^https:\/\//, '') + '#Intent;scheme=https;package=' + pkg + ';end';
 
-// Your Claude subscription: open Claude itself with the request filled in. Nothing is sent from this page, and you read
-// the answer there.
+/** With the reader's Claude subscription: opens Claude itself with the request filled in (and on the clipboard).
+ *  Nothing is sent from this page; the answer is read there, or brought back with a paste.
+ *  @param {import('./state.js').Post} p @param {string} kind a key of KINDS */
 export function sendToClaude(p, kind) {
   const url = claudeUrl(kind, p);
   const place = placeNow();
   let ok = false;
   if (place === 'tab') {
-    // a small window beside the feed on a computer; a new tab on a phone
+    // a small window beside the feed on a computer (440 by 720 px, at the right edge); a new tab on a phone
     try {
       ok = !!window.open(
         url,
@@ -90,7 +93,10 @@ export function sendToClaude(p, kind) {
   // asked from the small window: that window now waits for this answer
   if (feed.mini && feed.mini.p === p) bring.click();
 }
+/** Opens the sheet of what Claude can do with a post, by key or by subscription as last chosen.
+ *  @param {import('./state.js').Post} p */
 export function openClaude(p) {
+  // the key is only looked at here, to offer "Forget my key"; it is read from extension or userscript-manager storage
   getKey().then((key) => {
     const byKey = saved.claudeMode === 'key';
     const b = Object.keys(KINDS).map((k) => ({
@@ -144,6 +150,8 @@ export function openClaude(p) {
     );
   });
 }
+/** Asks for the reader's Anthropic key and stores it with setKey() (extension or userscript-manager storage, never
+ *  the page's own), then runs then(). @param {() => void} then */
 export function openKey(then) {
   const input = el('input');
   input.type = 'password';

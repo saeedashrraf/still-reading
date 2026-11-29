@@ -1,5 +1,6 @@
-/* A post summarized, simplified or rewritten by Claude: the small window that shows Claude's version,
- * pasting an answer back from Claude, and swapping it into the post. */
+/* A post summarized, simplified or rewritten by Claude: the small window that shows Claude's version, pasting an
+ * answer back from Claude, and swapping it into the post, where it is read like any other text. With a key the
+ * request goes to api.anthropic.com from claude.js; without one, Claude opens in its own tab (ask-claude.js). */
 import core from '../core/index.js';
 import { saved } from './storage.js';
 import { KINDS, claude, claudeError, setKey } from './claude.js';
@@ -10,7 +11,11 @@ import { openKey, sendToClaude } from './ask-claude.js';
 import { closeSheet } from './sheets.js';
 import { feed } from './state.js';
 
-/* ---------- a post summarized, simplified or rewritten by Claude, read in place like any other ---------- */
+/**
+ * Shows Claude's version of a post in place of its text, or the post's own text with a note above it.
+ * @param {import('./state.js').Post} p @param {string | null} kind a key of KINDS, or null for the post's own text
+ * @param {string} [note] a line to show above the post's own text
+ */
 export function showAlt(p, kind, note) {
   p.alt = kind && p.alts[kind] ? kind : null;
   p.altEl.textContent = '';
@@ -28,13 +33,14 @@ export function showAlt(p, kind, note) {
   const pi = feed.posts.indexOf(p);
   if (feed.at && feed.at.pi === pi) stepTo(pi, 0, null);
 }
-// Claude's version opens in a small window over the feed. The post underneath stays as it is unless you choose to swap
-// it.
+/** Closes the small window. Claude's version opens there; the post underneath stays as it is unless it is put in. */
 export function closeMini() {
   feed.mini = null;
   miniEl.hidden = true;
   miniEl.textContent = '';
 }
+/** Draws the small window for feed.mini. @param {'wait' | 'paste' | 'err' | 'done'} state what it shows
+ *  @param {string} text the message, or for 'done' Claude's version, as sentences to step through */
 export function paintMini(state, text) {
   const { p, kind } = feed.mini;
   miniEl.textContent = '';
@@ -103,8 +109,8 @@ const cleanAnswer = (raw) =>
     .replace(/(\*\*|__)(.+?)\1/g, '$2')
     .trim()
     .slice(0, MAX_ANSWER_CHARS);
-// The way back from Claude without any script touching Claude: you copy the answer there, and paste it here with one
-// tap.
+// The way back from Claude without any script touching Claude: you copy the answer there, and paste it here with
+// one tap, or into a box when the browser will not let the page read the clipboard.
 function buildPaste(body, p, kind) {
   const msg = el(
     'p',
@@ -158,6 +164,7 @@ function buildPaste(body, p, kind) {
   use.addEventListener('click', () => take(ta.value));
   body.append(msg, btn, ta, use);
 }
+/** Makes sentence k of the small window current. @param {number} k @param {string} [sound] a SOUND name */
 export function miniStep(k, sound) {
   if (!feed.mini || !feed.mini.steps.length) return;
   feed.mini.si = Math.max(0, Math.min(feed.mini.steps.length - 1, k));
@@ -168,6 +175,8 @@ export function miniStep(k, sound) {
   feed.mini.steps[feed.mini.si].scrollIntoView({ block: 'nearest' });
   if (sound) SOUND[sound]();
 }
+/** Gets Claude's version of a post: with the reader's key (asked for when there is none), or by opening Claude.
+ *  An answer already had is shown again. @param {import('./state.js').Post} p @param {string} kind a key of KINDS */
 export function runClaude(p, kind) {
   if (saved.claudeMode !== 'key') {
     if (!p.alts[kind]) return sendToClaude(p, kind);
@@ -190,7 +199,7 @@ export function runClaude(p, kind) {
         closeMini();
         return openKey(() => runClaude(p, kind));
       }
-      if (e && e.code === 'key') setKey('');
+      if (e && e.code === 'key') setKey(''); // Anthropic refused the key: forget it
       if (feed.mini === mine)
         paintMini(
           'err',

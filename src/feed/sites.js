@@ -1,8 +1,10 @@
-/* How each site marks up a post, and which site this page is.
- * The adapters read a post off the site's own page; this is the part that breaks when X or Facebook change. */
+/* Which site this page is, and how each site marks up a post. The adapters read a post off the site's own page;
+ * this is the part that breaks when X or Facebook change their markup, and the report (report.js) is how to see
+ * what they find. The tests can set the site with window.__srSite. */
 import { feed } from './state.js';
 
 const host = location.hostname.replace(/^(www|m|mobile|web)\./, '');
+/** 'x', 'facebook', or null on any other site (the feed reader then does not start). */
 export const site =
   window.__srSite || (/^(x|twitter)\.com$/.test(host) ? 'x' : /^facebook\.com$/.test(host) ? 'facebook' : null);
 
@@ -15,6 +17,7 @@ const MIN_IMAGE_PX = 200;
 // characters: shorter blocks are names, buttons and labels, not the text of a Facebook post
 const MIN_TEXT_CHARS = 40;
 
+// an element's text as shown, with no-break spaces made plain, or ''
 const txt = (el) => (el ? (el.innerText || el.textContent || '').replace(/ /g, ' ').trim() : '');
 
 // The video in a post: a direct file can be played here; a stream (blob:) can only be mirrored from the site's own
@@ -31,7 +34,8 @@ function videoOf(a, own) {
   return { poster: im ? im.currentSrc || im.src : '', src: '', gif: false };
 }
 
-/* ---------- how each site marks up a post. This is the part that breaks when the sites change. ---------- */
+// Each adapter: name, as shown to the reader; moreSel, the site's own "Show more" link (X only); posts(), the posts'
+// elements in order; read(node), the post as a Post, null to pass it over, or 'later' while it opens.
 const ADAPTERS = {
   x: {
     name: 'X',
@@ -151,9 +155,12 @@ const ADAPTERS = {
     },
   },
 };
+/** The adapter for this site. */
 export const A = ADAPTERS[site];
+/** The feed reader's version, shown in the report. */
 export const VERSION = '0.3.1';
 
+/** Counts a post passed over, for the report. @param {string} why the reason, in a few words */
 export function skip(why) {
   feed.skips[why] = (feed.skips[why] || 0) + 1;
 }

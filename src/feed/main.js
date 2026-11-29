@@ -1,10 +1,8 @@
-/* Still Reading? for X and Facebook.
- * Reads the posts the site has already loaded for you, and shows them as a plain reading column over the site.
- * Nothing leaves the browser unless you ask Claude for something: then the text of that one post goes to Anthropic,
- * with your own key.
- * Kept posts live in the browser's own storage.
- * Nothing is built with innerHTML, so text from a post can never run as markup. */
-// The whole bundle runs in strict mode, as the single closure did.
+/* The feed reader's start-up and wiring: the buttons, the keys, watching the site's page for new posts, the regular
+ * check, and the test hook window.__srFeed. The feed reader reads the posts X or Facebook has already loaded and
+ * shows them as a plain reading column over the site. Nothing leaves the browser unless you ask Claude about a post
+ * with your own key: then the text of that one post goes to api.anthropic.com. Nothing is built from markup, so
+ * text from a post can never run as markup. The bundle runs in strict mode. */
 'use strict';
 import core from '../core/index.js';
 import { site } from './sites.js';
@@ -42,9 +40,9 @@ const CHECK_MS = 500;
 // ms after the site changes page before reading the new page's posts
 const NEW_PAGE_MS = 600;
 
+// Wires the reader up, then shows it once the saved settings are read.
 function start() {
-  /* ---------- wiring ---------- */
-  let raf = 0;
+  let raf = 0; // a tick waiting for the next frame, so scrolling ticks at most once a frame
   scroller.addEventListener(
     'scroll',
     () => {

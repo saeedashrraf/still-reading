@@ -1,5 +1,6 @@
-/* Posts: one article per post in the reading column, its text split into sentences,
- * and Next and Back moving one sentence at a time. */
+/* Posts: one article per post in the reading column, its text split into sentences, and Next and Back moving one
+ * sentence at a time. The sentence is the feed reader's chunk. A post's expected reading time assumes a pace; this
+ * page does not learn yours. */
 import core from '../core/index.js';
 import { A } from './sites.js';
 import { saved } from './storage.js';
@@ -13,15 +14,21 @@ import { openPhotos, openVideo } from './media.js';
 import { toggleKeep } from './kept.js';
 import { feed } from './state.js';
 
-export const MU = core.DEFAULTS.priorMu; // 240 words a minute. An assumption: this page does not learn your pace.
-export const OVERHEAD = 1.0; // seconds to scroll to a post and find its start
-export const FAST = 0.3; // on screen for under 30% of its reading time = went by too fast to have been read
-export const RUN = 6; // this many posts in a row too fast to read before "Still reading?" is asked
-// ms with no posts found before the button offers a report of what the page shows (tests set it shorter)
+/** The core's assumed pace: log seconds per standard word, at 240 words a minute. */
+export const MU = core.DEFAULTS.priorMu;
+/** Seconds to scroll to a post and find its start, added to its reading time. */
+export const OVERHEAD = 1.0;
+/** On screen for under this share of its reading time, a post went by too fast to have been read. */
+export const FAST = 0.3;
+/** This many posts in a row too fast to read before "Still reading?" is asked. */
+export const RUN = 6;
+/** ms with no posts found before the button offers a report of what the page shows (tests set it shorter). */
 export const DIAG_AFTER = window.__srDiagDelay || 6000;
 // the sentence you step to is scrolled to this share of the column's height from the top
 const STEP_LEAD = 0.36;
 
+/** Adds a post to the end of the column, with its text, media, full-text line and buttons, and times it from now.
+ *  @param {import('./state.js').Post} p as a site adapter read it */
 export function addPost(p) {
   const m = core.measure(p.text);
   p.words = m.words;
@@ -145,7 +152,8 @@ export function addPost(p) {
   col.insertBefore(a, endNote);
 }
 
-// The text of a post as sentences you can step through. Line breaks in the post are kept.
+/** Draws a post's text (or Claude's version in its place) as sentences to step through. Line breaks are kept.
+ *  @param {import('./state.js').Post} p */
 export function renderText(p) {
   p.textEl.textContent = '';
   p.steps = [];
@@ -164,13 +172,20 @@ export function renderText(p) {
     p.textEl.appendChild(pe);
   }
 }
-// What Next lands on in a post: its sentences, or its picture when it has no text.
+/** What Next lands on in a post: its sentences, or its picture (or the post) when it has no text.
+ *  @param {import('./state.js').Post} p @returns {HTMLElement[]} */
 export function stepsOf(p) {
   if (p.steps.length) return p.steps;
   const m = p.el.querySelector('.media');
   return m ? [m] : [p.el];
 }
 
+/**
+ * Makes sentence si of post pi the current one and scrolls it to its place.
+ * @param {number} pi the post @param {number} si the sentence, kept within the post
+ * @param {string | null} sound 'next' (a higher click on a new post), another SOUND name, or null for none
+ * @returns {boolean} false when there is no such post
+ */
 export function stepTo(pi, si, sound) {
   if (pi < 0 || pi >= feed.posts.length) return false;
   const steps = stepsOf(feed.posts[pi]);
@@ -190,16 +205,16 @@ export function stepTo(pi, si, sound) {
   tick();
   return true;
 }
+/** Whether any of an element is in the column's view. @param {Element} e @returns {boolean} */
 export function onScreen(e) {
   const r = e.getBoundingClientRect();
   const sr = scroller.getBoundingClientRect();
   return r.bottom > sr.top && r.top < sr.bottom;
 }
-// Next and Back move one sentence. If you have scrolled away from your sentence, they pick up at the post you are
-// looking at.
+/** Next and Back: one sentence on or back. Scrolled away from your sentence, they pick up at the post in view;
+ *  while Claude's window is open, they move through it. @param {number} direction 1 next, -1 back */
 export function stepBy(direction) {
   if (!feed.posts.length || !sheetEl.hidden || !viewer.hidden) return;
-  // while Claude's window is open, the buttons read it
   if (feed.mini && feed.mini.steps.length) return miniStep(feed.mini.si + direction, direction > 0 ? 'next' : 'back');
   if (
     !feed.at ||

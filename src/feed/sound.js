@@ -1,17 +1,17 @@
-/* Sound: the same short clicks as the reader, made with the Web Audio API.
- * blips counts them for the tests. */
+/* Sound: the same short clicks as the article reader, made with the Web Audio API (src/reader/sound.js), and one of
+ * the feed reader's own for a new post. blips counts them for the tests. */
 import { saved } from './storage.js';
 import { commonSounds, makeBlip } from '../reader/sound.js';
 
-/* ---------- sound: the same short clicks as the reader ---------- */
+/** Tones asked for while sound is on, heard or not (the Claude version counts those started). */
 export let blips = 0;
-// every tone asked for while sound is on is counted, heard or not (the Claude version counts those started)
 const blip = makeBlip({
   isOn: () => saved.sound !== false,
   onTry: () => {
     blips++;
   },
 });
+/** The clicks by name: next, back, mark and ask (shared), and post. */
 export const SOUND = {
   ...commonSounds(blip),
   post: () => {

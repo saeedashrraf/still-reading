@@ -1,4 +1,5 @@
-/* Which post you are on and for how long, and whether a post you moved past went by too fast to read. */
+/* Which post you are on and for how long, and whether a post you moved past went by too fast to read. Time is
+ * counted only while the reader is up, the tab is in view and no sheet is open. */
 import { root, scroller, sheetEl } from './view.js';
 import { SOUND } from './sound.js';
 import { FAST, RUN, onScreen, stepsOf } from './posts.js';
@@ -14,6 +15,8 @@ const MIN_WORDS = 6;
 // load more posts when fewer than this many screens of the column are left below
 const SCREENS_LEFT = 2;
 
+/** Adds the time since the last tick to the current post, moves the current post to the reading line, judges the
+ *  posts passed, and loads more near the end. Called on scroll, after each step, and twice a second. */
 export function tick() {
   const time = now();
   if (root.hidden || !feed.posts.length) {
@@ -45,7 +48,8 @@ export function tick() {
   if (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < scroller.clientHeight * SCREENS_LEFT) pump();
 }
 
-// A post you have moved past for the first time: was it on screen long enough to have been read?
+// Judges post k, passed for the first time: was it on screen long enough to have been read? Asks "Still reading?"
+// after RUN in a row that were not.
 function settle(k) {
   const p = feed.posts[k];
   if (p.state) return;

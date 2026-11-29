@@ -1,4 +1,6 @@
-/* The full text of a post the site has cut short: open it on the site, read the rest, come back. */
+/* The full text of a post the site has cut short: press the site's own "Show more", which may take it to the post's
+ * own page, read the rest there, and come back. Meanwhile feed.hold keeps the reader from reading that page as a
+ * new feed. */
 import core from '../core/index.js';
 import { A } from './sites.js';
 import { MU, OVERHEAD, renderText, stepTo } from './posts.js';
@@ -15,6 +17,7 @@ const BACK_MS = 100;
 const BACK_WAITS = 50;
 const SETTLE_MS = 500;
 
+// A site adapter's reading of a post, or null when it cannot read it yet.
 function readSafe(node) {
   try {
     const q = A.read(node);
@@ -23,6 +26,8 @@ function readSafe(node) {
     return null;
   }
 }
+// Puts the full text in the post, drops Claude's versions of the short one, and works out its reading
+// time again.
 function setText(p, text) {
   p.text = text;
   p.more = false;
@@ -35,6 +40,8 @@ function setText(p, text) {
   renderText(p);
   if (feed.at && feed.posts[feed.at.pi] === p) stepTo(feed.at.pi, Math.min(feed.at.si, p.steps.length - 1), null);
 }
+/** Fetches the rest of a post and puts it in. @param {import('./state.js').Post} p
+ *  @param {HTMLElement} line the line saying the post is longer @param {HTMLButtonElement} btn its button */
 export function expandPost(p, line, btn) {
   const fail = (why) => {
     btn.disabled = false;
@@ -55,7 +62,7 @@ export function expandPost(p, line, btn) {
     );
   const home = location.pathname;
   const before = p.text.length;
-  feed.hold = true; // the site may switch to the post's own page for a moment: leave the feed as it is meanwhile
+  feed.hold = true;
   btn.disabled = true;
   btn.textContent = 'Getting the rest…';
   link.click();
