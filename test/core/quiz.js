@@ -1,4 +1,5 @@
-// The memory check.
+// Checks which sentences the memory check asks about: one from the off-pace stretch, the rest followed sentences
+// clear of it, never a skipped or short one, and the same picks for the same input.
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('../helpers/core-test.js');

@@ -1,4 +1,5 @@
-// Time: prediction and word budget.
+// Checks the reading-time estimate (slower readers take longer, in proportion), the word budget for a time, and
+// the m:ss clock.
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('../helpers/core-test.js');

@@ -32,6 +32,7 @@ async function load(dir, name) {
   return (await import(pathToFileURL(file).href)).default;
 }
 
+// Runs the units in order; the files of one unit share one `shared` object.
 async function runUnits(dir, label, units, env) {
   for (const unit of units) {
     const shared = {};

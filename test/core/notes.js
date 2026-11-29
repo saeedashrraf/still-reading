@@ -1,4 +1,5 @@
-// Notes: file name and Markdown.
+// Checks the notes file: its exact name (date and slug of the title) and its exact Markdown, for one reading and
+// for all of them.
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('../helpers/core-test.js');

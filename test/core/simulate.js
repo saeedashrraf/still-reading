@@ -1,4 +1,5 @@
-// Part 2: the detector on simulated readers. Checks the code against its own assumptions, not real people.
+// Part 2: the tracker on simulated readers of many kinds, printed as a table (it asserts nothing). It checks the
+// code against its own assumptions, not against real people.
 'use strict';
 const { runScenario } = require('../helpers/sim.js');
 

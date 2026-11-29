@@ -34,6 +34,7 @@ const opener = (browser) => async (init) => {
   await page.waitForTimeout(200);
   return { ctx, page, errors };
 };
+/** The reader's place and the Listen button's state. */
 const st = (page) =>
   page.evaluate(() => ({
     cur: window.__sr.session ? window.__sr.session.cur : -1,

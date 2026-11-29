@@ -1,9 +1,11 @@
-// Reads a PDF with the same library the page uses and returns the pages in the shape core.js expects.
+// Reads a PDF with the same library the page uses and returns the pages in the shape the core's paperFromPages
+// expects (PdfPage in src/core/paper-lines.js). Rotated text is left out, as the page does.
 import fs from 'fs';
 import { createRequire } from 'module';
 import { pathToFileURL } from 'url';
 const { resolveTool } = createRequire(import.meta.url)('../../build/tools.js');
 const { getDocument } = await import(pathToFileURL(resolveTool('pdfjs-dist/legacy/build/pdf.mjs')).href);
+/** The pages of the PDF at `file`, as the core reads them. */
 export async function pagesOf(file) {
   const doc = await getDocument({ data: new Uint8Array(fs.readFileSync(file)), verbosity: 0 }).promise;
   const pages = [];

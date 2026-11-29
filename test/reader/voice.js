@@ -1,4 +1,4 @@
-// Voice: how far through its text a device voice is, from a boundary event.
+// Checks how far through its text a device voice is, from a speech boundary event.
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('../helpers/core-test.js');

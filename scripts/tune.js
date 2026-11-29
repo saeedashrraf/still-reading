@@ -1,3 +1,7 @@
+// node scripts/tune.js: tries several values of the tracker's flagAt on simulated readers and prints a table, to
+// choose the setting (see src/core/tracker-defaults.js). Each cell: off-pace stretches of 3+ chunks caught, false
+// probes per 100 followed chunks (ff), probes put during a stretch (q) and rewinds that reach its start (rw);
+// the 'never' readers never go off pace, so their cells show false probes alone.
 'use strict';
 const { runScenario } = require('../test/helpers/sim.js');
 const base = { textKind: 'varied', wpm: 250, sigma: 0.22, offPace: 0.6, readers: 200 };

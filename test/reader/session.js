@@ -1,4 +1,4 @@
-// Session: finding the same words after the text is cut again.
+// Checks that the place and the marks stay on the same words when the text is cut into chunks again.
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('../helpers/core-test.js');

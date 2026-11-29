@@ -1,7 +1,9 @@
 // Stand-ins for the page platform of the Claude version: Claude, the per-reader database, the viewer's identity
-// and file saving. installPlatform runs inside the page (newPage adds it as an init script).
+// and file saving. installPlatform runs inside the page (newPage adds it as an init script), so it may use only
+// what it is given. Claude's stand-in recognises each prompt by a phrase in it.
 'use strict';
 
+// The stand-in's answer to a question: headings, a list, a code block, and markup that must never run.
 const ANSWER = [
   '## Short answer',
   'Bread goes stale faster in the fridge because cold speeds up the way its starch hardens.',
@@ -22,7 +24,12 @@ const ANSWER = [
   'The short version is simple. Cold but not frozen is the worst place for the texture of bread. Either keep it out on the counter or freeze it properly, and never choose the middle. <img src=x onerror="window.__xss=1"> <script>window.__xss=2</script>',
 ].join('\n');
 
-// Stand-ins for the page platform: Claude, the per-reader database, the viewer's identity and file saving.
+/**
+ * Installs the stand-ins as window.claude. Test hooks it leaves: __calls (prompts sent), __tiers (model tiers
+ * asked for), __mode ('rate' makes Claude refuse), __db and __dbSet (the database), __saved (files saved);
+ * __fig, __short and __noModel change single answers.
+ * @param {{ seed?: object, answer: string }} opts the database to start with, and the answer to a question
+ */
 function installPlatform(opts) {
   window.__calls = [];
   window.__mode = 'ok';

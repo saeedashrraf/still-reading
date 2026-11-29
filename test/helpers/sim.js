@@ -4,6 +4,12 @@
 const core = require('./core.js');
 const Sample = require('./sample.js');
 
+/**
+ * The area under the ROC curve: the chance that a chunk read off pace scores higher than one followed.
+ * @param {number[]} scores
+ * @param {boolean[]} labels true for off pace
+ * @returns {number} NaN when either kind is missing
+ */
 function auc(scores, labels) {
   const pos = [],
     neg = [];
@@ -13,6 +19,7 @@ function auc(scores, labels) {
   for (const p of pos) for (const q of neg) wins += p > q ? 1 : p === q ? 0.5 : 0;
   return wins / (pos.length * neg.length);
 }
+// Which of n chunks a simulated reader reads off pace: a two-state chain, never before chunk `warm`.
 function markovOff(n, rng, pOnOff, pOffOn, warm) {
   const off = new Array(n).fill(false);
   let s = false;
@@ -23,6 +30,7 @@ function markovOff(n, rng, pOnOff, pOffOn, warm) {
   }
   return off;
 }
+// n made-up chunks: 'uniform' all of a similar load, anything else loads from 8 to 40 standard words.
 function syntheticText(kind, n, rng) {
   const chunks = [];
   for (let i = 0; i < n; i++) {
@@ -31,6 +39,14 @@ function syntheticText(kind, n, rng) {
   }
   return chunks;
 }
+/**
+ * Runs many simulated readers through a text and measures the tracker against what they did.
+ * @param {string} label the row's name
+ * @param {object} cfg textKind ('sample', 'uniform' or 'varied'), wpm, sigma, offPace, drift (whether readers go
+ *   off pace at all), readers, n (chunks of a made-up text), overhead
+ * @param {object} [trackerOpts] tracker settings that differ from DEFAULTS
+ * @returns {object} one row of the printed table
+ */
 function runScenario(label, cfg, trackerOpts) {
   const { textKind, wpm, sigma, offPace, drift = true, readers = 300, n = 60, overhead = core.DEFAULTS.overhead } = cfg;
   const o = Object.assign({}, core.DEFAULTS, trackerOpts);

@@ -1,4 +1,4 @@
-// The profile.
+// Checks the profile: each sentence appears only once the records support it, with the exact numbers.
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('../helpers/core-test.js');

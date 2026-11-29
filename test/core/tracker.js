@@ -1,4 +1,6 @@
-// The tracker: what counts as evidence, and when it flags.
+// Checks the tracker on made-up times: what counts as evidence (skips, code blocks, leaving the page and long
+// breaks do not), when it puts the probe (never for one odd sentence, never before warming up) and where a rewind
+// points.
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('../helpers/core-test.js');

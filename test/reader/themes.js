@@ -1,4 +1,4 @@
-// Themes: the shared theme and accent tables, and finding the one chosen.
+// Checks the shared theme and accent tables, and finding the one chosen from a saved name.
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('../helpers/core-test.js');

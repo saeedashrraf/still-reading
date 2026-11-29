@@ -1,4 +1,5 @@
-// Paragraphs, sentences, steps and their measure.
+// Checks the cutting of a text: paragraphs, sentences (abbreviations, initials, decimals, quotes, emphasis), chunks
+// (short sentences joined, long ones cut) and their measure, and Markdown blocks.
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('../helpers/core-test.js');

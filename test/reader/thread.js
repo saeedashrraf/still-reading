@@ -1,4 +1,5 @@
-// Thread: sentence groups, card headers, time left, the off-pace marks, the dot and the scroll decision.
+// Checks the thread layout's reckoning: sentence groups, card headers, time left, the off-pace marks, the dot and
+// the scroll decision. The tracker is a stand-in with fixed numbers.
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('../helpers/core-test.js');

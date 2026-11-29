@@ -1,4 +1,4 @@
-// Structure check: line length, file length and the layer rules of docs/ARCHITECTURE.md.
+// Structure check: line length, file length and the layer rules (ALLOWED below), over src, build and test.
 // Run: node scripts/check.js [--all]   (--all lists every long line instead of a summary)
 'use strict';
 const fs = require('node:fs');

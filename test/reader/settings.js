@@ -1,4 +1,4 @@
-// Settings: the step size (whole, parts, a few words) and the bounds of "a few words".
+// Checks the step size (whole, parts, a few words), the bounds of "a few words" and the cut options for each.
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('../helpers/core-test.js');

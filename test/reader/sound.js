@@ -1,4 +1,4 @@
-// Sound: the tone (with a stand-in for the browser's audio), when it is counted, and the shared tones.
+// Checks the click: the tone (with a stand-in for the browser's audio), when it is counted, and the shared tones.
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('../helpers/core-test.js');

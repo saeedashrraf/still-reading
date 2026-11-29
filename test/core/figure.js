@@ -1,4 +1,5 @@
-// Figures from Claude.
+// Checks parseFigure: a figure from Claude is drawn only when it has a known kind and enough in it; texts and
+// lists are cut to what the sheet can show; a diagram that could style, link or run script is refused.
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('../helpers/core-test.js');

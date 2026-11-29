@@ -49,11 +49,20 @@ async function start() {
   env.browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
   return env;
 }
+/** Closes the browser and the server. */
 async function stop() {
   await env.browser.close();
   server.close();
 }
 
+/**
+ * Opens a stand-in page with the article reader in it, its clock stopped at 0.
+ * @param {string} url a path on the server: /news, /shop, /arch, /long, /video, or /strict (a strict CSP)
+ * @param {{ width: number, height: number }} vp the viewport; under 500 wide it is a phone
+ * @param {boolean} [strict] add the scripts through the debugger, as the extension does past a strict CSP
+ * @returns {Promise<{ page: object, errors: string[], ctx: object, before: number }>} before: the errors seen
+ *   before the reader was added
+ */
 async function open(url, vp, strict) {
   const ctx = await env.browser.newContext({
     viewport: vp,
@@ -86,12 +95,15 @@ async function open(url, vp, strict) {
   await page.waitForTimeout(200);
   return { page, errors, ctx, before };
 }
+/** The reader's state, from its test hook. */
 const st = (page) => page.evaluate(() => window.__srArticle.state());
+/** Runs fn(root, a) in the page, with root the reader's shadow root. */
 const sh = (page, fn, a) =>
   page.evaluate(
     ([f, a]) => new Function('root', 'a', 'return (' + f + ')(root, a)')(window.__srArticle.shadow, a),
     [fn.toString(), a],
   );
+/** Spends `secs` on the current chunk, then steps forward. */
 const next = (page, secs) =>
   page.evaluate((s) => {
     window.__t += s * 1000;

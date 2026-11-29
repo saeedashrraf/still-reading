@@ -12,6 +12,7 @@ const server = http.createServer((req, res) => {
   res.end(fs.readFileSync(path.join(__dirname, '..', 'fixtures', req.url.startsWith('/fb') ? 'fb.html' : 'x.html')));
 });
 let base = '';
+/** The address of a stand-in page: 'fb.html' for Facebook, anything else for X. */
 const fix = (n) => base + (n === 'fb.html' ? '/fb' : '/home');
 
 /** Starts the server and the browser; every file gets { browser }. */
@@ -24,11 +25,13 @@ async function start() {
   });
   return { browser };
 }
+/** Closes the browser and the server. */
 async function stop({ browser }) {
   await browser.close();
   server.close();
 }
 
+/** Opens a stand-in page as `site` with the feed reader in it, its clock stopped at 0. */
 async function open(browser, file, site, vp) {
   const ctx = await browser.newContext({ viewport: vp, hasTouch: vp.width < 500, isMobile: vp.width < 500 });
   const page = await ctx.newPage();
@@ -44,7 +47,9 @@ async function open(browser, file, site, vp) {
   await page.waitForTimeout(300);
   return { page, errors };
 }
+/** The reader's state, from its test hook. */
 const st = (page) => page.evaluate(() => window.__srFeed.state());
+/** Runs fn(root, arg) in the page, with root the reader's shadow root. */
 const sh = (page, fn, arg) =>
   page.evaluate(
     ([f, a]) => new Function('root', 'a', 'return (' + f + ')(root, a)')(window.__srFeed.shadow, a),

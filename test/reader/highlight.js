@@ -1,4 +1,5 @@
-// Highlight: the speed setting, the voice's pace, the sweep's slots and the words the voice has said.
+// Checks the highlight's timing: the speed setting, the voice's pace, the sweep's slots and the words the voice has
+// said.
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('../helpers/core-test.js');
