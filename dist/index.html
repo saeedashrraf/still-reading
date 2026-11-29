@@ -6835,6 +6835,12 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     if (VOICE.on) speakFrom(app.S.cur);
   }
 
+  // src/reader/voice.js
+  function spokenShare(ev, length) {
+    if (ev && ev.name && ev.name !== "word") return null;
+    return (Number(ev && ev.charIndex) || 0) / Math.max(1, length);
+  }
+
   // src/app/voice.js
   var VOICE = { tts: null, on: false, token: 0, lined: false };
   var CLAUDE_VOICES = ["buttery", "airy", "glassy", "rounded"];
@@ -7010,13 +7016,13 @@ It may not work. The signal could be too faint in one person's taps, or you may 
       }
       if (k === texts.length - 1)
         u.onboundary = (ev) => {
-          if (my !== VOICE.token || !VOICE.on || !app.S || ev && ev.name && ev.name !== "word" || loadStore().follow === false)
-            return;
+          const share = spokenShare(ev, texts[k].length);
+          if (my !== VOICE.token || !VOICE.on || !app.S || share === null || loadStore().follow === false) return;
           if (!VOICE.words) {
             VOICE.words = true;
             paintSweep(app.S.cur, false);
           }
-          markSaid((Number(ev && ev.charIndex) || 0) / Math.max(1, texts[k].length));
+          markSaid(share);
         };
       u.onend = () => {
         if (my !== VOICE.token || !VOICE.on) return;

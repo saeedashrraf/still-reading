@@ -984,7 +984,7 @@ Z();
 }
 }
 var bt = () => {
-o.S && (o.S.cutKey !== JSON.stringify(Be()) && Hr(), o.S.paintKey = "", Y(), We());
+o.S && (o.S.cutKey !== JSON.stringify(Be()) && Jr(), o.S.paintKey = "", Y(), We());
 }, Le = () => {
 try {
 L ? L.set({ [X]: b }) : E && E.setValue && E.setValue(X, JSON.stringify(b));
@@ -1025,6 +1025,9 @@ o.S.chunks[e].text.length
 );
 r.forEach((a, i) => a.classList.toggle("said", n[i]));
 }
+function qr(e, t) {
+return e && e.name && e.name !== "word" ? null : (Number(e && e.charIndex) || 0) / Math.max(1, t);
+}
 var J = () => window.__srSpeech || window.speechSynthesis || null, je = () => window.__srUtterance || window.SpeechSynthesisUtterance || null, xe = !!(J() && je()), ce = 0, xt = () => (document.documentElement.lang || navigator.language || "en").toLowerCase(), we = (e) => {
 const t = String(e.name || "");
 return (/natural|neural|enhanced|premium|wavenet|studio|online|siri/i.test(t) ? 3 : 0) + (/google|microsoft|samsung/i.test(t) ? 1 : 0) + (e.localService === !1 ? 1 : 0) - (/compact|espeak|robot|pico/i.test(t) ? 3 : 0);
@@ -1045,7 +1048,7 @@ return e.sort((n, a) => r(n) - r(a) || we(a) - we(n) || String(n.name).localeCom
 var kt = (e) => {
 const t = b.name ? _e().find((r) => r.name === b.name) : wt();
 t && (e.voice = t, t.lang && (e.lang = t.lang)), e.rate = b.rate || 1;
-}, qr = () => {
+}, Ur = () => {
 try {
 J().cancel();
 const e = je(), t = new e(
@@ -1055,7 +1058,7 @@ kt(t), J().speak(t);
 } catch (e) {
 }
 };
-function Ur() {
+function Hr() {
 try {
 const e = J();
 e && e.addEventListener && e.addEventListener("voiceschanged", () => {
@@ -1075,11 +1078,9 @@ const t = je(), r = new t(e < 0 ? o.S.a.title : o.S.chunks[e].text), n = documen
 n && (r.lang = n), kt(r);
 const a = ++ce;
 e >= 0 && (r.onboundary = (i) => {
-if (!o.speaking || a !== ce || !o.S || b.follow === !1 || i && i.name && i.name !== "word")
-return;
-o.S.voiceWords || (o.S.voiceWords = !0, Y());
-const s = (Number(i && i.charIndex) || 0) / Math.max(1, o.S.chunks[e].text.length);
-Gr(e, s);
+if (!o.speaking || a !== ce || !o.S || b.follow === !1) return;
+const s = qr(i, o.S.chunks[e].text.length);
+s !== null && (o.S.voiceWords || (o.S.voiceWords = !0, Y()), Gr(e, s));
 }), r.onend = () => {
 o.speaking && a === ce && yt(e + 1);
 }, r.onerror = () => {
@@ -1185,7 +1186,7 @@ c("", l ? "Best on this phone: " + l.name : "The phone's default voice");
 for (const w of _e().slice(0, 150))
 c(w.name, w.name + (w.lang ? " \xB7 " + w.lang : "") + (we(w) >= 3 ? " \xB7 natural" : ""));
 s.addEventListener("change", () => {
-o.speaking && z(), b.name = s.value, o.S && (o.S.voiceWords = !1), Le(), qr();
+o.speaking && z(), b.name = s.value, o.S && (o.S.voiceWords = !1), Le(), Ur();
 });
 const d = b.rate || 1, u = t("rate-down", "Slower", () => {
 b.rate = Math.round(Math.max(0.7, d - 0.1) * 10) / 10;
@@ -1330,8 +1331,8 @@ if (!(!o.S || !N.hidden))
 if (C.hidden || le(!1), o.speaking && z(), e > 0) {
 const t = !o.S.timed.has(o.S.cur);
 if (Ie(), o.S.cur >= o.S.chunks.length - 1)
-return de(520), Xr();
-de(880), te(o.S.cur + 1), t && o.S.tracker.ready && o.S.tracker.flagNow() && o.S.cur - o.S.lastAsk > 8 && Qr();
+return de(520), Zr();
+de(880), te(o.S.cur + 1), t && o.S.tracker.ready && o.S.tracker.flagNow() && o.S.cur - o.S.lastAsk > 8 && Xr();
 } else o.S.cur >= 0 && (de(660), te(o.S.cur - 1));
 }
 function St(e) {
@@ -1354,7 +1355,7 @@ o.S.timed.has(t) || (o.S.timed.add(t), o.S.tracker.record(t, 0, "skip"));
 de(760), te(e);
 }
 }
-function Hr() {
+function Jr() {
 const e = o.S;
 o.speaking && z(), o.S = Dt(o.art);
 const t = Ar(e.chunks, o.S.chunks, e.cur, e.marks);
@@ -1401,10 +1402,10 @@ return n.id = "rw-stay", n;
 ]
 );
 }
-function Jr() {
+function Yr() {
 !o.S || o.S.cur < 0 || (o.speaking && z(), o.S.drifted++, o.S.lastAsk = o.S.cur, Ft(o.S.cur));
 }
-function Yr() {
+function Qr() {
 if (!o.S) return;
 o.speaking && z();
 const e = g("div", "toc"), t = o.S.heads.filter((n) => n.at <= o.S.cur).pop(), r = y("", o.S.a.title, () => {
@@ -1419,7 +1420,7 @@ n === t && a.setAttribute("aria-current", "true"), n.level > 2 && (a.style.margi
 }
 R("Contents", "", [e, P(y("btn", "Back to the text", M))]);
 }
-function Qr() {
+function Xr() {
 o.S.asked++, o.S.lastAsk = o.S.cur;
 const e = o.S.cur;
 R("Just now, where was your mind?", "", [
@@ -1437,7 +1438,7 @@ return t.id = "ans-off", t;
 )
 ]);
 }
-function Xr() {
+function Zr() {
 o.S.done = !0;
 const e = o.S.tracker.summary ? o.S.tracker.summary() : null, t = e && e.state ? e.state : [], r = t.filter((s) => s === "on").length, n = t.filter((s) => s === "off").length, a = Math.round((G() - o.S.began) / 1e3), i = r + n ? "Your pace followed the text for " + r + " of " + (r + n) + " timed sentences." : "Too few sentences were timed to say how the read went.";
 R(
@@ -1514,8 +1515,8 @@ shorter: [
 "The whole thing, in brief",
 "Shorten the article below to about a quarter of its length. Keep the main claims, the numbers and who said what. Plain paragraphs, no lists."
 ]
-}, Ct = 6e3, Zr = 'Reply with one JSON object and nothing else, in one of these forms: {"kind":"flow","title":"...","items":[{"label":"...","note":"..."}]} for two to six steps in order; {"kind":"parts","title":"...","whole":"...","items":[{"label":"...","note":"..."}]} for a whole and its parts; {"kind":"compare","title":"...","sides":[{"title":"...","points":["..."]},{"title":"...","points":["..."]}]} for two things side by side; {"kind":"none","why":"..."} if a figure would not make it clearer. A label is at most six words.';
-function en(e, t) {
+}, Ct = 6e3, en = 'Reply with one JSON object and nothing else, in one of these forms: {"kind":"flow","title":"...","items":[{"label":"...","note":"..."}]} for two to six steps in order; {"kind":"parts","title":"...","whole":"...","items":[{"label":"...","note":"..."}]} for a whole and its parts; {"kind":"compare","title":"...","sides":[{"title":"...","points":["..."]},{"title":"...","points":["..."]}]} for two things side by side; {"kind":"none","why":"..."} if a figure would not make it clearer. A label is at most six words.';
+function tn(e, t) {
 let r;
 e === "shorter" ? r = o.S.paras.map((i) => i.text).join(`
 
@@ -1527,7 +1528,7 @@ From: ` + o.S.a.title + " (" + o.S.a.site + `)
 `, a = Ct - n.length;
 return { prompt: n + (r.length > a ? r.slice(0, a) : r), cut: r.length > a };
 }
-function tn() {
+function rn() {
 if (!o.S) return;
 const e = g("div", "tiles");
 for (const t of Object.keys(re)) {
@@ -1547,7 +1548,7 @@ R(
 );
 }
 function $e(e, t) {
-const r = en(e, t), n = [];
+const r = tn(e, t), n = [];
 if (e !== "shorter") {
 const l = g("div", "chips");
 for (const d of ["paragraph", "sentence"]) {
@@ -1573,7 +1574,7 @@ re[e][0] + (e === "shorter" ? "" : ": " + (t === "sentence" ? "this sentence" : 
 n
 );
 }
-function rn(e) {
+function nn(e) {
 const t = g("input", "key");
 t.type = "password", t.autocomplete = "off", t.placeholder = "sk-ant-\u2026", t.setAttribute("aria-label", "Anthropic API key");
 const r = y("btn cta", "Save key", () => {
@@ -1590,7 +1591,7 @@ r.id = "key-save", R(
 [t, P(r, y("btn", "Cancel", M))]
 ), t.focus({ preventScroll: !0 });
 }
-function nn(e) {
+function on(e) {
 const t = (n, a, i) => {
 const s = g("div", "box" + (n ? " " + n : ""), a);
 return i && s.appendChild(g("small", "", i)), s;
@@ -1615,7 +1616,7 @@ a.points.forEach((c) => s.appendChild(g("li", "", c))), i.appendChild(s), n.appe
 return r;
 }
 async function Et(e, t, r) {
-if (!await vr()) return rn(() => Et(e, t, r));
+if (!await vr()) return nn(() => Et(e, t, r));
 const n = ++o.askJob, a = () => $e(e, t);
 R(re[e][0], "Asking Claude\u2026", [
 P(
@@ -1626,7 +1627,7 @@ o.askJob++, M();
 ]);
 const i = e === "draw" ? r.replace(" Make it as an artifact.", "") + `
 
-` + Zr : r;
+` + en : r;
 try {
 const s = await Sr(i.slice(0, 6e4), e === "shorter" ? 2500 : 1200);
 if (n !== o.askJob || !o.S) return;
@@ -1635,7 +1636,7 @@ const c = [];
 let l = "By Claude (" + s.model + "), from this " + (e === "shorter" ? "article" : t === "sentence" ? "sentence" : "paragraph") + " only. It can be wrong or leave things out.";
 if (e === "draw") {
 const d = se.parseFigure(s.text);
-d ? d.kind === "none" ? l = "Claude says a figure would not help here" + (d.why ? ": " + d.why : ".") : c.push(nn(d)) : l = "Claude answered, but not in a form this reader can draw. Try again, or open it in Claude for a full diagram.", d && d.kind !== "none" && (c.unshift(g("p", "", l)), l = ""), R(
+d ? d.kind === "none" ? l = "Claude says a figure would not help here" + (d.why ? ": " + d.why : ".") : c.push(on(d)) : l = "Claude answered, but not in a form this reader can draw. Try again, or open it in Claude for a full diagram.", d && d.kind !== "none" && (c.unshift(g("p", "", l)), l = ""), R(
 d && d.title ? d.title : "Drawn",
 l,
 c.concat([P(y("btn cta", "Back to the text", M), y("btn", "Ask again", a))])
@@ -1661,7 +1662,7 @@ P(y("btn cta", "Try again", a), y("btn", "Back to the text", M))
 ]);
 }
 }
-var on = `
+var an = `
 :host{all:initial}
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
@@ -1669,7 +1670,7 @@ var on = `
 .launch small{font-weight:500;opacity:.75;margin-left:6px}
 .root{position:fixed;inset:0;z-index:2147483647;background:var(--paper);color:var(--ink);font-family:Georgia,"Iowan Old Style","Times New Roman",serif;--size:19px}
 .root[data-layout="stacked"] .chunk{display:block;margin-bottom:.5em}
-`, an = `
+`, sn = `
 .chunk.is-current.voiced .w{background-image:linear-gradient(var(--hl),var(--hl));background-repeat:no-repeat;background-size:0% 100%}
 .chunk.is-current.voiced{background:transparent;box-shadow:none}
 .chunk.is-current.voiced .w{padding:.12em 0;color:#15181D;transition:background-size .14s linear}
@@ -1757,7 +1758,7 @@ textarea{width:100%;height:150px;font:12px/1.45 ui-monospace,monospace;backgroun
 .btn.cta{background:#FFE14D;color:#15181D;border-color:#FFE14D}
 button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4FD8;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-`, sn = `/* ---------- colour: six themes and six accents, chosen under Aa. Pink (off pace) and blue (marked) are never accents. ---------- */
+`, cn = `/* ---------- colour: six themes and six accents, chosen under Aa. Pink (off pace) and blue (marked) are never accents. ---------- */
 .root{--paper:#F5F6F7;--surface:#FFFFFF;--ink:#15181D;--muted:#6B7280;--read:#3A404A;--row:#99A0AB;--line:#DCE0E5;--line-strong:#B4B9C2;--line-read:#8A919B;--dot-read:#B4B9C2;--border:#E3E6EB;--shadow:rgba(21,24,29,.28);--acc:var(--ink);--acc-ink:var(--paper);--acc-halo:rgba(21,24,29,.14);--acc-wash:rgba(21,24,29,.1);--off:#C2255C;--note:#1F4FD8}
 .root[data-th="cream"]{--paper:#F3EDE2;--surface:#FFFCF6;--ink:#2B241B;--muted:#7A6F60;--read:#4A4136;--row:#A3978A;--line:#E2D9C9;--line-strong:#C6BAA6;--line-read:#988C7A;--dot-read:#C6BAA6;--border:#E7DECF;--shadow:rgba(70,45,10,.24);--acc-halo:rgba(43,36,27,.14);--acc-wash:rgba(43,36,27,.1)}
 .root[data-th="sage"]{--paper:#E9EFEA;--surface:#FBFDFB;--ink:#1C2A21;--muted:#5B6B60;--read:#34443A;--row:#8B9B90;--line:#D2DCD4;--line-strong:#AFC0B4;--line-read:#82938A;--dot-read:#AFC0B4;--border:#DAE4DD;--shadow:rgba(20,55,30,.22);--acc-halo:rgba(28,42,33,.14);--acc-wash:rgba(28,42,33,.1)}
@@ -1782,7 +1783,7 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
 .root[data-focus="1"]:not([data-layout="thread"]) .para:not(.is-lit),.root[data-focus="1"]:not([data-layout="thread"]) .col h2,.root[data-focus="1"]:not([data-layout="thread"]) .col h3,.root[data-focus="1"]:not([data-layout="thread"]) figure{opacity:.3;transition:opacity .35s}
 .th-fill,.th-dot{display:none}
 @keyframes thcard{from{opacity:.35;transform:translateY(-8px)}}
-`, cn = String.raw`
+`, ln = String.raw`
 /* ---------- the thread layout: the article as a line of sentences. Read and coming sentences are one-line rows with a
    dot on the line; the one you are on opens as a card; the next is shown in full. Sections are numbered stops. ---------- */
 &{--serif:Georgia,"Iowan Old Style","Times New Roman",serif;--card-radius:18px;--card-shadow:0 16px 34px -18px var(--shadow);--card-in:thcard .28s cubic-bezier(.2,.8,.2,1)}
@@ -1861,7 +1862,7 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
 &[data-focus="1"] .chunk.grp{box-shadow:none}
 &[data-focus="1"] .chunk.grp-last{box-shadow:0 24px 44px -18px var(--shadow)}
 @media (prefers-reduced-motion:reduce){& .chunk.is-current,& .band h1.is-current{animation:none}& .th-dot,& .th-fill{transition:none}}
-`.replace(/&/g, '.root[data-layout="thread"]'), Mt = on + sn + cn + an, g = (e, t, r) => {
+`.replace(/&/g, '.root[data-layout="thread"]'), Mt = an + cn + ln + sn, g = (e, t, r) => {
 const n = document.createElement(e);
 return t && (n.className = t), r !== void 0 && (n.textContent = r), n;
 }, y = (e, t, r) => {
@@ -1883,11 +1884,11 @@ x.appendChild(document.createTextNode(u.text)), n.push({ text: u.text, level: u.
 continue;
 }
 if (u.type === "video" || u.type === "frame") {
-I.appendChild(un(u));
+I.appendChild(pn(u));
 continue;
 }
 if (u.type === "img") {
-I.appendChild(pn(u));
+I.appendChild(hn(u));
 continue;
 }
 const p = g("div", "para " + u.type), m = r.length, w = [];
@@ -1987,7 +1988,7 @@ const i = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduc
 O.scrollTo && !i ? O.scrollTo({ top: Math.max(0, a), behavior: "smooth" }) : O.scrollTop = Math.max(0, a);
 }
 var ne, pe, _, S, O, I, Ke, ye, N, he, C, Ve, ve, Ge, qe;
-function ln() {
+function dn() {
 ne = g("div"), ne.id = "still-reading-article", pe = ne.attachShadow({ mode: "open" });
 try {
 const n = new CSSStyleSheet();
@@ -2000,7 +2001,7 @@ _ = y("launch", "Read", () => Lt()), _.hidden = !0, S = g("div", "root"), S.hidd
 C.hidden || le(!1);
 }), Ke = g("div", "thread"), ye = g("div", "place"), ye.setAttribute("role", "status"), N = g("div", "sheet"), N.hidden = !0, he = y("tab", "Aa", () => le()), he.setAttribute("aria-label", "Text size, layout and sound"), he.setAttribute("aria-expanded", "false"), C = g("div", "panel"), C.hidden = !0;
 const e = g("div", "tabs top");
-Ve = y("tab", "Contents", () => Yr()), e.append(
+Ve = y("tab", "Contents", () => Qr()), e.append(
 y("tab ink", "Close", () => fe()),
 Ve,
 he
@@ -2008,21 +2009,21 @@ he
 const t = g("div", "tabs mid");
 ve = y("tab ink", "Listen", () => vt()), t.append(
 ve,
-y("tab pink", "I drifted", () => Jr()),
-y("tab ink", "Help", () => tn())
+y("tab pink", "I drifted", () => Yr()),
+y("tab ink", "Help", () => rn())
 );
 const r = g("div", "nav");
 Ge = y("nb", "Back", () => ue(-1)), qe = y("nb cta", "Next", () => ue(1)), r.append(Ge, qe), S.append(O, Ke, e, t, ye, r, C, N), pe.append(_, S);
 }
-var dn = /^https?:\/\/(?:[\w-]+\.)*(?:youtube\.com\/embed\/|youtube-nocookie\.com\/embed\/|player\.vimeo\.com\/video\/|dailymotion\.com\/embed\/|players\.brightcove\.net\/|cdn\.jwplayer\.com\/players\/|content\.jwplatform\.com\/players\/|streamable\.com\/e\/|embed\.ted\.com\/|rumble\.com\/embed\/|player\.twitch\.tv\/)/i, Tt = (e) => {
+var un = /^https?:\/\/(?:[\w-]+\.)*(?:youtube\.com\/embed\/|youtube-nocookie\.com\/embed\/|player\.vimeo\.com\/video\/|dailymotion\.com\/embed\/|players\.brightcove\.net\/|cdn\.jwplayer\.com\/players\/|content\.jwplatform\.com\/players\/|streamable\.com\/e\/|embed\.ted\.com\/|rumble\.com\/embed\/|player\.twitch\.tv\/)/i, Tt = (e) => {
 const t = e.getAttribute("src") || e.getAttribute("data-src") || "";
 try {
 return new URL(t, location.href).href;
 } catch (r) {
 return "";
 }
-}, Se = (e) => e.tagName === "IMG" || e.tagName === "VIDEO" || e.tagName === "IFRAME" && dn.test(Tt(e));
-function un(e) {
+}, Se = (e) => e.tagName === "IMG" || e.tagName === "VIDEO" || e.tagName === "IFRAME" && un.test(Tt(e));
+function pn(e) {
 const t = g("figure", "vid");
 if (e.type === "frame") {
 const r = g("iframe");
@@ -2045,14 +2046,14 @@ e.poster && (r.style.backgroundImage = 'linear-gradient(rgba(21,24,29,.45),rgba(
 }
 return e.text && t.appendChild(g("figcaption", "", e.text)), t;
 }
-function pn(e) {
+function hn(e) {
 const t = g("figure"), r = g("img");
 return r.src = e.src, r.alt = e.alt, r.loading = "lazy", r.referrerPolicy = "no-referrer-when-downgrade", t.appendChild(r), e.text && t.appendChild(g("figcaption", "", e.text)), t;
 }
-var W = (e) => String(e || "").replace(/[\u00A0\u200B\uFEFF]/g, " ").replace(/\s+/g, " ").trim(), hn = (e) => (e.match(/\S+/g) || []).length, fn = /(^|[\s_-])(comment|comments|share|sharing|social|related|promo|newsletter|subscribe|subscription|advert|ad|ads|cookie|consent|footer|sidebar|breadcrumb|byline-tools|paywall|popup|modal|recirc|outbrain|taboola|tags|toolbar|most-read|trending)([\s_-]|$)/i, gn = (e) => {
+var W = (e) => String(e || "").replace(/[\u00A0\u200B\uFEFF]/g, " ").replace(/\s+/g, " ").trim(), fn = (e) => (e.match(/\S+/g) || []).length, gn = /(^|[\s_-])(comment|comments|share|sharing|social|related|promo|newsletter|subscribe|subscription|advert|ad|ads|cookie|consent|footer|sidebar|breadcrumb|byline-tools|paywall|popup|modal|recirc|outbrain|taboola|tags|toolbar|most-read|trending)([\s_-]|$)/i, mn = (e) => {
 for (let t = e; t && t.nodeType === 1 && t !== document.body; t = t.parentElement) {
 const r = t.tagName;
-if (r === "NAV" || r === "ASIDE" || r === "FOOTER" || r === "FORM" || r === "BUTTON" || r === "FIGCAPTION" || t.getAttribute("aria-hidden") === "true" || t.hidden || fn.test((typeof t.className == "string" ? t.className : "") + " " + t.id)) return !0;
+if (r === "NAV" || r === "ASIDE" || r === "FOOTER" || r === "FORM" || r === "BUTTON" || r === "FIGCAPTION" || t.getAttribute("aria-hidden") === "true" || t.hidden || gn.test((typeof t.className == "string" ? t.className : "") + " " + t.id)) return !0;
 }
 return !1;
 }, Ue = (e, t) => {
@@ -2072,7 +2073,7 @@ INPUT: 1,
 AUDIO: 1,
 CANVAS: 1
 }, Bt = (e) => /\S/.test(e.textContent);
-function mn(e) {
+function bn(e) {
 const t = [], r = (n, a) => {
 if (Nt[n.tagName] || n === ne) return;
 if (Se(n)) {
@@ -2121,10 +2122,10 @@ return r(e, !1), t;
 var He = (e) => {
 const t = document.querySelector(e);
 return t ? W(t.getAttribute("content")) : "";
-}, bn = /(\bis blocked|access denied|page not found|enable javascript|are you a robot|just a moment\W*|error \d{3})$/i;
+}, xn = /(\bis blocked|access denied|page not found|enable javascript|are you a robot|just a moment\W*|error \d{3})$/i;
 function Je() {
 if (!document.body) return null;
-const e = mn(document.body).filter((h) => !gn(h.el)), t = e.filter((h) => !h.img && h.text.length >= 80 && Ue(h.el, h.text) <= 0.6);
+const e = bn(document.body).filter((h) => !mn(h.el)), t = e.filter((h) => !h.img && h.text.length >= 80 && Ue(h.el, h.text) <= 0.6);
 if (!t.length) return null;
 const r = /* @__PURE__ */ new Map();
 let n = 0;
@@ -2143,7 +2144,7 @@ const i = t.filter((h) => a.contains(h.el)).map((h) => h.size).sort((h, x) => h 
 let p = "";
 for (const h of [a.querySelector("h1"), ...document.querySelectorAll("article h1, main h1, h1")]) {
 const x = h ? W(h.textContent) : "";
-if (x.length >= 8 && x.length <= 250 && !bn.test(x)) {
+if (x.length >= 8 && x.length <= 250 && !xn.test(x)) {
 p = x;
 break;
 }
@@ -2209,7 +2210,7 @@ return;
 !h.pre && (k.length < 25 && !/[.!?\u2026"\u201D]$/.test(k) || x < l && k.length < 80 || h.size < s * 0.8 || Ue(h.el, k) > 0.6) || (u.add(k), d.push({ type: h.quote ? "quote" : h.li ? "li" : h.pre ? "pre" : "p", level: 0, text: k }));
 }); d.length && d[d.length - 1].type === "h"; ) d.pop();
 p = p || He('meta[property="og:title"]') || W(document.title).replace(/\s+[|\u2013\u2014-]\s+[^|\u2013\u2014-]{2,40}$/, "") || location.hostname.replace(/^www\./, "");
-const m = d.filter((h) => h.type === "p" || h.type === "quote" || h.type === "li"), w = m.reduce((h, x) => h + hn(x.text), 0);
+const m = d.filter((h) => h.type === "p" || h.type === "quote" || h.type === "li"), w = m.reduce((h, x) => h + fn(x.text), 0);
 return {
 title: p,
 by: He('meta[name="author"]'),
@@ -2220,7 +2221,7 @@ words: w
 };
 }
 var zt = (e) => !!e && e.paras >= 4 && e.words >= 220, D = null;
-function xn() {
+function wn() {
 const e = document.querySelector('meta[name="viewport"]');
 D = {
 overflow: document.documentElement.style.overflow,
@@ -2232,14 +2233,14 @@ content: e ? e.getAttribute("content") : null,
 made: null
 }, document.documentElement.style.overflow = "hidden", document.body.style.display = "none", e ? e.setAttribute("content", "width=device-width, initial-scale=1") : (D.made = g("meta"), D.made.name = "viewport", D.made.content = "width=device-width, initial-scale=1", (document.head || document.documentElement).appendChild(D.made));
 }
-function wn() {
+function kn() {
 D && (document.documentElement.style.overflow = D.overflow, document.body.style.display = D.display, D.vp ? D.vp.setAttribute("content", D.content || "") : D.made && (D.made.content = "width=980", D.made.remove()), window.scrollTo(D.x, D.y), D = null);
 }
 function Lt() {
-return o.art = Je(), zt(o.art) ? (Z(), o.S = Dt(o.art), xn(), Z(), le(!1), S.hidden = !1, _.hidden = !0, Y(), O.scrollTop = 0, O.focus({ preventScroll: !0 }), !0) : !1;
+return o.art = Je(), zt(o.art) ? (Z(), o.S = Dt(o.art), wn(), Z(), le(!1), S.hidden = !1, _.hidden = !0, Y(), O.scrollTop = 0, O.focus({ preventScroll: !0 }), !0) : !1;
 }
 function fe() {
-S.hidden || (o.speaking && z(), o.askJob++, S.hidden = !0, N.hidden = !0, o.S = null, wn(), Ae());
+S.hidden || (o.speaking && z(), o.askJob++, S.hidden = !0, N.hidden = !0, o.S = null, kn(), Ae());
 }
 var Rt = "";
 function Ae() {
@@ -2254,8 +2255,8 @@ _.style.transform = r > 1.05 ? "scale(" + r.toFixed(2) + ")" : "", _.style.trans
 function Pt() {
 ne.isConnected || document.documentElement.appendChild(ne), location.href !== Rt && (Rt = location.href, Ae());
 }
-function kn() {
-window.top !== window.self || window.__srArticle || se && (/(^|\.)(x\.com|twitter\.com|facebook\.com|claude\.ai)$/.test(location.hostname) || (ln(), Kr(), Ur(), S.addEventListener("keydown", (e) => {
+function yn() {
+window.top !== window.self || window.__srArticle || se && (/(^|\.)(x\.com|twitter\.com|facebook\.com|claude\.ai)$/.test(location.hostname) || (dn(), Kr(), Hr(), S.addEventListener("keydown", (e) => {
 if (e.target && e.target.tagName === "TEXTAREA") {
 e.key === "Escape" && M();
 return;
@@ -2303,6 +2304,6 @@ answered: o.S.answered || 0
 } : { open: !1, offered: !_.hidden, clicks: o.clicks }
 }));
 }
-kn();
+yn();
 })();
 // end of Still Reading? for articles 0.25.0

@@ -1568,6 +1568,12 @@
     ws.forEach((w, k) => w.classList.toggle("said", said[k]));
   }
 
+  // src/reader/voice.js
+  function spokenShare(ev, length) {
+    if (ev && ev.name && ev.name !== "word") return null;
+    return (Number(ev && ev.charIndex) || 0) / Math.max(1, length);
+  }
+
   // src/article/voice.js
   var synth = () => window.__srSpeech || window.speechSynthesis || null;
   var Utter = () => window.__srUtterance || window.SpeechSynthesisUtterance || null;
@@ -1646,13 +1652,13 @@
     const job = ++voiceJob;
     if (i >= 0)
       u.onboundary = (ev) => {
-        if (!state.speaking || job !== voiceJob || !state.S || voice.follow === false || ev && ev.name && ev.name !== "word")
-          return;
+        if (!state.speaking || job !== voiceJob || !state.S || voice.follow === false) return;
+        const share = spokenShare(ev, state.S.chunks[i].text.length);
+        if (share === null) return;
         if (!state.S.voiceWords) {
           state.S.voiceWords = true;
           paint();
         }
-        const share = (Number(ev && ev.charIndex) || 0) / Math.max(1, state.S.chunks[i].text.length);
         voiceFill(i, share);
       };
     u.onend = () => {
