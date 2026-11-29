@@ -16,7 +16,17 @@ import { paintHl } from './settings-panel.js';
 import { finish } from './results/finish.js';
 import { samePlaces } from '../reader/session.js';
 
-/* ---------- a reading session ---------- */
+// chunks a pasted text needs before the tracker can learn a pace from it
+const MIN_PASTED_CHUNKS = 12;
+// when the reader's pace is stored, it counts as this many chunks already seen, and timing is trusted after this
+// many chunks (instead of the core's longer warm-up)
+const KNOWN_PACE_WEIGHT = 3;
+const KNOWN_PACE_WARMUP = 3;
+// chunks between one question and the next at the start; probes.js doubles it after a wrong suspicion
+const FIRST_COOLDOWN = 6;
+// the first question at random moments comes this many chunks after the warm-up, plus up to CONTROL_SPREAD more
+const CONTROL_AFTER_WARMUP = 2;
+const CONTROL_SPREAD = 6;
 
 // source: 'sample' | 'paste' | 'ask'
 // extra: { full, before } when this text is Claude's shortened version of `full`
@@ -25,7 +35,7 @@ export function startSession(text, title, ask, source, note, extra) {
   if (title) text = text.replace(/^\s*#{1,3}[ \t]*([^\n]+)\n/, (m, t) => (t.trim() === title.trim() ? '' : m));
   const parsed = core.parse(text, cutOptions());
   const chunks = parsed.chunks;
-  const need = source === 'ask' || source === 'chat' || source === 'paper' || extra ? 1 : 12;
+  const need = source === 'ask' || source === 'chat' || source === 'paper' || extra ? 1 : MIN_PASTED_CHUNKS;
   if (extra)
     note = `Claude shortened this from ${extra.before} sentences to ${chunks.length}. A shorter version leaves things out. Help brings the full text back.`;
   if (chunks.length < need) return { error: chunks.length };
@@ -33,9 +43,10 @@ export function startSession(text, title, ask, source, note, extra) {
   const opts = {};
   if (store.pace && Number.isFinite(store.pace.mu)) {
     opts.priorMu = store.pace.mu;
-    opts.priorN = 3;
-    opts.warmup = 3; // it already knows roughly how fast you read
-    if (Number.isFinite(store.pace.sigma)) opts.priorSigma = clamp(store.pace.sigma, DEFAULTS.sigmaMin, DEFAULTS.sigmaMax);
+    opts.priorN = KNOWN_PACE_WEIGHT;
+    opts.warmup = KNOWN_PACE_WARMUP; // it already knows roughly how fast you read
+    if (Number.isFinite(store.pace.sigma))
+      opts.priorSigma = clamp(store.pace.sigma, DEFAULTS.sigmaMin, DEFAULTS.sigmaMax);
   }
   const seed = (core.hashString(text) ^ ((store.sessions || 0) + 1)) >>> 0;
   const tracker = new core.Tracker(chunks, opts);
@@ -69,16 +80,17 @@ export function startSession(text, title, ask, source, note, extra) {
     rephrased: new Set(),
     lastAsk: -99,
     lastAskFlagged: false,
-    cooldown: 6,
+    cooldown: FIRST_COOLDOWN,
     nextControl: 0,
     rng: core.mulberry32(seed),
     sheet: null,
   };
-  app.session.nextControl = app.session.warmup + 2 + Math.floor(app.session.rng() * 6);
+  app.session.nextControl = app.session.warmup + CONTROL_AFTER_WARMUP + Math.floor(app.session.rng() * CONTROL_SPREAD);
   app.session.cutKey = JSON.stringify(cutOptions());
   renderText(layoutNow());
   $('noted-chip').hidden = true;
-  app.session.onTitle = !!title && !window.__srSkipTitle; // the title is the first thing read: the first Next moves on to the first sentence
+  // the title is the first thing read: the first Next moves on to the first sentence
+  app.session.onTitle = !!title && !window.__srSkipTitle;
   show('reader');
   page.scrollTop = 0; // the page may still sit where the last text was left
   setCurrent(0);
@@ -106,7 +118,8 @@ export function recutIfNeeded() {
   app.session.untimed = new Set();
   app.session.figured = new Set();
   app.session.predicted = core.expectedSeconds(app.session.chunks, app.session.predMu);
-  for (let k = 0; k < cur; k++) app.session.tracker.record(k, 0, app.session.chunks[k].kind === 'block' ? 'aside' : 'skip');
+  for (let k = 0; k < cur; k++)
+    app.session.tracker.record(k, 0, app.session.chunks[k].kind === 'block' ? 'aside' : 'skip');
   app.session.maxSeen = cur - 1;
   app.session.lastAsk = cur;
   app.session.onTitle = onTitle;
@@ -125,10 +138,11 @@ export function setCurrent(i) {
   app.session.away = document.hidden === true;
   const onTitle = !!app.session.onTitle && i === 0;
   if (!onTitle) app.session.onTitle = false;
-  app.chunkEls.forEach((el, j) => {
-    el.classList.toggle('is-current', j === i && !onTitle);
-    el.classList.toggle('is-read', j !== i && j <= app.session.maxSeen);
+  app.chunkEls.forEach((chunk, j) => {
+    chunk.classList.toggle('is-current', j === i && !onTitle);
+    chunk.classList.toggle('is-read', j !== i && j <= app.session.maxSeen);
   });
+
   const h1 = $('text').querySelector('.head h1');
   if (h1) h1.classList.toggle('is-current', onTitle);
   paintSweep(i, onTitle);

@@ -6,6 +6,13 @@ import { loadStore, saveStore } from './store.js';
 import { startSession } from './session.js';
 
 /* ---------- the bridge to a chat with Claude: answers come in, the last reading goes out ---------- */
+// characters of each sentence sent to the chat: enough to recognise it
+const SENTENCE_CHARS = 300;
+// rushed sentences sent at most
+const MAX_RUSHED = 12;
+// inbox items remembered as read
+const MAX_READ_IDS = 40;
+
 export function renderInbox() {
   const box = $('inbox');
   if (app.syncState !== 'account') {
@@ -24,34 +31,34 @@ export function renderInbox() {
   app.inboxItems
     .slice()
     .reverse()
-    .forEach((it) => {
-      const secs = core.expectedSeconds(core.segment(it.text), mu);
-      const when = it.t
-        ? new Date(it.t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    .forEach((item) => {
+      const secs = core.expectedSeconds(core.segment(item.text), mu);
+      const when = item.t
+        ? new Date(item.t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
         : '';
       h +=
-        `<div class="inbox-item"><h3>${esc(it.title || 'From your chat')}</h3><p class="meta">About ${core.fmtClock(secs)} to read${when ? ', sent ' + esc(when) : ''}${read.includes(it.id) ? ', already read' : ''}</p>` +
-        `<div class="actions"><button class="btn cta" type="button" data-inbox-read="${esc(it.id)}">Read</button><button class="btn ghost" type="button" data-inbox-drop="${esc(it.id)}">Remove</button></div></div>`;
+        `<div class="inbox-item"><h3>${esc(item.title || 'From your chat')}</h3><p class="meta">About ${core.fmtClock(secs)} to read${when ? ', sent ' + esc(when) : ''}${read.includes(item.id) ? ', already read' : ''}</p>` +
+        `<div class="actions"><button class="btn cta" type="button" data-inbox-read="${esc(item.id)}">Read</button><button class="btn ghost" type="button" data-inbox-drop="${esc(item.id)}">Remove</button></div></div>`;
     });
   box.innerHTML = h;
 }
 
 export function initChatBridge() {
   $('inbox').addEventListener('click', (e) => {
-    const r = e.target.closest('[data-inbox-read]');
-    const d = e.target.closest('[data-inbox-drop]');
-    if (r) {
-      const it = app.inboxItems.find((x) => String(x.id) === r.dataset.inboxRead);
-      if (!it) return;
+    const readButton = e.target.closest('[data-inbox-read]');
+    const dropButton = e.target.closest('[data-inbox-drop]');
+    if (readButton) {
+      const item = app.inboxItems.find((x) => String(x.id) === readButton.dataset.inboxRead);
+      if (!item) return;
       const m = loadStore();
       m.inboxRead = (m.inboxRead || [])
-        .filter((x) => x !== it.id)
-        .concat([it.id])
-        .slice(-40);
+        .filter((x) => x !== item.id)
+        .concat([item.id])
+        .slice(-MAX_READ_IDS);
       saveStore();
-      startSession(it.text, it.title || '', true, 'chat');
-    } else if (d && app.remote) {
-      app.inboxItems = app.inboxItems.filter((x) => String(x.id) !== d.dataset.inboxDrop);
+      startSession(item.text, item.title || '', true, 'chat');
+    } else if (dropButton && app.remote) {
+      app.inboxItems = app.inboxItems.filter((x) => String(x.id) !== dropButton.dataset.inboxDrop);
       renderInbox();
       app.remote.inbox.set({ items: JSON.parse(JSON.stringify(app.inboxItems)) }).catch(() => {});
     }
@@ -61,28 +68,30 @@ export function initChatBridge() {
 // What the last reading showed, where the chat's Claude can read it.
 export function pushLast() {
   if (!app.remote || !app.resultData) return;
-  const r = app.resultData;
-  const text = (i) => r.chunks[i].text.slice(0, 300);
+  const result = app.resultData;
+  const text = (i) => result.chunks[i].text.slice(0, SENTENCE_CHARS);
   const rushed = [];
-  for (const run of r.d.runs) for (let i = run.from; i <= run.to && rushed.length < 12; i++) rushed.push(text(i));
+  for (const run of result.d.runs)
+    for (let i = run.from; i <= run.to && rushed.length < MAX_RUSHED; i++) rushed.push(text(i));
   const missed = app.quiz
     ? app.quiz.items.filter((it) => it.given !== null && it.given !== it.answer).map((it) => text(it.ci))
     : [];
   app.remote.last
     .set({
-      title: r.title,
-      source: r.source,
-      at: r.stamp,
-      sentences: r.d.n,
-      followed: r.d.on,
-      offRhythm: r.d.off,
-      predictedSeconds: Math.round(r.predicted),
-      tookSeconds: Math.round(r.secs),
-      marked: r.notes.map((n) => ({ sentence: n.src, note: n.note || '' })),
+      title: result.title,
+      source: result.source,
+      at: result.stamp,
+      sentences: result.d.n,
+      followed: result.d.on,
+      offRhythm: result.d.off,
+      predictedSeconds: Math.round(result.predicted),
+      tookSeconds: Math.round(result.secs),
+      marked: result.notes.map((n) => ({ sentence: n.src, note: n.note || '' })),
       rushed,
-      reworded: r.rephrased.map(text),
-      drawn: r.figured.map(text),
-      shortened: r.shortened,
+      reworded: result.rephrased.map(text),
+      drawn: result.figured.map(text),
+      shortened: result.shortened,
+
       missed,
     })
     .catch(() => {});

@@ -4,8 +4,21 @@ import { app } from './state.js';
 import { jumpTo, onBack, onNext, toggleNote } from './session.js';
 import { page, scrollToCurrent } from './reader-view.js';
 
-/* ---------- swiping: any swipe moves the page by exactly one sentence ---------- */
+// px a pointer must travel before a press counts as a drag rather than a tap
+const DRAG_START_PX = 8;
+// how far the page follows a vertical drag, as a share of the thumb's travel: enough to feel it move
+const FOLLOW_SHARE = 0.55;
+// px of vertical travel that make a swipe a move to the next or previous chunk
+const SWIPE_PX = 28;
+// wheel travel (deltaY units) that makes one move
+const WHEEL_STEP = 30;
+// ms without wheel events after which a gesture is over and the next one may move again
+const WHEEL_IDLE_MS = 160;
+
 let drag = null;
+let wheelAcc = 0;
+let wheelLock = false;
+let wheelTimer = 0;
 
 export function initSwipe() {
   page.addEventListener('pointerdown', (e) => {
@@ -25,8 +38,9 @@ export function initSwipe() {
     if (!drag || e.pointerId !== drag.id) return;
     const dy = e.clientY - drag.y;
     const dx = e.clientX - drag.x;
-    if (!drag.moved && Math.hypot(dx, dy) > 8) drag.moved = true;
-    if (drag.moved && drag.touch && Math.abs(dy) > Math.abs(dx)) page.scrollTop = drag.top - dy * 0.55; // the page follows the thumb a little
+    if (!drag.moved && Math.hypot(dx, dy) > DRAG_START_PX) drag.moved = true;
+    // the page follows the thumb a little
+    if (drag.moved && drag.touch && Math.abs(dy) > Math.abs(dx)) page.scrollTop = drag.top - dy * FOLLOW_SHARE;
   });
   page.addEventListener('pointerup', (e) => endDrag(e, false));
   page.addEventListener('pointercancel', (e) => endDrag(e, true));
@@ -47,13 +61,13 @@ export function initSwipe() {
       wheelTimer = setTimeout(() => {
         wheelAcc = 0;
         wheelLock = false;
-      }, 160);
+      }, WHEEL_IDLE_MS);
       if (wheelLock) return;
       wheelAcc += e.deltaY;
-      if (wheelAcc > 30) {
+      if (wheelAcc > WHEEL_STEP) {
         wheelLock = true;
         onNext();
-      } else if (wheelAcc < -30) {
+      } else if (wheelAcc < -WHEEL_STEP) {
         wheelLock = true;
         onBack();
       }
@@ -63,28 +77,23 @@ export function initSwipe() {
 }
 function endDrag(e, cancelled) {
   if (!drag || e.pointerId !== drag.id) return;
-  const d = drag;
+  const start = drag;
   drag = null;
   if (!app.session || app.session.done || app.session.sheet) return;
-  const dy = e.clientY - d.y;
-  const dx = e.clientX - d.x;
+  const dy = e.clientY - start.y;
+  const dx = e.clientX - start.x;
   if (cancelled) return scrollToCurrent();
-  if (d.touch && d.moved) {
-    if (Math.abs(dy) > Math.abs(dx) && dy <= -28) return onNext();
-    if (Math.abs(dy) > Math.abs(dx) && dy >= 28) return onBack();
+  if (start.touch && start.moved) {
+    if (Math.abs(dy) > Math.abs(dx) && dy <= -SWIPE_PX) return onNext();
+    if (Math.abs(dy) > Math.abs(dx) && dy >= SWIPE_PX) return onBack();
     return scrollToCurrent();
   }
-  if (!d.moved) {
+  if (!start.moved) {
     // a tap: mark the sentence you are on or one you have read; a sentence further down is a jump
-    const el = d.target && d.target.closest ? d.target.closest('.chunk') : null;
-    if (!el) return;
-    const j = Number(el.dataset.i);
+    const chunk = start.target && start.target.closest ? start.target.closest('.chunk') : null;
+    if (!chunk) return;
+    const j = Number(chunk.dataset.i);
     if (j === app.session.cur || j <= app.session.maxSeen) toggleNote(j);
     else jumpTo(j);
   }
 }
-
-// Mouse wheel and trackpad: one sentence per gesture, however long the gesture runs on.
-let wheelAcc = 0;
-let wheelLock = false;
-let wheelTimer = 0;

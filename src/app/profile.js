@@ -8,6 +8,13 @@ import { copyText, saveFile, say } from './notes.js';
 
 /* ---------- profile: how you read and what you mark, for you and for Claude ---------- */
 let profileBusy = false;
+// the latest notes and texts Claude reads to describe the reader: enough for a pattern, short enough for one call
+const PROFILE_NOTES = 60;
+const PROFILE_TEXTS = 12;
+// sentences read without marking, sent beside the notes for contrast
+const PROFILE_PASSED = 40;
+// characters of Claude's description kept
+const PROFILE_MAX_CHARS = 1500;
 
 function profileText() {
   const m = loadStore();
@@ -46,7 +53,8 @@ export function renderProfile() {
   }
   h +=
     '<ul>' +
-    core.measuredProfile(hist, m.quiz || null)
+    core
+      .measuredProfile(hist, m.quiz || null)
       .map((l) => `<li>${esc(l)} <span class="tag">recorded</span></li>`)
       .join('') +
     '</ul>';
@@ -104,7 +112,7 @@ export function renderProfile() {
 async function writeProfile() {
   if (profileBusy) return;
   const m = loadStore();
-  const notes = (m.notes || []).slice(-60);
+  const notes = (m.notes || []).slice(-PROFILE_NOTES);
   if (notes.length < MIN_NOTES) return;
   profileBusy = true;
   renderProfile();
@@ -118,7 +126,7 @@ async function writeProfile() {
   const sample = await sampleFn();
   if (!sample) return done(claudeError({ code: 'unavailable' }));
   const passed = [];
-  for (const h of (m.history || []).slice(-12)) for (const p of h.passed || []) passed.push(p);
+  for (const h of (m.history || []).slice(-PROFILE_TEXTS)) for (const p of h.passed || []) passed.push(p);
   const prompt = [
     'Below are sentences one reader chose to mark while reading (MARKED), and a sample of sentences from the same texts that they read without marking (PASSED).',
     'Write a short profile that a writer could follow to write for this reader.',
@@ -132,7 +140,7 @@ async function writeProfile() {
     '',
     'PASSED:',
     passed
-      .slice(-40)
+      .slice(-PROFILE_PASSED)
       .map((p) => '- ' + p)
       .join('\n') || '(none recorded)',
   ].join('\n');
@@ -141,7 +149,8 @@ async function writeProfile() {
     app.claudeUsed = true;
     const text = res && typeof res.text === 'string' ? res.text.trim() : '';
     if (!text) return done('Claude sent back nothing. Try again.');
-    loadStore().profile = { text: text.slice(0, 1500), count: notes.length, t: Date.now() };
+    loadStore().profile = { text: text.slice(0, PROFILE_MAX_CHARS), count: notes.length, t: Date.now() };
+
     saveStore();
     done('');
   } catch (err) {

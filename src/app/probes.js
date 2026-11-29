@@ -10,13 +10,31 @@ import { VOICE, listenStop } from './voice.js';
 import { openExplain } from './help/rephrase.js';
 import { finish } from './results/finish.js';
 
+// no question in the last chunks of a text: the results come soon enough
+const QUIET_AT_END = 3;
+// chunks a strong suspicion waits after a question at a random moment
+const AFTER_CONTROL = 2;
+// chunks between questions at random moments; the next one comes CONTROL_GAP to CONTROL_GAP + CONTROL_SPREAD later
+const CONTROL_MIN_GAP = 6;
+const CONTROL_GAP = 8;
+const CONTROL_SPREAD = 7;
+// the most chunks the cooldown grows to after wrong suspicions
+const MAX_COOLDOWN = 24;
+// chunks back the rewind goes when the timings point nowhere
+const GUESS_BACK = 3;
+// chunks looked at before "I drifted" to see whether the tracker had noticed too
+const NOTICE_WINDOW = 3;
+// timed chunks needed before stopping shows results for a pasted or sample text
+const MIN_TIMED_FOR_RESULTS = 8;
+
 export function shouldAsk(i, p) {
   if (!app.session.ask || p === null || VOICE.on) return false; // listening is not reading: there is nothing to ask about
-  if (i > app.session.chunks.length - 3) return false;
+  if (i > app.session.chunks.length - QUIET_AT_END) return false;
   const since = i - app.session.lastAsk;
   // A strong suspicion may follow a random question after two sentences; after its own kind it waits out the cooldown.
-  if (app.session.tracker.flagNow()) return since >= (app.session.lastAskFlagged ? app.session.cooldown : 2);
-  return since >= 6 && i >= app.session.nextControl;
+  if (app.session.tracker.flagNow())
+    return since >= (app.session.lastAskFlagged ? app.session.cooldown : AFTER_CONTROL);
+  return since >= CONTROL_MIN_GAP && i >= app.session.nextControl;
 }
 
 /* ---------- questions about attention ---------- */
@@ -38,17 +56,17 @@ export function openSheet(title, body, buttons) {
   box.classList.toggle('three', buttons.length === 3);
   box.classList.toggle('stack', buttons.length > 3);
   buttons.forEach((b) => {
-    const el = document.createElement('button');
-    el.type = 'button';
-    el.className = 'btn ' + (b.primary ? 'cta' : 'ghost') + (b.big ? ' tile' : '') + (b.wide ? ' wide' : '');
-    el.id = b.id;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn ' + (b.primary ? 'cta' : 'ghost') + (b.big ? ' tile' : '') + (b.wide ? ' wide' : '');
+    button.id = b.id;
     if (b.big) {
       // a tile: one big word, with the full sentence under it
-      el.dataset.glyph = b.glyph || '';
-      el.innerHTML = `<b>${esc(b.big)}</b><span>${esc(b.label)}</span>`;
-    } else el.textContent = b.label;
-    el.addEventListener('click', b.run);
-    box.appendChild(el);
+      button.dataset.glyph = b.glyph || '';
+      button.innerHTML = `<b>${esc(b.big)}</b><span>${esc(b.label)}</span>`;
+    } else button.textContent = b.label;
+    button.addEventListener('click', b.run);
+    box.appendChild(button);
   });
   $('sheet').hidden = false;
   const first = box.querySelector('button');
@@ -63,7 +81,7 @@ export function closeSheet() {
 export function openProbe(i, p) {
   app.session.lastAsk = i;
   app.session.lastAskFlagged = app.session.tracker.flagNow();
-  app.session.nextControl = i + 8 + Math.floor(app.session.rng() * 7);
+  app.session.nextControl = i + CONTROL_GAP + Math.floor(app.session.rng() * CONTROL_SPREAD);
   app.session.sheet = { type: 'probe', at: i };
   const suspected = p >= DEFAULTS.offAt;
   openSheet('Just now, where was your mind?', '', [
@@ -72,7 +90,8 @@ export function openProbe(i, p) {
       label: 'On the text',
       run: () => {
         app.session.events.push({ type: 'probe', at: i, p, suspected, answer: 'on' });
-        if (suspected) app.session.cooldown = Math.min(24, app.session.cooldown * 2); // a wrong suspicion (or deliberate skimming): ask less often
+        // a wrong suspicion (or deliberate skimming): ask less often
+        if (suspected) app.session.cooldown = Math.min(MAX_COOLDOWN, app.session.cooldown * 2);
         closeSheet();
         setCurrent(i + 1);
       },
@@ -91,7 +110,7 @@ export function openProbe(i, p) {
 // lastRead: the latest sentence with a recorded time. resume: where to carry on if the reader declines.
 function offerRewind(lastRead, resume) {
   const found = lastRead >= 0 && app.session.tracker.ready ? app.session.tracker.rewindTarget(lastRead) : null;
-  const target = found !== null ? found : Math.max(0, resume - 3);
+  const target = found !== null ? found : Math.max(0, resume - GUESS_BACK);
   const k = resume - target;
   app.session.sheet = { type: 'rewind' };
   if (k <= 0) {
@@ -155,8 +174,9 @@ export function onDrifted() {
   const lastRead = app.session.maxSeen;
   let noticed = false;
   if (app.session.tracker.ready && lastRead >= 0) {
-    const f = app.session.tracker.compute().filtered;
-    for (let j = Math.max(0, lastRead - 3); j <= lastRead; j++) if (f[j] >= DEFAULTS.offAt) noticed = true;
+    const filtered = app.session.tracker.compute().filtered;
+    for (let j = Math.max(0, lastRead - NOTICE_WINDOW); j <= lastRead; j++)
+      if (filtered[j] >= DEFAULTS.offAt) noticed = true;
   }
   app.session.events.push({ type: 'self', at: app.session.cur, noticed, ready: app.session.tracker.ready });
   app.session.lastAsk = Math.max(app.session.lastAsk, lastRead);
@@ -176,7 +196,7 @@ export function onStop() {
       app.session.source === 'chat' ||
       app.session.source === 'paper' ||
       app.session.full ||
-      app.session.tracker.validCount >= 8)
+      app.session.tracker.validCount >= MIN_TIMED_FOR_RESULTS)
   )
     finish();
   else {

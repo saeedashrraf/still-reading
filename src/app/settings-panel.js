@@ -12,7 +12,12 @@ import { FEW_WORDS } from '../reader/settings.js';
 import { applyTheme } from './themes.js';
 import { hlSpeed, paintSweep } from './highlight.js';
 import { isThread, placeDot } from './thread.js';
-import { VOICE, paintListen, rateNow, speakFrom } from './voice.js';
+import { RATE_MAX, RATE_MIN, VOICE, paintListen, rateNow, speakFrom } from './voice.js';
+
+// the highlight speed's range (the same as reader/highlight.js accepts) and the voice speed's step, both per tap
+const HL_SPEED_MIN = 0.3;
+const HL_SPEED_MAX = 1.5;
+const SPEED_STEP = 0.1;
 
 export function closePanels() {
   for (const [btn, id] of [
@@ -36,10 +41,10 @@ export function initSettingsPanel() {
   $('settings').addEventListener('click', (e) => {
     const swatch = e.target.closest('.swt');
     if (swatch) {
-      const st = loadStore();
-      if (swatch.dataset.th) st.theme = swatch.dataset.th;
-      else st.accent = swatch.dataset.acc;
-      saveStore(st);
+      const store = loadStore();
+      if (swatch.dataset.th) store.theme = swatch.dataset.th;
+      else store.accent = swatch.dataset.acc;
+      saveStore(store);
       applyTheme();
       return;
     }
@@ -54,7 +59,8 @@ export function initSettingsPanel() {
     }
     const store = loadStore();
     if (b.id === 'hl-slower' || b.id === 'hl-faster') {
-      store.hlSpeed = Math.round(clamp(hlSpeed() + (b.id === 'hl-faster' ? 0.1 : -0.1), 0.3, 1.5) * 10) / 10;
+      const step = b.id === 'hl-faster' ? SPEED_STEP : -SPEED_STEP;
+      store.hlSpeed = Math.round(clamp(hlSpeed() + step, HL_SPEED_MIN, HL_SPEED_MAX) * 10) / 10;
       saveStore(store);
       paintHl();
       paintSweep(app.session.cur, !!app.session.onTitle && app.session.cur === 0);
@@ -93,7 +99,8 @@ export function initSettingsPanel() {
       return;
     }
     if (b.id === 'rate-down' || b.id === 'rate-up') {
-      store.rate = Math.round(clamp(rateNow() + (b.id === 'rate-up' ? 0.1 : -0.1), 0.7, 1.5) * 10) / 10;
+      const step = b.id === 'rate-up' ? SPEED_STEP : -SPEED_STEP;
+      store.rate = Math.round(clamp(rateNow() + step, RATE_MIN, RATE_MAX) * 10) / 10;
       saveStore(store);
       paintListen();
       if (VOICE.on) speakFrom(app.session.cur); // say the sentence again at the new speed
@@ -124,26 +131,24 @@ const paintSound = () => {
   $('sound-toggle').textContent = soundOn() ? 'Sound on' : 'Sound off';
 };
 export const paintHl = () => {
-  const st = loadStore();
+  const store = loadStore();
   $('parts-set').hidden = !isThread();
-  $('parts-split').setAttribute('aria-pressed', String(st.parts !== false && st.parts !== 'fine'));
-  $('parts-whole').setAttribute('aria-pressed', String(st.parts === false));
-  $('parts-fine').setAttribute('aria-pressed', String(st.parts === 'fine'));
-  $('words-set').hidden = !isThread() || st.parts !== 'fine';
+  $('parts-split').setAttribute('aria-pressed', String(store.parts !== false && store.parts !== 'fine'));
+  $('parts-whole').setAttribute('aria-pressed', String(store.parts === false));
+  $('parts-fine').setAttribute('aria-pressed', String(store.parts === 'fine'));
+  $('words-set').hidden = !isThread() || store.parts !== 'fine';
   $('words-now').textContent = String(fewWords());
   $('words-down').disabled = fewWords() <= FEW_WORDS.min;
   $('words-up').disabled = fewWords() >= FEW_WORDS.max;
-  $('hl-colours').hidden = isThread();
-  /* in the thread the accent marks your place */ $('hl-sweep').setAttribute(
-    'aria-pressed',
-    String(st.sweep2 === true),
-  );
-  $('hl-voice').setAttribute('aria-pressed', String(st.follow !== false));
+  $('hl-colours').hidden = isThread(); // in the thread the accent marks your place
+
+  $('hl-sweep').setAttribute('aria-pressed', String(store.sweep2 === true));
+  $('hl-voice').setAttribute('aria-pressed', String(store.follow !== false));
   $('hl-voice').hidden = $('voice-set').hidden;
   for (const k of ['focus', 'short', 'wide']) $('aid-' + k).setAttribute('aria-pressed', String(aidOn(k)));
-  $('hl-colours').setAttribute('aria-pressed', String(st.colours !== false));
-  const v = hlSpeed();
-  $('hl-speed').textContent = v + '×';
-  $('hl-slower').disabled = v <= 0.3 || st.sweep2 !== true;
-  $('hl-faster').disabled = v >= 1.5 || st.sweep2 !== true;
+  $('hl-colours').setAttribute('aria-pressed', String(store.colours !== false));
+  const speed = hlSpeed();
+  $('hl-speed').textContent = speed + '×';
+  $('hl-slower').disabled = speed <= HL_SPEED_MIN || store.sweep2 !== true;
+  $('hl-faster').disabled = speed >= HL_SPEED_MAX || store.sweep2 !== true;
 };

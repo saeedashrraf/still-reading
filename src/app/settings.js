@@ -5,7 +5,11 @@ import { $, clamp } from './util.js';
 import { loadStore } from './store.js';
 import { cutOptionsFor, fewWordsFrom } from '../reader/settings.js';
 
-export const SIZES = [0.82, 0.92, 1.04, 1.12, 1.19, 1.3, 1.42, 1.56]; // the first two were added later: 'size2' counts from the new start
+export const SIZES = [0.82, 0.92, 1.04, 1.12, 1.19, 1.3, 1.42, 1.56];
+// The stored 'size2' is an index into SIZES. A store may instead hold 'size', which counts from SIZES[SIZE_SHIFT];
+// SIZE_DEFAULT is the 'size' used when neither is stored.
+const SIZE_SHIFT = 2;
+const SIZE_DEFAULT = 2;
 
 export function applyLayout(layout) {
   $('text').classList.toggle('stacked', layout === 'stacked');
@@ -20,13 +24,15 @@ export const aidOn = (k) => {
   return k === 'wide' ? v !== false : v === true;
 };
 export function applyAids() {
-  const r = $('reader');
-  for (const k of ['focus', 'short', 'wide']) r.dataset[k] = aidOn(k) ? '1' : '0';
+  const reader = $('reader');
+  for (const k of ['focus', 'short', 'wide']) reader.dataset[k] = aidOn(k) ? '1' : '0';
 }
 export function applySize() {
-  const st = loadStore();
+  const store = loadStore();
   const k = clamp(
-    Number.isInteger(st.size2) ? st.size2 : (Number.isInteger(st.size) ? st.size : 2) + 2,
+    Number.isInteger(store.size2)
+      ? store.size2
+      : (Number.isInteger(store.size) ? store.size : SIZE_DEFAULT) + SIZE_SHIFT,
     0,
     SIZES.length - 1,
   );
@@ -42,7 +48,7 @@ export const layoutNow = () => {
 }; // __srPlain: tests written for the page layout
 /** How a text is cut into steps. In the thread: long sentences in parts (the start), whole sentences, or a few words at a time. */
 export const cutOptions = () => {
-  const st = loadStore();
-  return cutOptionsFor(layoutNow() === 'thread', st.parts, st.fewWords);
+  const store = loadStore();
+  return cutOptionsFor(layoutNow() === 'thread', store.parts, store.fewWords);
 };
 export const fewWords = () => fewWordsFrom(loadStore().fewWords); // "A few words": at most this many in a step

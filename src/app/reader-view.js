@@ -20,6 +20,13 @@ const SOURCE_NAME = {
   paper: 'Paper',
 };
 const CAPTION_RE = /^((?:Fig(?:ure)?\.?|Table|Tab\.|Algorithm|Listing)\s*\d+)\s*[.:|]\s*/i;
+// chunks in one paragraph past which it is drawn plainly, to keep a wall of text cheap to lay out
+const HUGE_PARAGRAPH = 80;
+// characters a paragraph needs before it opens with small capitals: a short one would look odd
+const OPENING_MIN_CHARS = 170;
+// outside the thread the current chunk is scrolled to this share of the page's height from the top
+// (the article reader uses 0.28)
+const SCROLL_LEAD = 0.26;
 // Sentence text as markup, with the gap an equation left shown as a small tag.
 const sentHTML = (t) => inlineHTML(t).replace(/\[equation\]/g, '<span class="eq">equation</span>');
 
@@ -45,7 +52,10 @@ export function renderText(layout) {
       const deep = (b.level || 2) >= 3;
       app.toc.push({ text: b.text, level: deep ? 3 : 2, first: -1, bi });
       if (!deep) major++;
-      h += `<${deep ? 'h3' : 'h2'} class="sub" data-h="${app.toc.length - 1}"${deep ? '' : ` data-n="${major}"`}${deep || majors < 2 ? '' : ` data-pos="${major} of ${majors}"`}>${inlineHTML(b.text)}</${deep ? 'h3' : 'h2'}>`;
+      const tag = deep ? 'h3' : 'h2';
+      const number = deep ? '' : ` data-n="${major}"`;
+      const position = deep || majors < 2 ? '' : ` data-pos="${major} of ${majors}"`;
+      h += `<${tag} class="sub" data-h="${app.toc.length - 1}"${number}${position}>${inlineHTML(b.text)}</${tag}>`;
       return;
     }
     for (const e of app.toc) if (e.first < 0 && b.chunks && b.chunks.length) e.first = b.chunks[0];
@@ -56,8 +66,9 @@ export function renderText(layout) {
     }
     const cap = b.type === 'p' && b.chunks.length ? CAPTION_RE.exec(app.session.chunks[b.chunks[0]].text) : null;
     const plain = b.type === 'p' && !cap && !abstract;
-    const huge = b.chunks.length > 80; // a wall of text: keep its layout cheap, with no dropped initial and plain line breaking
-    const open = plain && opening && !huge && b.text.length >= 170 && /^["'“‘(]?\p{L}/u.test(b.text);
+    // a wall of text: no dropped initial and plain line breaking
+    const huge = b.chunks.length > HUGE_PARAGRAPH;
+    const open = plain && opening && !huge && b.text.length >= OPENING_MIN_CHARS && /^["'“‘(]?\p{L}/u.test(b.text);
     if (plain) opening = false;
     paraNo++;
     h +=
@@ -131,22 +142,22 @@ export function paintWhere(i) {
 }
 
 export function scrollToCurrent() {
-  const el = isThread() ? cardEl() : app.chunkEls[app.session.cur];
-  if (!el) return;
-  const pr = page.getBoundingClientRect();
-  const er = el.getBoundingClientRect();
+  const current = isThread() ? cardEl() : app.chunkEls[app.session.cur];
+  if (!current) return;
+  const pageBox = page.getBoundingClientRect();
+  const box = current.getBoundingClientRect();
   const thread = isThread();
   // in the thread the card moves down the line, and the page only follows when the card nears the bottom (or has
   // left the top)
   const target = scrollTarget({
     thread,
     scrollTop: page.scrollTop,
-    top: er.top - pr.top,
+    top: box.top - pageBox.top,
     bottom: thread
-      ? (TH.group.length ? TH.group[TH.group.length - 1].getBoundingClientRect().bottom : er.bottom) - pr.top
+      ? (TH.group.length ? TH.group[TH.group.length - 1].getBoundingClientRect().bottom : box.bottom) - pageBox.top
       : 0,
     height: page.clientHeight,
-    lead: 0.26, // outside the thread the sentence goes a quarter down (the article reader: 0.28)
+    lead: SCROLL_LEAD,
   });
   if (target === null) return;
   const topPos = app.session.cur === 0 && (app.session.onTitle || !app.session.title) ? 0 : Math.max(0, target);

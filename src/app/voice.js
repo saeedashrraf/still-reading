@@ -15,18 +15,24 @@ import { spokenShare } from '../reader/voice.js';
  * The highlight follows the voice. Sentences you listen to are not timed: listening says nothing about reading pace. */
 export const VOICE = { tts: null, on: false, token: 0, lined: false };
 const CLAUDE_VOICES = ['buttery', 'airy', 'glassy', 'rounded'];
+export const RATE_MIN = 0.7;
+export const RATE_MAX = 1.5;
+// characters sent to Claude's voice in one line; longer text is cut there
+const MAX_LINE_CHARS = 1900;
+// device voices offered in the list; some devices have hundreds
+const MAX_DEVICE_VOICES = 40;
 const synthOf = () => {
-  const sy = window.__srSpeech || window.speechSynthesis;
-  return sy &&
-    typeof sy.speak === 'function' &&
+  const synth = window.__srSpeech || window.speechSynthesis;
+  return synth &&
+    typeof synth.speak === 'function' &&
     (window.__srSpeech || typeof window.SpeechSynthesisUtterance === 'function')
-    ? sy
+    ? synth
     : null;
 };
 const deviceVoices = () => {
-  const sy = synthOf();
+  const synth = synthOf();
   try {
-    return sy && sy.getVoices ? Array.from(sy.getVoices()) : [];
+    return synth && synth.getVoices ? Array.from(synth.getVoices()) : [];
   } catch (e) {
     return [];
   }
@@ -38,8 +44,8 @@ const speakable = (t) =>
     .replace(/\s+/g, ' ')
     .trim();
 export const rateNow = () => {
-  const r = Number(loadStore().rate);
-  return Number.isFinite(r) ? clamp(r, 0.7, 1.5) : 1;
+  const rate = Number(loadStore().rate);
+  return Number.isFinite(rate) ? clamp(rate, RATE_MIN, RATE_MAX) : 1;
 };
 // which voice: "c:<name>" for one of Claude's, "d:<name>" for one of the device's
 function voiceNow() {
@@ -60,7 +66,7 @@ export function paintListen() {
   const lang = (navigator.language || 'en').slice(0, 2).toLowerCase();
   const dev = deviceVoices()
     .filter((v) => !v.lang || v.lang.toLowerCase().startsWith(lang) || v.lang.toLowerCase().startsWith('en'))
-    .slice(0, 40);
+    .slice(0, MAX_DEVICE_VOICES);
   let h = '';
   if (VOICE.tts) h += CLAUDE_VOICES.map((v) => `<option value="c:${v}">Claude, ${v}</option>`).join('');
   if (synthOf())
@@ -71,8 +77,8 @@ export function paintListen() {
   $('voice').value = now;
   if ($('voice').selectedIndex < 0) $('voice').selectedIndex = 0;
   $('rate-now').textContent = rateNow().toFixed(1).replace(/\.0$/, '') + '×';
-  $('rate-down').disabled = rateNow() <= 0.7;
-  $('rate-up').disabled = rateNow() >= 1.5;
+  $('rate-down').disabled = rateNow() <= RATE_MIN;
+  $('rate-up').disabled = rateNow() >= RATE_MAX;
 }
 // Everything before sentence k has been heard; the highlight moves to k.
 function heardUpTo(k) {
@@ -101,8 +107,8 @@ export function listenStop(note) {
     /* nothing was playing */
   }
   try {
-    const sy = synthOf();
-    if (sy) sy.cancel();
+    const synth = synthOf();
+    if (synth) synth.cancel();
   } catch (e) {
     /* nothing was playing */
   }
@@ -138,8 +144,8 @@ export function speakFrom(i) {
     VOICE.words = false;
     // Claude's voice: a paragraph at a time, one line per sentence, so the highlight can follow
     const idx = [];
-    for (let k = i; k < n && app.session.chunks[k].para === app.session.chunks[i].para && app.session.chunks[k].kind !== 'block'; k++)
-      idx.push(k);
+    const chunks = app.session.chunks;
+    for (let k = i; k < n && chunks[k].para === chunks[i].para && chunks[k].kind !== 'block'; k++) idx.push(k);
     if (!VOICE.lined) {
       VOICE.lined = true;
       try {
@@ -155,16 +161,16 @@ export function speakFrom(i) {
       }
     }
     try {
-      const sy = synthOf();
-      if (sy) sy.cancel();
+      const synth = synthOf();
+      if (synth) synth.cancel();
     } catch (e) {
-      /* fine */
+      /* the device voice was not speaking */
     }
     const lines = lead
-      .map((t, k) => ({ text: t.slice(0, 1900), id: 'lead' + k, voice: which.slice(2) }))
+      .map((t, k) => ({ text: t.slice(0, MAX_LINE_CHARS), id: 'lead' + k, voice: which.slice(2) }))
       .concat(
         idx.map((k) => ({
-          text: speakable(app.session.chunks[k].text).slice(0, 1900),
+          text: speakable(app.session.chunks[k].text).slice(0, MAX_LINE_CHARS),
           id: String(k),
           voice: which.slice(2),
         })),
@@ -194,11 +200,11 @@ export function speakFrom(i) {
     );
     return;
   }
-  const sy = synthOf();
-  if (!sy) return listenStop();
-  const U = window.__srUtterance || window.SpeechSynthesisUtterance;
+  const synth = synthOf();
+  if (!synth) return listenStop();
+  const Utterance = window.__srUtterance || window.SpeechSynthesisUtterance;
   const name = which.slice(2);
-  const v = name ? deviceVoices().find((x) => x.name === name) : null;
+  const voice = name ? deviceVoices().find((x) => x.name === name) : null;
   const texts = lead.concat([speakable(app.session.chunks[i].text)]); // the title or a heading first, then the sentence
   const sayNext = (k) => {
     if (my !== VOICE.token || !VOICE.on) return;
@@ -207,11 +213,11 @@ export function speakFrom(i) {
       setCurrent(0);
       heardUpTo(0);
     }
-    const u = new U(texts[k]);
+    const u = new Utterance(texts[k]);
     u.rate = rate;
-    if (v) {
-      u.voice = v;
-      u.lang = v.lang;
+    if (voice) {
+      u.voice = voice;
+      u.lang = voice.lang;
     }
     if (k === texts.length - 1)
       u.onboundary = (ev) => {
@@ -234,13 +240,13 @@ export function speakFrom(i) {
         listenStop('The device voice stopped.');
     };
     try {
-      sy.speak(u);
+      synth.speak(u);
     } catch (e) {
       listenStop();
     }
   };
   try {
-    sy.cancel();
+    synth.cancel();
   } catch (e) {
     /* nothing was playing */
   }
@@ -279,8 +285,8 @@ export function initVoiceControls() {
     if (VOICE.on) speakFrom(app.session.cur);
   });
   try {
-    const sy = synthOf();
-    if (sy && 'onvoiceschanged' in sy) sy.onvoiceschanged = () => paintListen();
+    const synth = synthOf();
+    if (synth && 'onvoiceschanged' in synth) synth.onvoiceschanged = () => paintListen();
   } catch (e) {
     /* the list stays as it is */
   }

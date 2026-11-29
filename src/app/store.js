@@ -20,8 +20,8 @@ export function initStore() {
     try {
       if (!(window.claude && typeof window.claude.use === 'function')) return;
       const use = (name) => Promise.resolve(window.claude.use(name)).catch(() => null);
-      use('downloads').then((d) => {
-        app.downloads = d || null;
+      use('downloads').then((downloads) => {
+        app.downloads = downloads || null;
         document.documentElement.classList.toggle('has-downloads', !!app.downloads);
       });
       const [db, user] = await Promise.all([use('db'), use('user')]);
@@ -30,7 +30,7 @@ export function initStore() {
       if (!uid) return;
       const state = db.doc('data/users/' + uid + '/state');
       const notes = db.doc('data/users/' + uid + '/notes');
-      const [a, b] = await Promise.all([state.get(), notes.get()]);
+      const [stateSnap, notesSnap] = await Promise.all([state.get(), notes.get()]);
       app.remote = {
         state,
         notes,
@@ -41,19 +41,22 @@ export function initStore() {
       // answers sent from a chat arrive here, live while the page is open
       app.remote.inbox.onSnapshot(
         (snap) => {
-          const d = snap && snap.exists ? snap.data() : null;
+          const inbox = snap && snap.exists ? snap.data() : null;
           app.inboxItems =
-            d && Array.isArray(d.items)
-              ? JSON.parse(JSON.stringify(d.items)).filter((x) => x && typeof x.text === 'string' && x.text.trim())
+            inbox && Array.isArray(inbox.items)
+              ? JSON.parse(JSON.stringify(inbox.items)).filter((x) => x && typeof x.text === 'string' && x.text.trim())
               : [];
           if (app.current === 'home') renderInbox();
         },
         () => {},
       );
-      const r = a.exists ? a.data() : null;
-      if (r && (r.rev || 0) > (app.mem.rev || 0)) {
-        const items = b.exists && b.data() && Array.isArray(b.data().items) ? b.data().items : [];
-        app.mem = JSON.parse(JSON.stringify(Object.assign({}, r, { notes: items })));
+      const saved = stateSnap.exists ? stateSnap.data() : null;
+      if (saved && (saved.rev || 0) > (app.mem.rev || 0)) {
+        const items =
+          notesSnap.exists && notesSnap.data() && Array.isArray(notesSnap.data().items) ? notesSnap.data().items : [];
+
+        app.mem = JSON.parse(JSON.stringify(Object.assign({}, saved, { notes: items })));
+
         saveLocal();
       } else if (app.mem.rev) pushRemote();
       onStoreChanged();

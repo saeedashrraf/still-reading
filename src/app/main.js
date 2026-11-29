@@ -78,10 +78,10 @@ $('paste-start').addEventListener('click', () => {
     $('paste-msg').textContent = 'Paste some text first.';
     return;
   }
-  const r = startSession(text, '', $('ask-toggle').checked, 'paste');
-  if (r.error !== undefined) {
+  const started = startSession(text, '', $('ask-toggle').checked, 'paste');
+  if (started.error !== undefined) {
     $('paste-msg').textContent =
-      `That is ${r.error} ${plural(r.error, 'sentence', 'sentences')}. It needs at least twelve to learn your pace.`;
+      `That is ${started.error} ${plural(started.error, 'sentence', 'sentences')}. It needs at least twelve to learn your pace.`;
   }
 });
 $('next').addEventListener('click', onNext);
@@ -119,6 +119,8 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && app.session && !app.session.done) app.session.away = true;
 });
 
+// ms the window must stay one size before the page is redrawn for it
+const RESIZE_SETTLE_MS = 150;
 let resizeTimer = 0;
 window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
@@ -129,7 +131,7 @@ window.addEventListener('resize', () => {
       placeDot();
       scrollToCurrent();
     }
-  }, 150);
+  }, RESIZE_SETTLE_MS);
 });
 
 renderExample();

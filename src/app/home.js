@@ -3,32 +3,35 @@
 import { $, core, Sample } from './util.js';
 import { legendHTML, mostRushed, renderTrace, sentenceDetail } from './results/trace-chart.js';
 
-/* ---------- the example on the start page ---------- */
 let exampleData = null;
 const sampleChunks = core.segment(Sample.text);
+// the simulated reader: the chunks where its mind was elsewhere, and how it reads (a fixed seed, so the example
+// is the same on every visit)
+const DRIFTS = [
+  [12, 16],
+  [27, 29],
+];
+const SIMULATED_READER = { wpm: 250, sigma: 0.2, offPace: 0.6, offRanges: DRIFTS, seed: 7 };
 function buildExample() {
-  const truth = [
-    [12, 16],
-    [27, 29],
-  ];
-  const sim = core.simulateTimes(sampleChunks, { wpm: 250, sigma: 0.2, offPace: 0.6, offRanges: truth, seed: 7 });
-  const tr = new core.Tracker(sampleChunks);
-  sim.times.forEach((t, i) => tr.record(i, t));
-  const s = tr.summary();
-  exampleData = Object.assign({}, s, { truth, markers: [] });
+  const truth = DRIFTS;
+  const sim = core.simulateTimes(sampleChunks, SIMULATED_READER);
+  const tracker = new core.Tracker(sampleChunks);
+  sim.times.forEach((t, i) => tracker.record(i, t));
+  const summary = tracker.summary();
+  exampleData = Object.assign({}, summary, { truth, markers: [] });
 }
 export function renderExample() {
   if (!exampleData) buildExample();
-  const d = exampleData;
-  const trace = renderTrace($('example-trace'), d, {
+  const example = exampleData;
+  const trace = renderTrace($('example-trace'), example, {
     label: 'Example: a simulated reader. Bars show time per sentence against the usual time.',
     onSelect: (i) => {
-      $('example-detail').innerHTML = sentenceDetail(d, sampleChunks, i, 'this reader');
+      $('example-detail').innerHTML = sentenceDetail(example, sampleChunks, i, 'this reader');
     },
   });
-  $('example-legend').innerHTML = legendHTML(d);
-  const caught = d.truth.filter(([a, b]) => d.runs.some((r) => r.from <= b && r.to >= a)).length;
+  $('example-legend').innerHTML = legendHTML(example);
+  const caught = example.truth.filter(([a, b]) => example.runs.some((r) => r.from <= b && r.to >= a)).length;
   $('example-count').textContent =
-    `This reader is simulated and drifted ${d.truth.length === 2 ? 'twice' : d.truth.length + ' times'}. The timings gave away ${caught} of the ${d.truth.length} lapses.`;
-  trace.select(d.runs.length ? mostRushed(d, d.runs[0]) : 0);
+    `This reader is simulated and drifted ${example.truth.length === 2 ? 'twice' : example.truth.length + ' times'}. The timings gave away ${caught} of the ${example.truth.length} lapses.`;
+  trace.select(example.runs.length ? mostRushed(example, example.runs[0]) : 0);
 }
