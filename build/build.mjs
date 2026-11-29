@@ -1,9 +1,13 @@
-// node build/build.mjs (npm run build): bundles the three programs from their main.js with esbuild and writes
-//   dist/index.html                      the Claude version, one self-contained file, the PDF and diagram
-//                                        libraries copied beside it
-//   extension/article.js, extension/feed.js   the extension's content scripts
-//   dist/still-reading-article.user.js   the article reader for userscript managers: plain ASCII, compact
-//   dist/still-reading-feed.user.js      the feed reader for userscript managers: plain ASCII
+// The build (npm run build): bundles the three programs from their main.js with esbuild and writes
+//   dist/index.html                     the Claude version: one self-contained page (it is published inside Claude
+//                                       as a single document); the PDF and diagram libraries are copied beside it
+//                                       and loaded only when needed
+//   extension/article.js, feed.js       the browser extension's content scripts, as esbuild leaves them
+//   dist/still-reading-article.user.js  the article reader for userscript managers, without the PDF-paper code
+//   dist/still-reading-feed.user.js     the feed reader for userscript managers
+// The userscripts are post-processed into plain ASCII, short lines and one statement per line, with a fixed header
+// and (article) a fixed last line: a userscript manager on Firefox for Android refused anything else. test/bundle
+// checks that form, so change it only together with that test. SR_READABLE=1 skips the article's compaction.
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -14,6 +18,7 @@ const tools = require('./tools.js');
 const { asciiSafe } = require('./ascii-safe.js');
 const esbuild = tools.esbuild();
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+// read and write take paths from the repository root; write also prints the size of what it wrote
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const write = (f, text) => {
   fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
@@ -22,7 +27,12 @@ const write = (f, text) => {
 };
 const version = JSON.parse(read('extension/manifest.json')).version;
 
-/** One program and everything it imports, as one script that runs where it is put (no module loader needed). */
+/**
+ * One program and everything it imports, as one script that runs where it is put (no module loader needed).
+ * @param {string} entry the program's main.js, from the repository root
+ * @param {object[]} [plugins] esbuild plugins, such as the one that leaves out the paper code
+ * @returns {Promise<string>} the script's text
+ */
 async function bundle(entry, plugins = []) {
   const r = await esbuild.build({
     entryPoints: [path.join(root, entry)],
@@ -48,6 +58,8 @@ const APP_STYLES = [
 ];
 {
   let html = read('src/app/index.template.html');
+  // The template holds one marker for the styles and one for the script. A script may not contain a closing script
+  // tag, or the browser would end the script there.
   const put = (marker, body) => {
     if (!html.includes(marker)) throw new Error('missing marker ' + marker);
     if (/<\/script/i.test(body) && marker !== '/*__CSS__*/') {
@@ -70,6 +82,7 @@ const APP_STYLES = [
 }
 
 /* ---------- the extension's content scripts ---------- */
+// The bundles as they are, with one line on top saying they are built and from what.
 const built = (from) =>
   `// Built by build/build.mjs from ${from}. Do not edit: change the source and run npm run build.\n`;
 const feed = await bundle('src/feed/main.js');
@@ -78,10 +91,13 @@ write('extension/feed.js', built('src/feed/main.js') + feed);
 write('extension/article.js', built('src/article/main.js') + article);
 
 /* ---------- the userscripts ---------- */
+// The ==UserScript== block a userscript manager reads: one "// @key value" line for each pair.
 const header = (lines) =>
   ['// ==UserScript==', ...lines.map(([k, v]) => ('// @' + k.padEnd(13) + v).trimEnd()), '// ==/UserScript=='].join(
     '\n',
   ) + '\n';
+// What both userscripts ask of the manager: its request and storage functions (in both the GM. and the older GM_
+// spelling), the one address they talk to, and to run in the page's content once it has loaded, not in frames.
 const COMMON = [
   ['grant', 'GM.xmlHttpRequest'],
   ['grant', 'GM.getValue'],
@@ -93,7 +109,9 @@ const COMMON = [
   ['run-at', 'document-idle'],
   ['noframes', ''],
 ];
+// The X addresses: the feed reader runs there, and the article reader stays away from them.
 const FEED_SITES = ['https://x.com/*', 'https://twitter.com/*', 'https://mobile.twitter.com/*'];
+// The last guard on a userscript: it must be plain ASCII and must parse, or the build stops.
 const plainAscii = (out, name) => {
   if (/[^\x09\x0A\x20-\x7E]/.test(out)) throw new Error('the ' + name + ' userscript must be plain ASCII');
   new Function(out); // it must parse
@@ -134,7 +152,12 @@ const noPaperPlugin = {
   },
 };
 
-/** Shorter names and no comments, but still one statement to a line: no very long lines, no text across lines. */
+/**
+ * Shorter names and no comments, but still one statement to a line: no very long lines, no text across lines.
+ * Whitespace-minified code (everything on a few huge lines) is what the userscript manager refused.
+ * @param {string} body the plain-ASCII article bundle
+ * @returns {string}
+ */
 function compact(body) {
   const acorn = tools.acorn();
   body = esbuild.transformSync(body, {
@@ -159,8 +182,8 @@ function compact(body) {
     at += line.length + 1;
   }
   body = lines.join('\n');
-  // No line longer than those of the versions that installed without trouble: a long one is broken after a comma,
-  // which is always safe.
+  // No line longer than those of the versions that installed without trouble (520 characters): a long one is
+  // broken after a comma, which is always safe.
   for (let pass = 0; pass < 6; pass++) {
     const commas = [];
     const cuts = [];
@@ -199,7 +222,8 @@ function compact(body) {
     ...[...FEED_SITES, 'https://*.facebook.com/*', 'https://claude.ai/*'].map((m) => ['exclude', m]),
     ...COMMON,
   ]);
-  // Plain ASCII only, and compact: about the size of the versions that installed without trouble.
+  // Plain ASCII only, and compact: about the size of the versions that installed without trouble. The fixed last
+  // line with the version is part of that proven form.
   let body = asciiSafe(await bundle('src/article/main.js', [noPaperPlugin]));
   if (!paperSwapped) throw new Error('the article build no longer imports src/core/paper.js: the paper code is in it');
   if (!process.env.SR_READABLE) body = compact(body);
