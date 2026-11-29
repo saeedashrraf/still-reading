@@ -1,4 +1,4 @@
-// Structure check: line length, file length and the layer rules of docs/REFACTOR_PLAN.md.
+// Structure check: line length, file length and the layer rules of docs/ARCHITECTURE.md.
 // Run: node scripts/check.js [--all]   (--all lists every long line instead of a summary)
 'use strict';
 const fs = require('node:fs');
@@ -10,6 +10,8 @@ const SKIP = [path.join('test', 'fixtures')];
 const EXT = /\.(js|mjs|cjs|css|html)$/;
 const MAX_LINE = 120;
 const MAX_FILE = 300;
+// a string, template or regular expression this long cannot sensibly be broken
+const UNWRAPPABLE = 60;
 const LAYERS = ['core', 'reader', 'app', 'article', 'feed'];
 // which layers each layer may import from (its own folder is always allowed)
 const ALLOWED = {
@@ -29,6 +31,23 @@ function files(dir) {
     if (e.isDirectory()) return files(rel);
     return EXT.test(e.name) ? [rel] : [];
   });
+}
+
+/**
+ * True for a long line that wrapping would not make easier to read: page text in the HTML template, a style rule,
+ * a data: URL, or a line whose length comes from one string, template or regular expression rather than from code.
+ * Such a line may run past MAX_LINE, and so may any line inside a template that spans several lines (the caller
+ * tracks those); everything else has to fit.
+ */
+function cannotWrap(rel, line) {
+  if (/\.(html|css)$/.test(rel)) return true;
+  if (/data:[a-z]+\/[a-z0-9.+-]+[;,]/i.test(line)) return true;
+  if (/^\s*(\/\/|\*|\/\*)/.test(line) && /https?:\/\//.test(line)) return true;
+  // what is left of the line once its longest quoted or slashed run is taken out
+  const runs = line.match(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`?|\/(?:[^/\\\n]|\\.)+\/[a-z]*/g) || [];
+  const longest = runs.reduce((a, b) => (b.length > a.length ? b : a), '');
+  if (longest.length >= UNWRAPPABLE && line.length - longest.length <= MAX_LINE) return true;
+  return false;
 }
 
 /** The layer a file under src/ belongs to, or null. */
@@ -52,8 +71,12 @@ for (const rel of DIRS.flatMap(files)) {
   const text = fs.readFileSync(path.join(root, rel), 'utf8');
   const lines = text.replace(/\n$/, '').split('\n');
   const long = [];
+  let inTemplate = false; // inside a template that runs over several lines: page text or style rules, not code
   lines.forEach((l, i) => {
-    if (l.length > MAX_LINE && !/data:[a-z]+\/[a-z0-9.+-]+[;,]/i.test(l)) long.push({ n: i + 1, len: l.length });
+    const startsInside = inTemplate;
+    if (((l.match(/(?<!\\)`/g) || []).length & 1) === 1) inTemplate = !inTemplate;
+    if (l.length > MAX_LINE && !startsInside && !inTemplate && !cannotWrap(rel, l))
+      long.push({ n: i + 1, len: l.length });
   });
   const tooLong = lines.length > MAX_FILE;
   if (long.length || tooLong) report.push({ rel, lines: lines.length, long });
