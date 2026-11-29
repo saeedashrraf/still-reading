@@ -152,6 +152,15 @@ const noPaperPlugin = {
   },
 };
 
+// Line length in the article userscript, in characters. USERSCRIPT_MAX_LINE is the longest line it may keep: the
+// versions that installed had none longer. A longer line is broken after the comma nearest COMMA_AIM characters
+// in, never within COMMA_MARGIN of either end of the line; at most COMPACT_PASSES rounds, since one round may leave
+// a line that still needs breaking.
+const USERSCRIPT_MAX_LINE = 520;
+const COMMA_AIM = 420;
+const COMMA_MARGIN = 40;
+const COMPACT_PASSES = 6;
+
 /**
  * Shorter names and no comments, but still one statement to a line: no very long lines, no text across lines.
  * Whitespace-minified code (everything on a few huge lines) is what the userscript manager refused.
@@ -182,18 +191,17 @@ function compact(body) {
     at += line.length + 1;
   }
   body = lines.join('\n');
-  // No line longer than those of the versions that installed without trouble (520 characters): a long one is
-  // broken after a comma, which is always safe.
-  for (let pass = 0; pass < 6; pass++) {
+  // No line longer than USERSCRIPT_MAX_LINE characters: a long one is broken after a comma, which is always safe.
+  for (let pass = 0; pass < COMPACT_PASSES; pass++) {
     const commas = [];
     const cuts = [];
     for (const t of acorn.tokenizer(body, { ecmaVersion: 'latest' })) if (t.type.label === ',') commas.push(t.end);
     let from = 0;
     for (const line of body.split('\n')) {
-      if (line.length > 520) {
-        const want = from + 420;
+      if (line.length > USERSCRIPT_MAX_LINE) {
+        const want = from + COMMA_AIM;
         const c = commas
-          .filter((p) => p > from + 40 && p < from + line.length - 40)
+          .filter((p) => p > from + COMMA_MARGIN && p < from + line.length - COMMA_MARGIN)
           .sort((x, y) => Math.abs(x - want) - Math.abs(y - want))[0];
         if (c !== undefined) cuts.push(c);
       }
