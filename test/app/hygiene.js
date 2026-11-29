@@ -61,7 +61,7 @@ module.exports = async ({ browser }) => {
   await shot(page, '23-results-dark.png');
   await ctx.close();
 
-  const css = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'app', 'styles', 'style.css'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'app', 'styles', 'tokens.css'), 'utf8');
   const block = (re) => {
     const out = {};
     const m = css.match(re);

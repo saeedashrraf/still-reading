@@ -41,7 +41,7 @@ async function bundle(entry, plugins = []) {
 // The page's stylesheet: these files in src/app/styles/, joined in this order. Order matters: later rules override
 // earlier ones for the same elements, so a file's place in this list is part of how the page looks.
 const APP_STYLES = [
-  'style.css', 'themes.css', 'base.css', 'ask.css', 'trace.css', 'reader-controls.css', 'reader-progress.css',
+  'tokens.css', 'themes.css', 'base.css', 'ask.css', 'trace.css', 'reader-controls.css', 'reader-progress.css',
   'page.css', 'page-blocks.css', 'highlight.css', 'thread.css', 'thread-rows.css', 'reader-extras.css',
   'sheets.css', 'figure-sheet.css', 'figure.css', 'notes-profile.css', 'replay-quiz.css', 'paste.css',
   'results.css', 'sheet-cards.css', 'sheet-choices.css', 'panels.css', 'screens.css', 'swatches.css',
