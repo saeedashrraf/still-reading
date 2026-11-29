@@ -130,7 +130,7 @@ export function paintPanel() {
     sel.addEventListener('change', () => {
       if (state.speaking) listenStop();
       voice.name = sel.value;
-      if (state.S) state.S.voiceWords = false;
+      if (state.session) state.session.voiceWords = false;
       saveVoice();
       sample();
     });
@@ -262,5 +262,5 @@ export function togglePanel(want) {
   if (show) paintPanel();
   panel.hidden = !show;
   aaTab.setAttribute('aria-expanded', String(show));
-  if (!show && state.S) scrollToCur();
+  if (!show && state.session) scrollToCur();
 }

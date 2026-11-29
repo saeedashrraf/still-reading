@@ -42,7 +42,7 @@ export function videoFigure(b) {
     v.src = b.src;
     v.addEventListener('play', () => {
       if (state.speaking) listenStop();
-      if (state.S) state.S.away = true;
+      if (state.session) state.session.away = true;
     }); // watching is not reading: this sentence is not timed
     f.appendChild(v);
   } else {

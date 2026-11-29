@@ -56,7 +56,9 @@ export const sample = () => {
     synth().cancel();
     const U = Utter();
     const u = new U(
-      state.S.cur < 0 ? state.S.a.title : state.S.chunks[state.S.cur].text.split(/\s+/).slice(0, 14).join(' '),
+      state.session.cur < 0
+        ? state.session.a.title
+        : state.session.chunks[state.session.cur].text.split(/\s+/).slice(0, 14).join(' '),
     );
     dress(u);
     synth().speak(u);
@@ -70,38 +72,38 @@ export function watchVoices() {
     const sy = synth();
     if (sy && sy.addEventListener)
       sy.addEventListener('voiceschanged', () => {
-        if (state.S && !panel.hidden) paintPanel();
+        if (state.session && !panel.hidden) paintPanel();
       });
   } catch (e) {
     /* the list stays as it is */
   }
 }
 function speakFrom(i) {
-  if (!state.speaking || !state.S) return;
-  if (i >= state.S.chunks.length) {
+  if (!state.speaking || !state.session) return;
+  if (i >= state.session.chunks.length) {
     listenStop();
     return;
   }
-  if (i !== state.S.cur) {
-    if (state.S.cur >= 0 && !state.S.timed.has(state.S.cur)) {
-      state.S.timed.add(state.S.cur);
-      state.S.tracker.record(state.S.cur, 0, 'skip');
+  if (i !== state.session.cur) {
+    if (state.session.cur >= 0 && !state.session.timed.has(state.session.cur)) {
+      state.session.timed.add(state.session.cur);
+      state.session.tracker.record(state.session.cur, 0, 'skip');
     }
     setCur(i);
   } // heard, not timed
   const U = Utter();
-  const u = new U(i < 0 ? state.S.a.title : state.S.chunks[i].text);
+  const u = new U(i < 0 ? state.session.a.title : state.session.chunks[i].text);
   const lang = document.documentElement.lang;
   if (lang) u.lang = lang;
   dress(u);
   const job = ++voiceJob;
   if (i >= 0)
     u.onboundary = (ev) => {
-      if (!state.speaking || job !== voiceJob || !state.S || voice.follow === false) return;
-      const share = spokenShare(ev, state.S.chunks[i].text.length); // null: not a word boundary
+      if (!state.speaking || job !== voiceJob || !state.session || voice.follow === false) return;
+      const share = spokenShare(ev, state.session.chunks[i].text.length); // null: not a word boundary
       if (share === null) return;
-      if (!state.S.voiceWords) {
-        state.S.voiceWords = true;
+      if (!state.session.voiceWords) {
+        state.session.voiceWords = true;
         paint();
       } // this voice reports its words: follow them instead of a timer
       voiceFill(i, share);
@@ -126,20 +128,20 @@ export function listenStop() {
   } catch (e) {
     /* nothing to stop */
   }
-  if (state.S) {
-    state.S.t0 = now();
-    if (state.S.cur >= 0 && !state.S.timed.has(state.S.cur)) {
-      state.S.timed.add(state.S.cur);
-      state.S.tracker.record(state.S.cur, 0, 'skip');
+  if (state.session) {
+    state.session.t0 = now();
+    if (state.session.cur >= 0 && !state.session.timed.has(state.session.cur)) {
+      state.session.timed.add(state.session.cur);
+      state.session.tracker.record(state.session.cur, 0, 'skip');
     }
     paint();
   }
 }
 export function listenToggle() {
-  if (!state.S || !canSpeak || !sheetEl.hidden) return;
+  if (!state.session || !canSpeak || !sheetEl.hidden) return;
   if (state.speaking) return listenStop();
   state.speaking = true;
-  state.S.paintKey = '';
+  state.session.paintKey = '';
   paint();
-  speakFrom(state.S.cur);
+  speakFrom(state.session.cur);
 }

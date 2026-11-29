@@ -1,7 +1,7 @@
 /* The page the reader draws: its elements inside a shadow root (made once by makePage(), only on pages where the
  * reader runs), the article built into them (build(), which also makes the session object), paint(), which shows
  * where you are, and scrolling the current sentence into view. */
-import C from '../core/index.js';
+import core from '../core/index.js';
 import { scrollTarget } from '../reader/thread.js';
 import { openHelp } from './help.js';
 import { HUES, paintWords } from './highlight.js';
@@ -66,7 +66,7 @@ export function build(a) {
     const pi = paras.length;
     const mine = [];
     if (b.type === 'pre') {
-      const m = C.measure(b.text);
+      const m = core.measure(b.text);
       const sp = el('span', 'chunk p0', b.text);
       chunks.push({
         i: chunks.length,
@@ -81,7 +81,7 @@ export function build(a) {
       mine.push(chunks.length - 1);
       p.appendChild(sp);
     } else {
-      const steps = C.parse(
+      const steps = core.parse(
         b.text.replace(/^[#>|`\-*\d.\s]+(?=\S)/, (m) => (/^[#>|`\-*]/.test(m) ? '' : m)),
         cutOptions(),
       ).chunks;
@@ -135,7 +135,7 @@ export function build(a) {
     hue: -1,
     marks: new Set(),
     drifted: 0,
-    tracker: new C.Tracker(chunks),
+    tracker: new core.Tracker(chunks),
     cur: -1,
     t0: now(),
     began: now(),
@@ -147,41 +147,42 @@ export function build(a) {
   };
 }
 export function paint() {
-  state.S.h1.classList.toggle('is-current', state.S.cur < 0);
+  state.session.h1.classList.toggle('is-current', state.session.cur < 0);
   paintWords();
-  root.style.setProperty('--hl', voice.colours !== false ? HUES[state.S.hue] : HUES[0]);
-  state.S.chunks.forEach((c) => {
-    c.el.classList.toggle('is-current', c.i === state.S.cur);
-    c.el.classList.toggle('is-read', c.i < state.S.cur);
-    c.el.classList.toggle('is-marked', state.S.marks.has(c.i));
+  root.style.setProperty('--hl', voice.colours !== false ? HUES[state.session.hue] : HUES[0]);
+  state.session.chunks.forEach((c) => {
+    c.el.classList.toggle('is-current', c.i === state.session.cur);
+    c.el.classList.toggle('is-read', c.i < state.session.cur);
+    c.el.classList.toggle('is-marked', state.session.marks.has(c.i));
   });
-  tocTab.hidden = !state.S.heads.length;
+  tocTab.hidden = !state.session.heads.length;
   listenTab.hidden = !canSpeak;
   listenTab.textContent = state.speaking ? 'Pause' : 'Listen';
-  const pi = state.S.cur < 0 ? -1 : state.S.chunks[state.S.cur].para;
-  state.S.paras.forEach((p, i) => p.el.classList.toggle('is-lit', i === pi));
-  const onTitle = state.S.cur < 0,
-    n = state.S.chunks.length;
+  const pi = state.session.cur < 0 ? -1 : state.session.chunks[state.session.cur].para;
+  state.session.paras.forEach((p, i) => p.el.classList.toggle('is-lit', i === pi));
+  const onTitle = state.session.cur < 0,
+    n = state.session.chunks.length;
   place.textContent = isThread()
-    ? (onTitle ? 'Title ' : state.S.cur + 1 + ' / ' + n + ' ') + timeLeft()
+    ? (onTitle ? 'Title ' : state.session.cur + 1 + ' / ' + n + ' ') + timeLeft()
     : onTitle
       ? 'Title · ' + n + ' sentences'
-      : state.S.cur + 1 + ' of ' + n;
+      : state.session.cur + 1 + ' of ' + n;
   paintThread();
-  thread.style.height = (state.S.cur < 0 ? 0 : ((state.S.cur + 1) / state.S.chunks.length) * 100) + '%';
-  backBtn.disabled = state.S.cur < 0;
-  nextBtn.textContent = state.S.cur >= state.S.chunks.length - 1 ? 'Finish' : 'Next';
+  thread.style.height =
+    (state.session.cur < 0 ? 0 : ((state.session.cur + 1) / state.session.chunks.length) * 100) + '%';
+  backBtn.disabled = state.session.cur < 0;
+  nextBtn.textContent = state.session.cur >= state.session.chunks.length - 1 ? 'Finish' : 'Next';
 }
 export function scrollToCur() {
-  if (!state.S) return;
-  if (state.S.cur < 0) {
+  if (!state.session) return;
+  if (state.session.cur < 0) {
     page.scrollTop = 0;
     return;
   }
-  const r = (isThread() ? cardEl() : state.S.chunks[state.S.cur].el).getBoundingClientRect(),
+  const r = (isThread() ? cardEl() : state.session.chunks[state.session.cur].el).getBoundingClientRect(),
     pr = page.getBoundingClientRect();
   const thread = isThread(),
-    g = state.S.th.group;
+    g = state.session.th.group;
   // in the thread the card moves down the line, and the page only follows when the card nears the bottom (or has
   // left the top)
   const top = scrollTarget({

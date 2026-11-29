@@ -24,7 +24,7 @@ export function openSheet(title, body, parts) {
 export function closeSheet() {
   sheetEl.hidden = true;
   sheetEl.textContent = '';
-  if (state.S) state.S.t0 = now();
+  if (state.session) state.session.t0 = now();
   page.focus({ preventScroll: true });
 }
 export const acts = (...b) => {
@@ -33,7 +33,7 @@ export const acts = (...b) => {
   return d;
 };
 function goBack(resume) {
-  const t = state.S.tracker.rewindTarget(resume - 1);
+  const t = state.session.tracker.rewindTarget(resume - 1);
   const target = t === null ? Math.max(0, resume - 3) : t;
   openSheet(
     'Go back to where you lost it?',
@@ -60,23 +60,23 @@ function goBack(resume) {
   );
 }
 export function drifted() {
-  if (!state.S || state.S.cur < 0) return;
+  if (!state.session || state.session.cur < 0) return;
   if (state.speaking) listenStop();
-  state.S.drifted++;
-  state.S.lastAsk = state.S.cur;
-  goBack(state.S.cur);
+  state.session.drifted++;
+  state.session.lastAsk = state.session.cur;
+  goBack(state.session.cur);
 }
 export function openToc() {
-  if (!state.S) return;
+  if (!state.session) return;
   if (state.speaking) listenStop();
   const list = el('div', 'toc');
-  const here = state.S.heads.filter((h) => h.at <= state.S.cur).pop();
-  const top = btn('', state.S.a.title, () => {
+  const here = state.session.heads.filter((h) => h.at <= state.session.cur).pop();
+  const top = btn('', state.session.a.title, () => {
     closeSheet();
     jumpTo(-1);
   });
   list.appendChild(top);
-  for (const h of state.S.heads) {
+  for (const h of state.session.heads) {
     const b = btn('', h.text, () => {
       closeSheet();
       jumpTo(h.at);
@@ -88,9 +88,9 @@ export function openToc() {
   openSheet('Contents', '', [list, acts(btn('btn', 'Back to the text', closeSheet))]);
 }
 export function ask() {
-  state.S.asked++;
-  state.S.lastAsk = state.S.cur;
-  const resume = state.S.cur;
+  state.session.asked++;
+  state.session.lastAsk = state.session.cur;
+  const resume = state.session.cur;
   openSheet('Just now, where was your mind?', '', [
     acts(
       (() => {
@@ -109,12 +109,12 @@ export function ask() {
   ]);
 }
 export function finish() {
-  state.S.done = true;
-  const s = state.S.tracker.summary ? state.S.tracker.summary() : null;
+  state.session.done = true;
+  const s = state.session.tracker.summary ? state.session.tracker.summary() : null;
   const st = s && s.state ? s.state : [];
   const on = st.filter((x) => x === 'on').length,
     off = st.filter((x) => x === 'off').length;
-  const secs = Math.round((now() - state.S.began) / 1000);
+  const secs = Math.round((now() - state.session.began) / 1000);
   const line =
     on + off
       ? 'Your pace followed the text for ' + on + ' of ' + (on + off) + ' timed sentences.'
@@ -123,14 +123,14 @@ export function finish() {
     'You reached the end.',
     line +
       ' ' +
-      state.S.chunks.length +
+      state.session.chunks.length +
       ' sentences in ' +
       Math.floor(secs / 60) +
       ':' +
       String(secs % 60).padStart(2, '0') +
       '. The page asked ' +
-      state.S.asked +
-      (state.S.asked === 1 ? ' time.' : ' times.') +
+      state.session.asked +
+      (state.session.asked === 1 ? ' time.' : ' times.') +
       ' This is a guess from timing alone.',
     (() => {
       const parts = [];
@@ -147,14 +147,14 @@ export function finish() {
           ),
         );
       }
-      const marked = [...state.S.marks].sort((x, y) => x - y).map((i) => state.S.chunks[i].text);
+      const marked = [...state.session.marks].sort((x, y) => x - y).map((i) => state.session.chunks[i].text);
       if (marked.length) {
         parts.push(el('p', '', 'Marked sentences (' + marked.length + '):'));
         marked.forEach((m) => parts.push(el('p', 'ans', m)));
         const cp = btn('btn', 'Copy marked sentences', () => {
           try {
             navigator.clipboard
-              .writeText(state.S.a.title + '\n' + location.href + '\n\n' + marked.map((m) => '- ' + m).join('\n'))
+              .writeText(state.session.a.title + '\n' + location.href + '\n\n' + marked.map((m) => '- ' + m).join('\n'))
               .then(
                 () => {
                   cp.textContent = 'Copied';

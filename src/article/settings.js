@@ -86,9 +86,9 @@ export function loadSettings() {
   }
 }
 export const afterSettings = () => {
-  if (state.S) {
-    if (state.S.cutKey !== JSON.stringify(cutOptions())) recut();
-    state.S.paintKey = '';
+  if (state.session) {
+    if (state.session.cutKey !== JSON.stringify(cutOptions())) recut();
+    state.session.paintKey = '';
     paint();
     scrollToCur();
   }

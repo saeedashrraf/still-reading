@@ -6,7 +6,7 @@
 // This file is the start-up and the wiring: the checks that decide whether to run on this page, the Read button,
 // opening and closing, the keys, and the test hook window.__srArticle. The bundle runs in strict mode.
 'use strict';
-import C from '../core/index.js';
+import core from '../core/index.js';
 import { extract, longEnough } from './extract.js';
 import { jump, step } from './session.js';
 import { applySettings, loadSettings, voice } from './settings.js';
@@ -56,7 +56,7 @@ export function open() {
   state.art = extract();
   if (!longEnough(state.art)) return false;
   applySettings(); // the layout decides how long a sentence may be
-  state.S = build(state.art);
+  state.session = build(state.art);
   hold();
   applySettings();
   togglePanel(false);
@@ -73,7 +73,7 @@ export function close() {
   state.askJob++;
   root.hidden = true;
   sheetEl.hidden = true;
-  state.S = null;
+  state.session = null;
   release();
   offer();
 }
@@ -101,7 +101,7 @@ function mount() {
 }
 function start() {
   if (window.top !== window.self || window.__srArticle) return;
-  if (!C) return;
+  if (!core) return;
   if (/(^|\.)(x\.com|twitter\.com|facebook\.com|claude\.ai)$/.test(location.hostname)) return;
 
   makePage();
@@ -128,7 +128,7 @@ function start() {
     }
   });
   document.addEventListener('visibilitychange', () => {
-    if (state.S && document.hidden) state.S.away = true;
+    if (state.session && document.hidden) state.session.away = true;
   });
   mount();
   setTimeout(offer, 1500); // pages that fill in their text a moment after loading
@@ -144,30 +144,30 @@ function start() {
     listenToggle,
     voice: () => voice,
     state: () =>
-      state.S
+      state.session
         ? {
             open: !root.hidden,
-            cur: state.S.cur,
-            n: state.S.chunks.length,
-            paras: state.S.paras.length,
-            asked: state.S.asked,
+            cur: state.session.cur,
+            n: state.session.chunks.length,
+            paras: state.session.paras.length,
+            asked: state.session.asked,
             sheet: !sheetEl.hidden,
-            done: state.S.done,
+            done: state.session.done,
             clicks: state.clicks,
             sound: state.sound,
-            hue: state.S.hue,
+            hue: state.session.hue,
             layout: root.dataset.layout,
             theme: root.dataset.th,
             accent: root.dataset.acc,
-            grp: state.S.th.group.length,
+            grp: state.session.th.group.length,
             settings: Object.assign({}, voice),
-            sent: state.S.sent || 0,
-            title: state.S.a.title,
+            sent: state.session.sent || 0,
+            title: state.session.a.title,
             speaking: state.speaking,
-            marks: state.S.marks.size,
-            heads: state.S.heads.length,
-            drifted: state.S.drifted,
-            answered: state.S.answered || 0,
+            marks: state.session.marks.size,
+            heads: state.session.heads.length,
+            drifted: state.session.drifted,
+            answered: state.session.answered || 0,
           }
         : { open: false, offered: !launch.hidden, clicks: state.clicks },
   };

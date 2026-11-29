@@ -15,25 +15,33 @@ export function paintWords() {
   // how the lit sentence is painted: still; a timed sweep; or, while listening, following the voice
   const follow = state.speaking && voice.follow !== false;
   const mode =
-    state.S.cur < 0 ? '' : follow ? (state.S.voiceWords ? 'voice' : 'timed') : voice.sweep === true ? 'sweep' : '';
-  const key = [state.S.cur, mode, hlSpeed(), voice.rate || 1].join('|');
-  if (key !== state.S.paintKey) {
-    if (state.S.cur !== state.S.painted) state.S.hue = (state.S.hue + 1) % HUES.length;
-    for (const k of new Set([state.S.painted, state.S.cur])) {
-      const o = state.S.chunks[k];
+    state.session.cur < 0
+      ? ''
+      : follow
+        ? state.session.voiceWords
+          ? 'voice'
+          : 'timed'
+        : voice.sweep === true
+          ? 'sweep'
+          : '';
+  const key = [state.session.cur, mode, hlSpeed(), voice.rate || 1].join('|');
+  if (key !== state.session.paintKey) {
+    if (state.session.cur !== state.session.painted) state.session.hue = (state.session.hue + 1) % HUES.length;
+    for (const k of new Set([state.session.painted, state.session.cur])) {
+      const o = state.session.chunks[k];
       if (o) {
         if (o.el.firstElementChild) o.el.textContent = o.text;
         o.el.classList.remove('sweep', 'voiced');
       }
     }
-    const c = state.S.cur >= 0 ? state.S.chunks[state.S.cur] : null;
+    const c = state.session.cur >= 0 ? state.session.chunks[state.session.cur] : null;
     const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (c && c.kind === 'text' && mode && !(mode !== 'voice' && calm)) {
       const ws = c.text.split(' ');
       c.el.textContent = '';
       // at reading pace: your own measured pace once there is one, the voice's pace while listening; longer words take
       // longer
-      const wpm = measuredWpm(state.S.tracker, 230);
+      const wpm = measuredWpm(state.session.tracker, 230);
       const gap = follow ? voiceMsPerWord(voice.rate || 1) : 60000 / (wpm * hlSpeed()),
         total = c.text.length + 1;
       const slots =
@@ -55,17 +63,17 @@ export function paintWords() {
       });
       c.el.classList.add(mode === 'voice' ? 'voiced' : 'sweep');
     }
-    state.S.painted = state.S.cur;
-    state.S.paintKey = key;
+    state.session.painted = state.session.cur;
+    state.session.paintKey = key;
   }
 }
 /** While listening: the words of step i the voice has said so far (share: how far through its text it is). */
 export function voiceFill(i, share) {
-  const ws = [...state.S.chunks[i].el.querySelectorAll('.w')];
+  const ws = [...state.session.chunks[i].el.querySelectorAll('.w')];
   const said = saidWords(
     ws.map((w) => w.textContent.length),
     share,
-    state.S.chunks[i].text.length,
+    state.session.chunks[i].text.length,
   );
   ws.forEach((w, k) => w.classList.toggle('said', said[k]));
 }
