@@ -1,4 +1,5 @@
-// The profile on the start page, and a second text predicted at the reader's own pace.
+// The profile on the start page after one reading, and a second reading of the sample text predicted at this
+// reader's own pace. Last file on the page home.js opened; closes it.
 'use strict';
 const { viewOf, tick, text } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
@@ -25,7 +26,7 @@ module.exports = async (env, shared) => {
     "second session should predict at the reader's own pace",
   );
   for (let i = 0; i < 3; i++) {
-    await tick(page, 3000);
+    await tick(page, 3000); // three steady seconds per sentence
     await page.click('#next');
   }
   await page.click('#stop');

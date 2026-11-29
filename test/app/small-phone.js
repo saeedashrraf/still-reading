@@ -1,11 +1,11 @@
-// Robustness: the smallest phone, where nothing overflows and every control is on screen.
+// The smallest phone (320 by 568): nothing overflows and every reader control is on screen, big enough to tap and
+// clear of the others. A fresh page with the stand-in platform on the sample text.
 'use strict';
 const { shot, noOverflow, viewOf, tick, newPage } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async ({ browser }) => {
   console.log('C: robustness');
-  // smallest phone: nothing overflows, every control is on screen
   const { ctx, page } = await newPage(browser, { width: 320, height: 568, platform: true });
   await noOverflow(page, '320px home');
   await page.click('#start-sample');

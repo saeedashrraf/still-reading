@@ -1,4 +1,6 @@
-// The thread layout: a long sentence cut where a clause ends.
+// The thread layout with long sentences: a long sentence cut where a clause ends and shown as parts of one card,
+// Keep whole, the panel for the paragraph you are in, and A few words with Fewer and More.
+// A fresh phone page on a pasted council text, in the default layout (plain: false).
 'use strict';
 const { file, shot, viewOf, newPage } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
@@ -24,6 +26,7 @@ module.exports = async ({ browser }) => {
   await page.fill('#paste-text', TEXT);
   await page.tap('#paste-start');
   await page.waitForTimeout(300);
+  // no probe before chunk 9999, so no question interrupts the layout checks below
   await page.evaluate(() => {
     window.__sr.session.nextControl = 9999;
   });
@@ -36,6 +39,7 @@ module.exports = async ({ browser }) => {
       parts.every((p) => Number(p.split(':')[0]) <= 30),
     'a 50-word and a 34-word sentence should each be cut into two parts at a clause break: ' + JSON.stringify(parts),
   );
+  // step on, six seconds a step, until the card holds a sentence in parts
   for (let k = 0; k < 10 && !(await page.evaluate(() => !!document.querySelector('.chunk.grp.is-current'))); k++) {
     await page.evaluate(() => {
       window.__t += 6000;
@@ -132,6 +136,7 @@ module.exports = async ({ browser }) => {
   await page.waitForTimeout(150);
   if ((await viewOf(page)) === 'results')
     await page.evaluate(() => document.getElementById('res-again') && document.getElementById('res-again').click());
+  // a fresh load of the page, so the text is cut again with the choice just remembered
   await page.goto(file);
   await page.waitForTimeout(200);
   await page.tap('#open-paste');
@@ -150,7 +155,7 @@ module.exports = async ({ browser }) => {
   );
   // the paragraph you are in sits on its own panel, between the page and the card
   await page.tap('#next');
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(700); // the card and the panel move with a transition
   await page.tap('#next');
   await page.waitForTimeout(700);
   const pp = await page.evaluate(() => {

@@ -1,4 +1,5 @@
-// No voice in this view.
+// No voice in this view: no Listen button, and the settings point to the phone's own reading aloud.
+// The page's speechSynthesis is removed and nothing else stands in.
 'use strict';
 const { opener, st } = require('../helpers/app-voice.js');
 const { check } = require('../helpers/checks.js');

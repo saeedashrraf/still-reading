@@ -1,10 +1,11 @@
-// The Claude version: a walk-through of the built page (dist/index.html) in headless Chrome. Run after building.
-//   phone, no Claude: start page, reading, settings, the drift question, results, notes, replay, profile
-//   phone, Claude + database + downloads mocked: ask with a time budget, Help, notes, memory check, follow-up,
-//     profile, a second device, the chat bridge, figures and diagrams, shortening, deleting
-//   robustness: tiny phone, desktop keyboard and wheel, reduced motion, storage failure, odd and hostile input
-//   page hygiene, reading aloud, and the thread layout
-// Run: node test/app/run.js [name ...]   Screenshots go to shots/. The PDF checks are in test/app/pdf/.
+// The browser checks of the Claude version: the built page (dist/index.html) in headless Chrome, on a phone unless
+// a file says otherwise, with a fake clock (window.__srNow) and, where a file asks for it, a stand-in platform.
+// Build first (npm run -s build), and run only one browser suite at a time:
+//   all:       flock /tmp/sr-browser.lock node test/app/run.js
+//   one file:  flock /tmp/sr-browser.lock node test/app/run.js zoom     (file name without .js; several may be named)
+// Files in one array below share one page and run in order: naming one also runs those before it in its array.
+// The last line must read "301 checks, 0 problem(s)" (fewer checks when only some files run). Screenshots go to
+// shots/. The PDF checks are a separate suite: test/app/pdf/run.js.
 'use strict';
 const { runSuite } = require('../helpers/runner.js');
 const { launch } = require('../helpers/app.js');

@@ -1,4 +1,6 @@
-// The profile written by Claude, and how it shapes a new question.
+// The profile written by Claude from eight notes, saving all notes as one file, and how the profile shapes a new
+// question until its box is unticked. Last file on the page of claude-ask.js; leaves the account database in
+// `shared` as `seed` for sync.js.
 'use strict';
 const { shot, viewOf, text } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');

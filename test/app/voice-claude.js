@@ -1,4 +1,6 @@
-// Reading aloud with Claude's voice.
+// Reading aloud with Claude's voice: a paragraph at a time with the highlight following each line, Pause, the
+// voices and speed in the settings, and a tap moving the voice. The page's own speech is removed and window.claude
+// gives only a stand-in `tts` that reports each line after a short timer (or waits while window.__tts.hold is set).
 'use strict';
 const { shot, noOverflow, viewOf } = require('../helpers/app.js');
 const { opener, st } = require('../helpers/app-voice.js');
@@ -50,7 +52,7 @@ module.exports = async ({ browser }) => {
   );
   await noOverflow(page, 'reader with Listen');
   await page.evaluate(() => {
-    window.__tts.hold = true;
+    window.__tts.hold = true; // keep the voice on its first line while the button is checked
   });
   await page.tap('#listen');
   await page.waitForTimeout(120);
@@ -71,7 +73,7 @@ module.exports = async ({ browser }) => {
   await page.evaluate(() => {
     window.__tts.hold = false;
   });
-  await page.waitForTimeout(330);
+  await page.waitForTimeout(330); // the stand-in reads a line every 60 ms: time to finish the first paragraph
   s = await st(page);
   calls = await page.evaluate(() => window.__tts.calls);
   check(

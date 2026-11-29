@@ -1,4 +1,5 @@
-// A follow-up question carries the conversation, the time and what was marked.
+// A follow-up question carries the conversation, the new time budget, what was marked and what did not land.
+// Continues from quiz.js; reads the request the stand-in Claude received in window.__calls.
 'use strict';
 const { viewOf } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');

@@ -1,10 +1,10 @@
-// Robustness: a desktop with keyboard and wheel, no touch.
+// A desktop with keyboard and wheel and no touch: Space and the arrows move, N marks, D opens the drift sheet, and
+// one wheel gesture moves exactly one sentence. A fresh 1280 by 800 page on the sample text.
 'use strict';
 const { shot, noOverflow, sess, newPage } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async ({ browser }) => {
-  // desktop: keyboard and wheel, no touch
   const { ctx, page } = await newPage(browser, { width: 1280, height: 800, touch: false });
   await noOverflow(page, 'desktop home');
   await page.click('#start-sample');
@@ -21,10 +21,11 @@ module.exports = async ({ browser }) => {
   await page.keyboard.press('n');
   check((await sess(page)).notes === 1, 'N should mark the sentence');
   await page.mouse.move(640, 400);
+  // a wheel gesture ends after 160 ms without wheel events: 40 ms apart is one gesture, 260 ms is a new one
   await page.mouse.wheel(0, 300);
   await page.waitForTimeout(40);
   await page.mouse.wheel(0, 300);
-  await page.waitForTimeout(40); // same gesture: still one step
+  await page.waitForTimeout(40);
   check((await cur()) === 3, 'a wheel gesture should move exactly one sentence, got ' + (await cur()));
   await page.waitForTimeout(260);
   await page.mouse.wheel(0, -200);

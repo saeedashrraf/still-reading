@@ -1,11 +1,11 @@
-// Figures: a sentence, a paragraph, and markup inside a label.
+// Draw in Help: a sentence comes back as a comparison, a paragraph as a sequence, and markup inside a label is
+// shown as text. Continues from bridge.js; window.__fig, when set, is what the stand-in Claude answers for a figure.
 'use strict';
 const { shot, noOverflow, tick, text } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { second } = shared;
-  // figures: a sentence, a paragraph, a refusal, and a reply that cannot be drawn
   await second.page.tap('#help');
   await second.page.tap('#fig');
   await second.page.tap('#fig-send');
@@ -20,7 +20,7 @@ module.exports = async (env, shared) => {
   await noOverflow(second.page, 'figure, comparison');
   await second.page.tap('#fig-close');
   for (let k = 0; k < 2; k++) {
-    await tick(second.page, 3200);
+    await tick(second.page, 3200); // two steady steps on, into the next paragraph
     await second.page.tap('#next');
   }
   await second.page.tap('#help');

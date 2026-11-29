@@ -1,10 +1,10 @@
-// Robustness: storage that throws.
+// Browser storage that throws on every call: a reading of the sample text still finishes.
+// A fresh phone page whose localStorage is replaced before the page loads.
 'use strict';
 const { viewOf, tick, text, newPage } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async ({ browser }) => {
-  // storage that throws: the page still works
   const { ctx, page } = await newPage(browser, {
     init: () => {
       const boom = () => {

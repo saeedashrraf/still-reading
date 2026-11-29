@@ -1,4 +1,5 @@
-// Page hygiene: duplicate ids, unlabelled controls, contrast of the colour tokens.
+// Page hygiene on the start page, the reader and the results: no duplicate ids, every control named, every field
+// labelled; then the contrast of each colour pair, read from src/app/styles/tokens.css, in light and dark.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');

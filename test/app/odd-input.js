@@ -1,4 +1,5 @@
-// Robustness: odd and hostile pasted text, and a long text.
+// Odd and hostile pasted text: no spaces, HTML that must stay inert, abbreviations, dates, a table and a 300-word
+// sentence; then a 1,500-sentence text that must stay quick to step through. A fresh phone page, nothing mocked.
 'use strict';
 const { noOverflow, viewOf, tick, text, newPage } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
@@ -11,7 +12,6 @@ const proseOf = (n) =>
   ).join(' ');
 
 module.exports = async ({ browser }) => {
-  // odd and hostile pasted text
   const { ctx, page } = await newPage(browser, {});
   const paste = async (t) => {
     if ((await viewOf(page)) !== 'paste') await page.click('#open-paste');
@@ -97,6 +97,7 @@ module.exports = async ({ browser }) => {
 
   // a long text stays quick
   check((await paste(proseOf(1500))) === 'reader', 'a 1,500-sentence text should open');
+  // 400 steps inside the page in one go, the fake clock moved by hand, to time the page and not the test
   const perf = await page.evaluate(() => {
     const next = document.getElementById('next');
     const t0 = performance.now();

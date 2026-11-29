@@ -1,4 +1,6 @@
-// Reading to the end with a drift: the question sheet, going back, jumps and time away.
+// Reading the sample text to the end with a stretch off pace: the probe sheet, Take me back, a jump forward by
+// tapping, the "I drifted" button, and time away from the page. Continues from settings.js.
+// Sentences in offSet (from home.js) are read too fast until the reader has gone back once; the rest at a steady pace.
 'use strict';
 const { shot, viewOf, sess, tick, text } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
@@ -13,6 +15,7 @@ module.exports = async (env, shared) => {
     away = false,
     guard = 0;
   const log = [];
+  // One pass per Next; the guard only stops a broken page from looping for ever.
   while (guard++ < 200) {
     if ((await viewOf(page)) !== 'reader') break;
     const st = await sess(page);
@@ -36,7 +39,8 @@ module.exports = async (env, shared) => {
       continue;
     }
     if (st.cur === 31 && !away && st.cur > st.maxSeen) {
-      // leaving the page mid-sentence sets that sentence aside
+      // leaving the page mid-sentence sets that sentence aside. A headless tab cannot be hidden for real, so
+      // document.hidden is made true for one visibilitychange, then the fake clock moves 20 s while "away".
       away = true;
       await page.evaluate(() => {
         Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
@@ -47,13 +51,14 @@ module.exports = async (env, shared) => {
       await page.click('#next');
       continue;
     }
+    // off pace only on the first pass through offSet and only until the reader has gone back once
     const firstPass = st.cur > st.maxSeen;
     const attentive = !(offSet.has(st.cur) && firstPass && !wentBack);
     await tick(page, timeFor(st.cur, attentive));
     await page.click('#next');
     if (await page.isVisible('#sheet')) {
       if (!shotProbe) {
-        await page.waitForTimeout(250);
+        await page.waitForTimeout(250); // the sheet slides in: let it settle before the screenshot
         await shot(page, '04-question.png');
         shotProbe = true;
       }
@@ -76,6 +81,6 @@ module.exports = async (env, shared) => {
     }
   }
   console.log('  ' + log.join('\n  '));
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(250); // the results view is filled after the last Next
   Object.assign(shared, { wentBack });
 };

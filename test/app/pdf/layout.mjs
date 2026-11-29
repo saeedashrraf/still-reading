@@ -1,4 +1,7 @@
-// The PDF layout rules on the stand-in papers.
+// The rules that turn the pages of a PDF into a paper, run in Node without a browser: title, sections, words
+// joined across lines, running heads, authors, footnotes, references, citations, equations, tables and captions
+// left out or kept as they should be. Reads the stand-in papers in test/fixtures/paper (two.pdf, one.pdf from LaTeX,
+// office.pdf from an office program) through test/helpers/pdf-extract.mjs.
 
 import path from 'path';
 import { createRequire } from 'module';

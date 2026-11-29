@@ -1,4 +1,5 @@
-// The memory check.
+// The memory check after an asked answer: three questions from the stand-in Claude, one answered wrong on purpose.
+// Continues on the results page of claude-notes.js.
 'use strict';
 const { shot, text } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');

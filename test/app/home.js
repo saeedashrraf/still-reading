@@ -1,4 +1,7 @@
-// The start page without Claude: asking, a too-short paste, opening the sample text.
+// The start page of the Claude version with no Claude: asking explains that Claude cannot be reached, a paste that
+// is too short is declined, and the sample text opens in the reader with a time predicted for an average reader.
+// Opens a phone page with nothing mocked (newPage in test/helpers/app.js) and puts in `shared` the page and a
+// reading-time model (timeFor, offSet) that reading.js and probes.js use to move the fake clock.
 'use strict';
 const { shot, noOverflow, viewOf, text, newPage } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
@@ -42,6 +45,9 @@ module.exports = async ({ browser }, shared) => {
     /an average reader about \d:\d\d/.test(await text(page, '#text .hint')),
     'first session should predict for an average reader: ' + (await text(page, '#text .hint')).slice(0, 70),
   );
+  // Milliseconds a reader spends on chunk i: an attentive one at 260 words a minute scaled by the chunk's load, an
+  // off-pace one at 55% of the median whatever the length, plus a fixed 350 ms. The noise is seeded (42) so every
+  // run reads the same way; sentences 15 to 20 (offSet) are the stretch read off pace.
   const loads = await page.evaluate(() => window.__sr.session.chunks.map((c) => c.load));
   const med = C.median(loads);
   const rng = C.mulberry32(42);

@@ -1,6 +1,9 @@
-// Opening a PDF: the layout rules on three stand-in papers, then the real page in a browser. Run after building.
-// The papers are typeset here (two with LaTeX, one with an office program). No published paper has been tried.
-// Run: node test/app/pdf/run.js [layout|page]
+// The checks for opening a PDF in the Claude version: layout.mjs tests the layout rules on three stand-in papers
+// (typeset here, two with LaTeX and one with an office program; no published paper has been tried), and page.mjs
+// opens them in the built page in headless Chrome. Build first (npm run -s build); one browser suite at a time:
+//   all:       flock /tmp/sr-browser.lock node test/app/pdf/run.js
+//   one file:  flock /tmp/sr-browser.lock node test/app/pdf/run.js layout     (or page)
+// The last line must read "50 checks, 0 problem(s)".
 'use strict';
 const { runSuite } = require('../../helpers/runner.js');
 

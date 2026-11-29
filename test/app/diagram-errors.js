@@ -1,11 +1,12 @@
-// A diagram that will not draw, a refusal, and a reply that is not a figure.
+// A diagram with a mistake is asked for once more and then drawn; after two failures the page says so and leaves
+// nothing behind; a refusal and a reply that is not a figure are reported in words. Continues from diagrams.js.
 'use strict';
 const { text } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { second } = shared;
-  // a diagram that will not draw is asked for once more; if it still will not, the page says so
+  // the first reply does not draw; the stand-in sends a good one when the request says it "could not be drawn"
   await second.page.evaluate(() => {
     window.__figCalls = 0;
     window.__fig = (p) => {

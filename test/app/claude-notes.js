@@ -1,11 +1,12 @@
-// The results of an asked answer: notes written by Claude, saved to the account and to a file.
+// The results of the asked answer: the eight marks turned into notes by Claude without another tap, saved to the
+// account (window.__db) and to a Markdown file (window.__saved). Continues from help.js.
 'use strict';
 const { shot, text } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { page } = shared;
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(500); // the notes are asked for as the results open: let the stand-in answer
   const r = await page.evaluate(() => ({
     view: !document.getElementById('results').hidden,
     state: window.__sr.result.d.state,
@@ -47,7 +48,7 @@ module.exports = async (env, shared) => {
     'the notes request should carry each marked sentence with its context',
   );
   check(/kept with your account/.test(r.line), 'storage line should say account: ' + r.line);
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(200); // account writes go through the stand-in database a little later
   const dbNow = await page.evaluate(() => window.__db);
   const saved = dbNow['data/users/u_test/notes'];
   check(

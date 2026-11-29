@@ -1,11 +1,13 @@
-// The replay, the pace chart and the list of sentences.
+// The replay of the sample reading, the pace chart and the list of all sentences, on the results page of notes.js.
+// The replay runs on the page's own timers, not the fake clock: it starts 0.7 s after the results open and lasts
+// about 13 s for any reading, which is why the waits below are long and real.
 'use strict';
 const { shot, noOverflow, text } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { page, res } = shared;
-  await page.waitForTimeout(1300);
+  await page.waitForTimeout(1300); // past the 0.7 s start, so the replay is under way
   const mid = await page.evaluate(() => ({
     now: document.querySelectorAll('#mini .m.now').length,
     clock: document.getElementById('replay-clock').textContent,
@@ -15,7 +17,7 @@ module.exports = async (env, shared) => {
     document.getElementById('res-replay').scrollIntoView();
   });
   await shot(page, '06-replay.png');
-  await page.waitForTimeout(15500);
+  await page.waitForTimeout(15500); // longer than the whole replay (about 13 s)
   const end = await page.evaluate(() => ({
     now: document.querySelectorAll('#mini .m.now').length,
     off: document.querySelectorAll('#mini .m.off').length,

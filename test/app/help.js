@@ -1,4 +1,6 @@
-// Reading the answer: Help (simpler, explain, rewrite) and marking eight sentences.
+// Reading the asked answer with Help: Simpler, Explain and Rewrite show their request and model class before
+// anything is sent, the request can be edited and reset, and eight sentences are marked on the way to the end.
+// Continues on the page of claude-ask.js; the stand-in Claude picks its reply by the words in the request.
 'use strict';
 const { shot, noOverflow, viewOf, sess, tick, text, swipe } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
@@ -10,12 +12,13 @@ module.exports = async (env, shared) => {
   let simplerDone = false,
     guard = 0,
     marked = 0;
+  // One pass per step to the end of the answer; the guard only stops a broken page from looping for ever.
   while (guard++ < 120) {
     if ((await viewOf(page)) !== 'reader') break;
     const st = await sess(page);
     if (st.cur === 2 && !simplerDone) {
       simplerDone = true;
-      await tick(page, 2500);
+      await tick(page, 2500); // a steady time on this sentence before Help, so the pace stays on
       await page.tap('#help');
       check(
         (await page.$$eval('#sheet-actions button', (b) => b.map((x) => x.id).join(','))) ===
@@ -83,7 +86,7 @@ module.exports = async (env, shared) => {
         'choosing a model class should leave the request as it is',
       );
       await page.tap('#ask-send');
-      await page.waitForTimeout(200);
+      await page.waitForTimeout(200); // the stand-in Claude answers in well under that
       a1 = await ask();
       check(
         /Cold makes the starch/.test(a1.body) &&
@@ -172,10 +175,10 @@ module.exports = async (env, shared) => {
         await shot(page, '13-marking.png');
       }
     }
-    await tick(page, 350 + 1000 * 0.24 * loads[st.cur]);
+    await tick(page, 350 + 1000 * 0.24 * loads[st.cur]); // a steady 250 words a minute or so
     if (st.cur === st.n - 1) await page.tap('#next');
     else await swipe(cdp, 195, 560, 430);
     await page.waitForTimeout(40);
-    if (await page.isVisible('#sheet')) await page.tap('#ans-on');
+    if (await page.isVisible('#sheet')) await page.tap('#ans-on'); // a probe, answered "with it"
   }
 };

@@ -1,11 +1,12 @@
-// Shortening the whole text, then bringing the full text back.
+// Shortening the whole text with Help: a reply that is not shorter is refused, a shorter one replaces the text, the
+// full text comes back, and a shortened reading is recorded as such. Continues from chat-record.js;
+// window.__short, when set, is what the stand-in Claude answers for a shortening.
 'use strict';
 const { shot, viewOf, sess, tick, text, ANSWER } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { second } = shared;
-  // shorten the whole text, then bring the full text back
   await second.page.evaluate(
     (t) =>
       window.__dbSet('data/users/u_test/inbox', {
@@ -28,6 +29,7 @@ module.exports = async (env, shared) => {
   );
   await second.page.tap('#next');
   await second.page.tap('#help');
+  // a "shorter" version that is longer than the text
   await second.page.evaluate(() => {
     window.__short = Array.from(
       { length: 14 },

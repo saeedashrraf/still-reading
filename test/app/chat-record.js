@@ -1,16 +1,18 @@
-// The reading of a chat answer goes back for the chat to see; removing an inbox item.
+// Finishing the answer that came from the chat: the follow-up points back to the chat, the reading is written to the
+// account for the chat to see, and the inbox item can be removed. Continues from diagram-errors.js.
 'use strict';
 const { viewOf, tick, text } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { second } = shared;
+  // read to the end at a steady pace, answering any probe "with it"
   for (let i = 0; i < 40 && (await viewOf(second.page)) === 'reader'; i++) {
     await tick(second.page, 3200);
     await second.page.tap('#next');
     if (await second.page.isVisible('#sheet')) await second.page.tap('#ans-on');
   }
-  await second.page.waitForTimeout(300);
+  await second.page.waitForTimeout(300); // the record is written to the account as the results open
   const br = await second.page.evaluate(() => ({
     hint: !document.getElementById('chat-hint').hidden,
     follow: !document.getElementById('follow-form').hidden,

@@ -1,11 +1,11 @@
-// A figure: pinch to zoom, drag to move, and the buttons.
+// A drawn figure: pinch to zoom, one finger to move it, the zoom limits, and the +, − and Reset buttons.
+// Continues on the figure figure-request.js left open; touches are sent through the Chrome DevTools protocol.
 'use strict';
 const { shot, noOverflow } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { second } = shared;
-  // pinch to zoom, drag to move, and the buttons
   const zb = () =>
     second.page.evaluate(() => {
       const b = document.getElementById('fig-zoombox');
@@ -21,6 +21,7 @@ module.exports = async (env, shared) => {
     });
   let z = await zb();
   check(z.s === 1, 'a figure should start at its normal size');
+  // Playwright taps with one finger only; two-finger gestures go through the DevTools protocol
   const cdp2 = await second.page.context().newCDPSession(second.page);
   const touch = (type, pts) =>
     cdp2.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, i) => ({ x: p[0], y: p[1], id: i })) });

@@ -1,11 +1,11 @@
-// Notes without Claude: the marked sentences, as written.
+// Notes without Claude: the marked sentences listed as written, no Write or Save buttons, Copy, and the reading saved
+// with its notes in browser storage. Uses the results page and `res` left by results.js.
 'use strict';
 const { noOverflow, text } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { page, res } = shared;
-  // notes without Claude: the marked sentences, as written
   const notes = await page.evaluate(() => ({
     items: Array.from(document.querySelectorAll('#res-notes .notes-list li .n')).map((e) => e.textContent),
     write:
@@ -23,7 +23,7 @@ module.exports = async (env, shared) => {
   check(!notes.write && !notes.save, 'without Claude and file saving, those buttons should be hidden');
   check(/in this browser only/.test(notes.line), 'storage line should say browser only: ' + notes.line);
   await page.click('#notes-copy');
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(150); // the clipboard answers asynchronously; headless Chrome may refuse
   check(
     /Copied\.|blocked here/.test(await text(page, '#notes-msg')),
     'copy should report what happened: ' + (await text(page, '#notes-msg')),

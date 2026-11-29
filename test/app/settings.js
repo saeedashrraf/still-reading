@@ -1,4 +1,5 @@
-// The settings panel: sound, focus, short lines, spacing, size, highlight, layout.
+// The settings panel (Aa): clicks and the sound switch, focus, short lines, wider spacing, text size, the two
+// highlight settings and the layout, each remembered in browser storage. Continues on the sample text of reading.js.
 'use strict';
 const { shot, noOverflow, text } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
@@ -21,11 +22,10 @@ module.exports = async (env, shared) => {
     n: window.__sr.sounds,
     saved: window.__sr.store.sound,
   }));
-  // the two highlight settings: a word at a time at reading pace, and a new colour each step
-  // focus, in the page layout: the paragraph you are in stays, the rest fades back; Next still moves one sentence
+  // focus, in the page layout: the paragraph you are in stays, the rest fades back
   await page.tap('#aid-focus');
   await page.tap('#aa');
-  await page.waitForTimeout(450);
+  await page.waitForTimeout(450); // the fade is a transition: wait for it to end before reading the opacity
   const foc = await page.evaluate(() => ({
     r: document.getElementById('reader').dataset.focus,
     lit: getComputedStyle(document.querySelector('#text > p.is-here')).opacity,
@@ -76,6 +76,7 @@ module.exports = async (env, shared) => {
     'each aid should switch off again: ' + JSON.stringify(aids1),
   );
   await page.tap('#aid-wide');
+  // more taps than there are sizes: the button turns disabled at the smallest, so a failed tap is expected
   for (let i = 0; i < 8; i++) await page.tap('#size-down', { force: true }).catch(() => {});
   const tiny = await page.evaluate(() => ({
     fs: parseFloat(getComputedStyle(document.querySelector('#text .chunk')).fontSize),
@@ -87,6 +88,7 @@ module.exports = async (env, shared) => {
     'the text should go down to a size smaller than before (about 13 px): ' + JSON.stringify(tiny),
   );
   for (let i = 0; i < 4; i++) await page.tap('#size-up');
+  // the two highlight settings: a word at a time at reading pace, and a new colour each step
   await page.tap('#hl-sweep');
   const hl0 = await page.evaluate(() => {
     const c = document.querySelector('.chunk.is-current');

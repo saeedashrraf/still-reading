@@ -1,4 +1,6 @@
-// The results of a reading without Claude.
+// The results of the sample reading without Claude: the headline, the one off-pace stretch, skipped and set-aside
+// sentences, the pace worked out again from the times, and predicted against actual time.
+// Checks the reading probes.js finished; puts the results and the saved storage in `shared` as `res`.
 'use strict';
 const { check } = require('../helpers/checks.js');
 

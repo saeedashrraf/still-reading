@@ -1,4 +1,8 @@
-// Opening a PDF in the page, in a browser.
+// Opening a PDF in the built page of the Claude version, in headless Chrome on a phone: uploading from the start
+// page and the paste screen, reading a section and going back to the paper, Contents, the whole paper with its
+// headings, and files that are not readable PDFs. Uses the stand-in papers in test/fixtures/paper.
+// dist/ is served over a local HTTP server, not file://, because the PDF library loads itself and its worker as
+// modules, which a file:// page cannot do.
 
 import http from 'http';
 import fs from 'fs';
@@ -49,6 +53,7 @@ export default async () => {
     'the start page should offer to upload a PDF',
   );
   await page.setInputFiles('#pdf-file-home', pdf('office.pdf'));
+  // the PDF library is loaded on first use and reads the file in its worker, which can take seconds
   await page.waitForFunction(() => !document.getElementById('paper').hidden, null, { timeout: 20000 }).catch(() => {});
   check(
     (await view()) === 'paper' && /^Sleep and Memory/.test(await text('#paper-title')),
@@ -107,7 +112,7 @@ export default async () => {
   await shot('52-pdf-reader.png');
   for (let i = 0; i < 12 && (await view()) === 'reader'; i++) {
     await page.evaluate(() => {
-      window.__t += 4000;
+      window.__t += 4000; // four steady seconds per sentence
     });
     await page.tap('#next');
     if (await page.isVisible('#sheet')) await page.tap('#ans-on');
@@ -173,7 +178,7 @@ export default async () => {
   );
   await shot('54-paper-contents.png');
   await page.tap('#toc-list [data-toc="5"]');
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(500); // Contents closes and the page scrolls to the heading
   check(
     !(await page.isVisible('#toc')) &&
       (await text('#where-sec')) === 'Results' &&

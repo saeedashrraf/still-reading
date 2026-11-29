@@ -1,11 +1,14 @@
-// The figure request: shown before sending, kinds, scope, editing and refusals.
+// The figure request: shown in full before sending, the kinds and More kinds, the paragraph or the sentence, editing
+// and resetting the request, a kind that does not fit, and no second sending of the same request.
+// Continues from figures.js; window.__fig answers each request by the kind and passage named in it.
 'use strict';
 const { shot, noOverflow, text } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { second } = shared;
-  // Draw opens on the whole paragraph with the request shown; nothing is sent until Send. Kinds and the sentence alone can be chosen.
+  // Draw opens on the whole paragraph with the request shown; nothing is sent until Send. Kinds and the sentence
+  // alone can be chosen. The stand-in figure below answers by the kind and the passage named in the request.
   await second.page.evaluate(() => {
     window.__fig = (p) =>
       /asked for this kind of figure: Table/.test(p)

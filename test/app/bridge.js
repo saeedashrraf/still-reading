@@ -1,11 +1,11 @@
-// The bridge: an answer sent from a chat arrives live and opens in the reader.
+// The bridge from a chat: an answer written into the account inbox arrives without a reload and opens in the reader.
+// Continues on the second-device page of sync.js; window.__dbSet plays the chat writing to the inbox.
 'use strict';
 const { shot, viewOf, text, ANSWER } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { second } = shared;
-  // the bridge: an answer sent from a chat arrives live, is read here, and the reading goes back for the chat to see
   check(
     /Nothing waiting/.test(await text(second.page, '#inbox')),
     'with an account and an empty inbox the page should say how to send something',
@@ -17,7 +17,7 @@ module.exports = async (env, shared) => {
       }),
     ANSWER,
   );
-  await second.page.waitForTimeout(100);
+  await second.page.waitForTimeout(100); // the database tells the page of the change a moment later
   check(
     /Why bread goes stale/.test(await text(second.page, '#inbox')) &&
       /About \d:\d\d to read/.test(await text(second.page, '#inbox')),
@@ -33,5 +33,5 @@ module.exports = async (env, shared) => {
     (await viewOf(second.page)) === 'reader' && (await text(second.page, '#text h1')) === 'Why bread goes stale',
     'Read should open the chat answer in the reader',
   );
-  await second.page.tap('.chunk[data-i="0"]');
+  await second.page.tap('.chunk[data-i="0"]'); // one mark, for the record chat-record.js checks
 };

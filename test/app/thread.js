@@ -1,4 +1,6 @@
-// The thread layout: the card, dots, themes and accents, focus, switching layout.
+// The thread layout: the title and sentence cards, the dot and line, grey, pink and ringed dots, the six themes and
+// six accents, focus in the thread, and switching layout and back. A fresh phone page on the sample text with
+// its title, in the layout a reader gets by default (plain: false).
 'use strict';
 const { shot, noOverflow, text, newPage } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
@@ -48,6 +50,7 @@ module.exports = async ({ browser }) => {
     'the place should read "Title · n min read" and the first sentence should be shown in full: ' + JSON.stringify(t0),
   );
   await noOverflow(page, 'thread on the title');
+  // no probe before chunk 9999, so no question interrupts the layout checks below
   await page.evaluate(() => {
     window.__sr.session.nextControl = 9999;
   });
@@ -97,7 +100,7 @@ module.exports = async ({ browser }) => {
   for (let k = 0; k < 7; k++) {
     await page.evaluate(() => {
       const c = window.__sr.session.chunks[window.__sr.session.cur];
-      window.__t += 1500 + c.words * 280;
+      window.__t += 1500 + c.words * 280; // more than enough time for this sentence: on pace
     });
     await page.tap('#next');
     await page.waitForTimeout(80);
@@ -123,7 +126,7 @@ module.exports = async ({ browser }) => {
   // rushing: once the model sees it, those sentences get pink dots
   for (let k = 0; k < 7; k++) {
     await page.evaluate(() => {
-      window.__t += 450;
+      window.__t += 450; // under half a second a sentence: far too fast to be reading
     });
     await page.tap('#next');
     await page.waitForTimeout(60);

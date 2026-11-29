@@ -1,4 +1,5 @@
-// Reading aloud: the title is the first thing read.
+// Reading aloud a text with a title: the title is highlighted and spoken first, Next and Back move between it and the
+// first sentence. A stand-in device voice that holds each line until window.__srSpeech.hold is cleared.
 'use strict';
 const { shot } = require('../helpers/app.js');
 const { opener } = require('../helpers/app-voice.js');
@@ -32,6 +33,7 @@ module.exports = async ({ browser }) => {
       },
     };
   });
+  // leave the pasted text and open the sample text, which has a title
   await page.tap('#stop');
   await page.click('#start-sample');
   await page.waitForTimeout(250);

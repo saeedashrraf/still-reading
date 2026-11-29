@@ -1,4 +1,7 @@
-// Asking Claude with a time budget, and the answer laid out in the reader.
+// Asking Claude from the start page: a busy Claude is reported, the time budget goes into the brief, and the Markdown
+// answer is laid out in the reader with any HTML in it shown as text.
+// Opens a phone page with the stand-in platform (installPlatform in test/helpers/app-platform.js): window.claude
+// answers with ANSWER, keeps a database in window.__db and records every request in window.__calls.
 'use strict';
 const { shot, noOverflow, viewOf, text, newPage } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
@@ -20,7 +23,7 @@ module.exports = async ({ browser }, shared) => {
   );
 
   await page.evaluate(() => {
-    window.__mode = 'rate';
+    window.__mode = 'rate'; // the stand-in Claude now refuses as if rate limited
   });
   await page.fill('#ask-text', 'Why does bread go stale faster in the fridge?');
   await page.click('#ask-start');
@@ -33,7 +36,7 @@ module.exports = async ({ browser }, shared) => {
     window.__mode = 'ok';
   });
 
-  // "I have 1 min"
+  // the time budget: "I have 1 min"
   await page.tap('#ask-form .seg[data-seconds="60"]');
   check(
     (await page.evaluate(() =>
@@ -45,9 +48,9 @@ module.exports = async ({ browser }, shared) => {
   );
   await shot(page, '10-ask.png');
   await page.click('#ask-start');
-  await page.waitForTimeout(30);
+  await page.waitForTimeout(30); // the stand-in takes about 40 ms to answer: still writing here
   check((await viewOf(page)) === 'writing', 'asking should show the writing view');
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(400); // by now the answer has come and been laid out
   check((await viewOf(page)) === 'reader', 'the answer should open in the reader');
   const first = await page.evaluate(() => window.__calls[window.__calls.length - 1]);
   check(

@@ -1,4 +1,5 @@
-// The thread layout with no theme chosen: the device's dark setting decides.
+// With no theme chosen, a phone in dark mode gets the dark page and Graphite shows as the theme in use.
+// A fresh phone page emulating a dark colour scheme, in the default layout (plain: false).
 'use strict';
 const { shot, newPage } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');

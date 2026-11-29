@@ -1,11 +1,11 @@
-// Deleting is a two-step act and clears the account copy too.
+// Deleting everything: asked for twice, and it clears both browser storage and the account copy.
+// Last file on the second-device page of sync.js; closes it.
 'use strict';
 const { text } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { second } = shared;
-  // deleting is a two-step act and clears the account copy too
   await second.page.evaluate(() => {
     document.getElementById('wipe-ask').scrollIntoView();
   });

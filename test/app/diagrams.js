@@ -1,11 +1,11 @@
-// Software diagrams, tables and charts.
+// Software diagrams (sequence and class), a table and a bar chart, each drawn to fit the screen.
+// Continues from zoom.js; window.__fig gives each figure in turn.
 'use strict';
 const { shot, noOverflow, text } = require('../helpers/app.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { second } = shared;
-  // software diagrams, tables and charts
   const fig = async (spec) => {
     await second.page.evaluate(
       (s) => {
@@ -22,6 +22,7 @@ module.exports = async (env, shared) => {
     title: 'Who asks whom',
     code: 'sequenceDiagram\n  participant Reader\n  participant Page\n  participant Claude\n  Reader->>Page: tap Help\n  Page->>Claude: send the sentence\n  Claude-->>Page: a figure\n  Page-->>Reader: draw it',
   });
+  // diagrams are drawn by a library loaded on first use, which can take seconds; if none comes, the check says so
   await second.page
     .waitForFunction(() => !!document.querySelector('#sheet-fig svg'), null, { timeout: 20000 })
     .catch(() => {});

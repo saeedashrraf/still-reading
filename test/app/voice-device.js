@@ -1,4 +1,5 @@
-// Reading aloud with the device's own voice.
+// Reading aloud with the device's own voice, one sentence at a time to the end, and the reading reported as not
+// timed. window.__srSpeech and window.__srUtterance stand in for the browser's speech and end each line after 25 ms.
 'use strict';
 const { viewOf, text } = require('../helpers/app.js');
 const { opener } = require('../helpers/app-voice.js');
@@ -40,6 +41,7 @@ module.exports = async ({ browser }) => {
   await page.selectOption('#voice', 'd:Anna');
   await page.tap('#aa');
   await page.tap('#listen');
+  // each line ends after 25 ms, so the whole text is read in about a second; if it never ends, the check says so
   await page
     .waitForFunction(() => !document.getElementById('results').hidden, null, { timeout: 15000 })
     .catch(() => {});
