@@ -1,5 +1,6 @@
-/* The end of a session: tallies of the answers, what is kept (pace, notes, history) and the result shown.
- * Used by the session, the voice and stopping. */
+/* The end of a session: tallies of the answers, what is kept in memory (pace, notes, history) and the result
+ * shown. The history entries and notes kept here are what the profile is measured from, so their field names
+ * are a storage format: do not rename them. Used by the session, the voice and stopping. */
 import { app } from '../state.js';
 import { core, DEFAULTS, reduceMotion } from '../util.js';
 import { loadStore, saveStore } from '../store.js';
@@ -26,6 +27,33 @@ const MAX_HISTORY = 60;
 const REPLAY_DELAY_MS = 700;
 const REPLAY_MIN_CHUNKS = 4;
 
+/**
+ * The tracker's summary of a session, as the results and the trace chart read it (in app.resultData.d).
+ * @typedef {object} Summary
+ * @property {number} n chunks read (the rest were not reached)
+ * @property {string[]} state per chunk: 'on', 'off', 'unread', 'skip', 'aside', 'away' or 'pause'
+ * @property {Array<{ from: number, to: number }>} runs the off-pace stretches, first to last chunk
+ * @property {Array<number|null>} seconds per chunk: the time taken
+ * @property {number[]} expected per chunk: the time the reader's pace predicts
+ * @property {Array<number|null>} dev per chunk: how far off the prediction it was, in doublings
+ * @property {number[]} pOff per chunk: the probability it was read off pace
+ * @property {number} on chunks that followed the text
+ * @property {number} off chunks read off pace
+ * @property {boolean} ready whether there were enough timed chunks to judge
+ */
+
+/**
+ * The finished session as the results show it (app.resultData).
+ * @typedef {object} ResultData
+ * @property {Summary} d the tracker's summary, with the probe markers
+ * @property {object[]} chunks the session's chunks
+ * @property {object} session this session's tally of answers; all: the tally of every session in this browser
+ * @property {object[]} notes the marked chunks, as kept in memory
+ * @property {number[]} rephrased the chunks Help reworded; figured: the chunks it drew
+ * @property {number} secs seconds taken over the timed chunks; predicted: the seconds predicted for them
+ */
+
+// count the answers: to probes on suspicion (sus) or at random (calm), and "I drifted" (self)
 function tallyOf(events) {
   const tally = { susOff: 0, susOn: 0, calmOff: 0, calmOn: 0, self: 0, selfNoticed: 0 };
   for (const e of events) {
@@ -42,11 +70,18 @@ function tallyOf(events) {
   }
   return tally;
 }
+/**
+ * Two tallies added key by key.
+ * @param {object|undefined} a the running tally, or nothing yet
+ * @param {object} b the tally to add; its keys are the result's keys
+ * @returns {object}
+ */
 export const addTally = (a, b) => {
   const total = {};
   for (const k of Object.keys(b)) total[k] = (a && a[k] ? a[k] : 0) + b[k];
   return total;
 };
+/** Finish the session: keep what it showed, show the results, and start the replay. */
 export function finish() {
   app.session.done = true;
   if (app.session.source === 'paper' && app.paper && app.paperPart !== undefined) {

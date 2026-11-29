@@ -1,5 +1,7 @@
-/* The trace chart: time per sentence against the usual time, as bars with off-rhythm stretches, markers and
- * a legend, and the detail of one sentence. Used by the start page example and the results. */
+/* The trace chart: time per chunk against the usual time, as bars on a log scale (up is slower), with off-pace
+ * stretches, probe markers and a legend, and the detail of one chunk. Drawn as SVG strings.
+ * `d` throughout is the tracker's summary (the Summary typedef in finish.js).
+ * Used by the start page example and the results. */
 import { clamp, esc, fmtS, inlineHTML } from '../util.js';
 
 // the chart's width in px: the host's, but at least MIN_WIDTH, and DEFAULT_WIDTH while the host is not laid out
@@ -17,6 +19,7 @@ const NUMBER_EVERY = 10;
 // characters of a code block or table quoted in the detail before it is cut with "…"
 const BLOCK_CHARS = 160;
 
+// the legend's small pictures, the same shapes the chart draws
 const ICON = {
   hollow:
     '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
@@ -28,8 +31,18 @@ const ICON = {
     '<svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true"><path d="M1.5 3.5V8.5H16.5V3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   gap: '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>',
 };
+/**
+ * Whether a chunk in this state was timed.
+ * @param {string} st a state from the summary
+ * @returns {boolean}
+ */
 export const timed = (st) => st === 'on' || st === 'off';
 
+/**
+ * The legend's items, only for what the chart shows.
+ * @param {object} d the summary, with markers and, for the example, truth (where the simulated reader drifted)
+ * @returns {string} HTML list items
+ */
 export function legendHTML(d) {
   const items = ['<li><span class="sw"></span>followed the text</li>'];
   if (d.runs.length) items.push('<li><span class="sw off"></span>off-rhythm (inferred)</li>');
@@ -43,6 +56,15 @@ export function legendHTML(d) {
   return items.join('');
 }
 
+/**
+ * Draw the trace chart in an element. A tap, a mouse over a bar or the arrow keys select a chunk.
+ * @param {HTMLElement} host
+ * @param {object} d the summary
+ * @param {{ label?: string, onSelect?: (i: number) => void }} [opts] the chart's accessible label, and what to do
+ *   when the reader selects a chunk
+ * @returns {{ select: (i: number, fromKey?: boolean, silent?: boolean) => void }} select a chunk; fromKey
+ *   scrolls it into view, silent does not call onSelect
+ */
 export function renderTrace(host, d, opts) {
   opts = opts || {};
   const n = d.n;
@@ -60,7 +82,7 @@ export function renderTrace(host, d, opts) {
   const unit = plotH / 2 / CLIP;
   const yOf = (v) => mid - clamp(v, -CLIP, CLIP) * unit;
   const bw = clamp(step - 2, BAR_MIN, BAR_MAX);
-  const f = (x) => (Math.round(x * 10) / 10).toString();
+  const f = (x) => (Math.round(x * 10) / 10).toString(); // a coordinate as written in the SVG
 
   const ticks = [
     [2, '4×'],
@@ -192,6 +214,12 @@ export function renderTrace(host, d, opts) {
   return { select };
 }
 
+/**
+ * The chunk of a stretch read furthest ahead of its prediction.
+ * @param {object} d the summary
+ * @param {{ from: number, to: number }} run the stretch
+ * @returns {number}
+ */
 export function mostRushed(d, run) {
   let best = run.from;
   for (let i = run.from; i <= run.to; i++)
@@ -199,6 +227,14 @@ export function mostRushed(d, run) {
   return best;
 }
 
+/**
+ * The detail of one chunk under the chart: its text, its time and what the model makes of it.
+ * @param {object} d the summary
+ * @param {object[]} chunks the chunks
+ * @param {number} i the chunk
+ * @param {string} who whose usual time it is: 'you', or 'this reader' for the example
+ * @returns {string} HTML
+ */
 export function sentenceDetail(d, chunks, i, who) {
   const state = d.state[i];
   const c = chunks[i];

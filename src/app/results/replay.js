@@ -1,5 +1,5 @@
-/* Replay: your own reading played back over a small copy of the page, at a speed that fits it in seconds.
- * Used by the results, the views and the replay button. */
+/* Replay: the reader's own reading played back over a small copy of the page, at a speed that fits it in a few
+ * seconds, with the trace chart following along. Used by the results, the views and the replay button. */
 import { app } from '../state.js';
 import { $, clamp, esc } from '../util.js';
 import { mostRushed, timed } from './trace-chart.js';
@@ -18,6 +18,7 @@ let replayRun = 0;
 const fmtClock = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const miniClass = (st) => 'm' + (st === 'off' ? ' off' : st === 'on' ? ' on' : '');
 
+/** Draw the small copy of the page the replay plays over, and its clock. */
 export function renderMini() {
   const { d, chunks } = app.resultData;
   let h = '';
@@ -38,11 +39,13 @@ export function renderMini() {
   $('replay-btn').disabled = d.n < 2;
 }
 
+/** Stop a replay that is playing, or one about to start. */
 export function stopReplay() {
   replayRun++;
   clearTimeout(app.replayTimer);
 }
 
+/** Play the reading back from the start, one chunk after another at the reader's own relative pace. */
 export function playReplay() {
   if (!app.resultData || app.current !== 'results') return;
   stopReplay();

@@ -1,5 +1,6 @@
-/* The results screen: the headline, the trace, stretches worth a second look, what it suspected and what you
- * said, how to read it and every sentence. Used by finish and by main.js on resize. */
+/* The results screen: the headline, the trace, stretches worth a second look, what it suspected and what the
+ * reader said, how to read it and every chunk. Every sentence it shows is a fixed template filled with recorded
+ * or modelled values. Used by finish and by main.js on resize. */
 import { app } from '../state.js';
 import { $, core, esc, fmtS, inlineHTML, plural } from '../util.js';
 import { legendHTML, mostRushed, renderTrace, sentenceDetail, timed } from './trace-chart.js';
@@ -22,6 +23,7 @@ const SNIPPET_CHARS = 90;
 // the pace is shown rounded to this many words a minute
 const WPM_ROUNDING = 5;
 
+// whether the suspicions line up with the answers, once there are enough of each kind
 function verdict(tally) {
   const sus = tally.susOff + tally.susOn;
   const calm = tally.calmOff + tally.calmOn;
@@ -34,6 +36,7 @@ function verdict(tally) {
   return 'So far there is a small difference, which could still be chance.';
 }
 
+/** Draw the whole results screen from app.resultData. */
 export function renderResults() {
   const { d, chunks, session, all, sessions, source, warmup } = app.resultData;
   const counted = d.on + d.off;
@@ -167,6 +170,7 @@ export function renderResults() {
   $('res-all').open = false;
 }
 
+/** Make "Tell me this part another way" work on the stretches. */
 export function initResults() {
   // "Tell me this part another way" on a stretch in the results
   $('res-stretches').addEventListener('click', (e) => {

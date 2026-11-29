@@ -1,5 +1,6 @@
 /* Did it stick: three questions written by Claude, at least one from a flagged stretch when there is one,
- * and how you did on flagged and followed sentences. Used by the results. */
+ * and how the reader did on flagged and followed chunks. The flags are set before the questions are asked, so
+ * the answers test them. Used by the results. */
 import { app } from '../state.js';
 import { $, core, esc, inlineHTML } from '../util.js';
 import { loadStore, saveStore } from '../store.js';
@@ -14,6 +15,7 @@ const MIN_EACH = 5;
 const CLEAR_GAP = 0.2;
 const NO_GAP = 0.05;
 
+/** Offer the check questions on the results screen, when the text has enough to ask about. */
 export function renderQuizIntro() {
   const { d, chunks } = app.resultData;
   const targets = core.pickQuizTargets(d.state, d.runs, chunks, d.n);
@@ -31,6 +33,7 @@ export function renderQuizIntro() {
   $('quiz-start').addEventListener('click', () => startQuiz(targets));
 }
 
+// ask Claude for one question per target chunk, keep the well-formed ones, and shuffle each one's options
 async function startQuiz(targets) {
   const { d, chunks } = app.resultData;
   const mine = app.resultData;
@@ -99,6 +102,7 @@ async function startQuiz(targets) {
   renderQuizQuestion();
 }
 
+// the question being asked, or answered with its feedback
 function renderQuizQuestion() {
   const { d, chunks } = app.resultData;
   const item = app.quiz.items[app.quiz.at];
@@ -133,6 +137,7 @@ function renderQuizQuestion() {
     });
 }
 
+// the score on followed and flagged chunks, this time and in all, and what it says about the flags
 function renderQuizEnd() {
   const { d } = app.resultData;
   const now = { onRight: 0, onTotal: 0, offRight: 0, offTotal: 0 };
