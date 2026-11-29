@@ -1,7 +1,7 @@
 /* The whole text at about half the length: asking Claude for it and opening the shorter version.
  * Used by the Help menu. */
 import { app } from '../state.js';
-import { $, C } from '../util.js';
+import { $, core } from '../util.js';
 import { startSession } from '../session.js';
 import { openSheet } from '../probes.js';
 import { claudeError, sampleFn } from './ask-claude.js';
@@ -60,7 +60,7 @@ export function openShorten(after) {
     .then((t) => {
       if (!live()) return;
       const before = old.chunks.length;
-      if (!t || C.segment(t).length >= before) {
+      if (!t || core.segment(t).length >= before) {
         $('sheet-body').textContent = 'Claude did not come back with a shorter version. The full text is still here.';
         return;
       }

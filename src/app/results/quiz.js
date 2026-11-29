@@ -1,7 +1,7 @@
 /* Did it stick: three questions written by Claude, at least one from a flagged stretch when there is one,
  * and how you did on flagged and followed sentences. Used by the results. */
 import { app } from '../state.js';
-import { $, C, esc, inlineHTML } from '../util.js';
+import { $, core, esc, inlineHTML } from '../util.js';
 import { loadStore, saveStore } from '../store.js';
 import { claudeError, sampleFn } from '../help/ask-claude.js';
 import { addTally } from './finish.js';
@@ -11,7 +11,7 @@ import { pushLast } from '../chat-bridge.js';
 
 export function renderQuizIntro() {
   const { d, chunks } = app.resultData;
-  const targets = C.pickQuizTargets(d.state, d.runs, chunks, d.n);
+  const targets = core.pickQuizTargets(d.state, d.runs, chunks, d.n);
   app.quiz = null;
   if (targets.length < 2) {
     $('res-quiz').innerHTML = '';
@@ -64,7 +64,7 @@ async function startQuiz(targets) {
     app.claudeUsed = true;
     const m = res && typeof res.text === 'string' ? res.text.match(/\[[\s\S]*\]/) : null;
     const arr = m ? JSON.parse(m[0]) : [];
-    const rng = C.mulberry32(C.hashString(chunks[targets[0]].text));
+    const rng = core.mulberry32(core.hashString(chunks[targets[0]].text));
     arr.forEach((q, k) => {
       if (!q || typeof q.question !== 'string' || !Array.isArray(q.options) || q.options.length !== 3) return;
       if (!q.options.every((o) => typeof o === 'string' && o.trim()) || ![0, 1, 2].includes(q.answer)) return;

@@ -1,7 +1,7 @@
 /* A PDF: read on this page with the PDF library (loaded only when needed), turned into sections, and opened
  * in the reader a section or the whole paper at a time. initPdf is called by main.js. */
 import { app } from './state.js';
-import { $, C, D, esc, plural } from './util.js';
+import { $, core, D, esc, plural } from './util.js';
 import { loadStore } from './store.js';
 import { show } from './views.js';
 import { startSession } from './session.js';
@@ -61,7 +61,7 @@ async function openPdf(file) {
   }
 }
 function buildPaper() {
-  app.paper.data = C.paperFromPages(app.paper.pages, { citations: $('paper-cites').checked });
+  app.paper.data = core.paperFromPages(app.paper.pages, { citations: $('paper-cites').checked });
   if (app.paper.data.stats.chars < 200 || !app.paper.data.sections.length) return false;
   renderPaper();
   return true;
@@ -91,17 +91,17 @@ function renderPaper() {
   let h = '';
   let total = 0;
   d.sections.forEach((sc, k) => {
-    const secs = C.expectedSeconds(C.segment(sc.text), mu);
+    const secs = core.expectedSeconds(core.segment(sc.text), mu);
     total += secs;
-    h += `<li><button type="button" data-sec="${k}" class="${sc.level === 2 ? 'sub ' : ''}${app.paper.read.has(k) ? 'is-done' : ''}"><span>${esc(sc.title || 'Untitled part')}</span><span>${app.paper.read.has(k) ? 'read, ' : ''}${C.fmtClock(secs)}</span></button></li>`;
+    h += `<li><button type="button" data-sec="${k}" class="${sc.level === 2 ? 'sub ' : ''}${app.paper.read.has(k) ? 'is-done' : ''}"><span>${esc(sc.title || 'Untitled part')}</span><span>${app.paper.read.has(k) ? 'read, ' : ''}${core.fmtClock(secs)}</span></button></li>`;
   });
   $('paper-sections').innerHTML = h;
-  $('paper-all').textContent = `Read the whole paper, about ${C.fmtClock(total)}`;
+  $('paper-all').textContent = `Read the whole paper, about ${core.fmtClock(total)}`;
   $('paper-msg').textContent = '';
 }
 function startPaper(k) {
   const d = app.paper.data;
-  const text = k === null ? C.paperText(d.sections) : d.sections[k].text;
+  const text = k === null ? core.paperText(d.sections) : d.sections[k].text;
   const title = k === null ? d.title || app.paper.name : d.sections[k].title || d.title || app.paper.name;
   app.paperPart = k;
   const r = startSession(text, title, $('ask-toggle').checked, 'paper');

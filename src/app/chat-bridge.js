@@ -1,7 +1,7 @@
 /* The bridge to a chat with Claude: answers sent from a chat arrive in the inbox on the start page, and the
  * last reading goes out where the chat's Claude can read it. Used by memory, the views, results, notes and quiz. */
 import { app } from './state.js';
-import { $, C, D, esc } from './util.js';
+import { $, core, D, esc } from './util.js';
 import { loadStore, saveStore } from './store.js';
 import { startSession } from './session.js';
 
@@ -25,12 +25,12 @@ export function renderInbox() {
     .slice()
     .reverse()
     .forEach((it) => {
-      const secs = C.expectedSeconds(C.segment(it.text), mu);
+      const secs = core.expectedSeconds(core.segment(it.text), mu);
       const when = it.t
         ? new Date(it.t).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
         : '';
       h +=
-        `<div class="inbox-item"><h3>${esc(it.title || 'From your chat')}</h3><p class="meta">About ${C.fmtClock(secs)} to read${when ? ', sent ' + esc(when) : ''}${read.includes(it.id) ? ', already read' : ''}</p>` +
+        `<div class="inbox-item"><h3>${esc(it.title || 'From your chat')}</h3><p class="meta">About ${core.fmtClock(secs)} to read${when ? ', sent ' + esc(when) : ''}${read.includes(it.id) ? ', already read' : ''}</p>` +
         `<div class="actions"><button class="btn cta" type="button" data-inbox-read="${esc(it.id)}">Read</button><button class="btn ghost" type="button" data-inbox-drop="${esc(it.id)}">Remove</button></div></div>`;
     });
   box.innerHTML = h;

@@ -1,7 +1,7 @@
 /* The results screen: the headline, the trace, stretches worth a second look, what it suspected and what you
  * said, how to read it and every sentence. Used by finish and by main.js on resize. */
 import { app } from '../state.js';
-import { $, C, esc, fmtS, inlineHTML, plural } from '../util.js';
+import { $, core, esc, fmtS, inlineHTML, plural } from '../util.js';
 import { legendHTML, mostRushed, renderTrace, sentenceDetail, timed } from './trace-chart.js';
 import { rephrase } from '../help/rephrase.js';
 import { claudeError } from '../help/ask-claude.js';
@@ -43,8 +43,8 @@ export function renderResults() {
     sub += ` ${d.skipped} ${plural(d.skipped, 'step was', 'steps were')} not timed (breaks, skips or code).`;
   if (d.n < chunks.length) sub += ` You stopped after sentence ${d.n} of ${chunks.length}.`;
   if (counted >= 3) {
-    sub += ` ${app.resultData.knownPace ? 'Predicted for you' : 'Predicted for an average reader'}: ${C.fmtClock(app.resultData.predicted)}. You took ${C.fmtClock(app.resultData.secs)}.`;
-    if (app.resultData.budget) sub += ` You asked for ${C.fmtClock(app.resultData.budget)}.`;
+    sub += ` ${app.resultData.knownPace ? 'Predicted for you' : 'Predicted for an average reader'}: ${core.fmtClock(app.resultData.predicted)}. You took ${core.fmtClock(app.resultData.secs)}.`;
+    if (app.resultData.budget) sub += ` You asked for ${core.fmtClock(app.resultData.budget)}.`;
   }
   $('res-head').textContent = head;
   $('res-sub').textContent = sub;

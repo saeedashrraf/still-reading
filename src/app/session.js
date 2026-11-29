@@ -2,7 +2,7 @@
  * timing of each sentence, and cutting the text again when the step size changes.
  * Used by the start page, the reader's buttons and keys, swiping, Help, the voice and the PDF reader. */
 import { app } from './state.js';
-import { $, C, D, clamp, clock, plural } from './util.js';
+import { $, core, D, clamp, clock, plural } from './util.js';
 import { loadStore } from './store.js';
 import { SOUND } from './sound.js';
 import { show } from './views.js';
@@ -23,7 +23,7 @@ import { samePlaces } from '../reader/session.js';
 export function startSession(text, title, ask, source, note, extra) {
   // an answer that opens with its own title as a heading would show the title twice
   if (title) text = text.replace(/^\s*#{1,3}[ \t]*([^\n]+)\n/, (m, t) => (t.trim() === title.trim() ? '' : m));
-  const parsed = C.parse(text, cutOptions());
+  const parsed = core.parse(text, cutOptions());
   const chunks = parsed.chunks;
   const need = source === 'ask' || source === 'chat' || source === 'paper' || extra ? 1 : 12;
   if (extra)
@@ -37,8 +37,8 @@ export function startSession(text, title, ask, source, note, extra) {
     opts.warmup = 3; // it already knows roughly how fast you read
     if (Number.isFinite(store.pace.sigma)) opts.priorSigma = clamp(store.pace.sigma, D.sigmaMin, D.sigmaMax);
   }
-  const seed = (C.hashString(text) ^ ((store.sessions || 0) + 1)) >>> 0;
-  const tracker = new C.Tracker(chunks, opts);
+  const seed = (core.hashString(text) ^ ((store.sessions || 0) + 1)) >>> 0;
+  const tracker = new core.Tracker(chunks, opts);
   const knownPace = opts.priorMu !== undefined;
   const predMu = knownPace ? opts.priorMu : D.priorMu;
   app.session = {
@@ -57,7 +57,7 @@ export function startSession(text, title, ask, source, note, extra) {
     notes: new Set(),
     predMu,
     knownPace,
-    predicted: C.expectedSeconds(chunks, predMu),
+    predicted: core.expectedSeconds(chunks, predMu),
     budget: source === 'ask' ? app.askedBudget : 0,
     cur: 0,
     maxSeen: -1,
@@ -71,7 +71,7 @@ export function startSession(text, title, ask, source, note, extra) {
     lastAskFlagged: false,
     cooldown: 6,
     nextControl: 0,
-    rng: C.mulberry32(seed),
+    rng: core.mulberry32(seed),
     sheet: null,
   };
   app.session.nextControl = app.session.warmup + 2 + Math.floor(app.session.rng() * 6);
@@ -94,18 +94,18 @@ export function recutIfNeeded() {
     return false;
   }
   const onTitle = !!app.session.onTitle && app.session.cur === 0;
-  const parsed = C.parse(app.session.text, cutOptions());
+  const parsed = core.parse(app.session.text, cutOptions());
   const { cur, marks } = samePlaces(app.session.chunks, parsed.chunks, app.session.cur, app.session.notes);
   app.session.chunks = parsed.chunks;
   app.session.blocks = parsed.blocks;
   app.session.cutKey = JSON.stringify(cutOptions());
-  app.session.tracker = new C.Tracker(app.session.chunks, app.session.tracker.o);
+  app.session.tracker = new core.Tracker(app.session.chunks, app.session.tracker.o);
   app.session.notes = new Set(marks);
   app.session.rereads = new Array(app.session.chunks.length).fill(0);
   app.session.rephrased = new Set();
   app.session.untimed = new Set();
   app.session.figured = new Set();
-  app.session.predicted = C.expectedSeconds(app.session.chunks, app.session.predMu);
+  app.session.predicted = core.expectedSeconds(app.session.chunks, app.session.predMu);
   for (let k = 0; k < cur; k++) app.session.tracker.record(k, 0, app.session.chunks[k].kind === 'block' ? 'aside' : 'skip');
   app.session.maxSeen = cur - 1;
   app.session.lastAsk = cur;

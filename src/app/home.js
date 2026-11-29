@@ -1,18 +1,18 @@
 /* The example on the start page: a simulated reader's trace drawn with the trace chart.
  * Used by main.js at start-up and by every way back to the start page. */
-import { $, C, Sample } from './util.js';
+import { $, core, Sample } from './util.js';
 import { legendHTML, mostRushed, renderTrace, sentenceDetail } from './results/trace-chart.js';
 
 /* ---------- the example on the start page ---------- */
 let exampleData = null;
-const sampleChunks = C.segment(Sample.text);
+const sampleChunks = core.segment(Sample.text);
 function buildExample() {
   const truth = [
     [12, 16],
     [27, 29],
   ];
-  const sim = C.simulateTimes(sampleChunks, { wpm: 250, sigma: 0.2, offPace: 0.6, offRanges: truth, seed: 7 });
-  const tr = new C.Tracker(sampleChunks);
+  const sim = core.simulateTimes(sampleChunks, { wpm: 250, sigma: 0.2, offPace: 0.6, offRanges: truth, seed: 7 });
+  const tr = new core.Tracker(sampleChunks);
   sim.times.forEach((t, i) => tr.record(i, t));
   const s = tr.summary();
   exampleData = Object.assign({}, s, { truth, markers: [] });

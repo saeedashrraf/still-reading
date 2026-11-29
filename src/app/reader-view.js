@@ -2,7 +2,7 @@
  * (top bar and Contents), and scrolling the sentence you are on into view.
  * Used by the session, the settings panel, the thread layout and swiping. */
 import { app } from './state.js';
-import { $, C, esc, inlineHTML, plural, reduceMotion } from './util.js';
+import { $, core, esc, inlineHTML, plural, reduceMotion } from './util.js';
 import { jumpTo, setCurrent } from './session.js';
 import { applyLayout, applySize } from './settings.js';
 import { paintSweep } from './highlight.js';
@@ -29,7 +29,7 @@ export function renderText(layout) {
     `<p class="kicker">${esc(SOURCE_NAME[app.session.source] || 'Text')}, ${app.session.chunks.length} ${plural(app.session.chunks.length, 'sentence', 'sentences')}</p>` +
     (app.session.title ? `<h1>${esc(app.session.title)}</h1>` : '') +
     '</header>' +
-    `<p class="hint">This should take ${app.session.knownPace ? 'you' : 'an average reader'} about ${C.fmtClock(app.session.predicted)}. Swipe, or tap Next, to move one sentence at a time. Tap a sentence you have reached to mark it for your notes.${app.session.note ? ' ' + esc(app.session.note) : ''}</p>`;
+    `<p class="hint">This should take ${app.session.knownPace ? 'you' : 'an average reader'} about ${core.fmtClock(app.session.predicted)}. Swipe, or tap Next, to move one sentence at a time. Tap a sentence you have reached to mark it for your notes.${app.session.note ? ' ' + esc(app.session.note) : ''}</p>`;
   app.toc = [];
   let abstract = false;
   let opening = true; // the next real paragraph opens the text or a section

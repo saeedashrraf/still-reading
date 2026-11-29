@@ -1,7 +1,7 @@
 /* Notes: what you marked, shown after reading, turned into notes by Claude, copied or saved as a file.
  * Used by the results, the profile and memory. */
 import { app } from './state.js';
-import { $, C, esc } from './util.js';
+import { $, core, esc } from './util.js';
 import { loadStore, saveStore, storageLine } from './store.js';
 import { claudeError, sampleFn } from './help/ask-claude.js';
 import { pushLast } from './chat-bridge.js';
@@ -59,9 +59,9 @@ export function renderNotes() {
   h += `<p class="note">${storageLine()}</p>`;
   box.innerHTML = h;
   if ($('notes-write')) $('notes-write').addEventListener('click', writeNotes);
-  $('notes-copy').addEventListener('click', () => copyText(C.notesMarkdown(title, stamp, notes), 'notes-msg'));
+  $('notes-copy').addEventListener('click', () => copyText(core.notesMarkdown(title, stamp, notes), 'notes-msg'));
   $('notes-save').addEventListener('click', () =>
-    saveFile(C.notesFilename(title, stamp), C.notesMarkdown(title, stamp, notes), 'notes-msg'),
+    saveFile(core.notesFilename(title, stamp), core.notesMarkdown(title, stamp, notes), 'notes-msg'),
   );
 }
 

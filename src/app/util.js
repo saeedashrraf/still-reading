@@ -4,9 +4,9 @@
 import SRCore from '../core/index.js';
 import SRSample from './sample.js';
 
-export const C = SRCore;
+export const core = SRCore;
 export const Sample = SRSample;
-export const D = C.DEFAULTS;
+export const D = core.DEFAULTS;
 export const $ = (id) => document.getElementById(id);
 export const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

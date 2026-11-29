@@ -2,7 +2,7 @@
  * Claude, the model tiers, errors, and asking a question whose answer is then read in the reader.
  * Used by every part that talks to Claude, and by main.js for the ask and follow-up forms. */
 import { app } from '../state.js';
-import { $, C } from '../util.js';
+import { $, core } from '../util.js';
 import { loadStore, saveStore } from '../store.js';
 import { show } from '../views.js';
 import { renderExample } from '../home.js';
@@ -32,7 +32,7 @@ function readerBrief(seconds) {
   const m = loadStore();
   let b = BRIEF;
   if (seconds)
-    b += `\n- The reader has ${seconds} seconds and reads about ${paceWpm()} words a minute. Write close to ${C.wordBudget(seconds, paceWpm())} words and stop there, even if more could be said.`;
+    b += `\n- The reader has ${seconds} seconds and reads about ${paceWpm()} words a minute. Write close to ${core.wordBudget(seconds, paceWpm())} words and stop there, even if more could be said.`;
   if (m.useProfile !== false && m.profile && m.profile.text)
     b += '\n\nAbout this reader, written from their own reading notes. Write to fit it:\n' + m.profile.text;
   return b;
@@ -152,7 +152,7 @@ export async function askClaude(question, from, msgEl, fresh) {
   const content = history.length
     ? question +
       (budget
-        ? `\n\n(This time the reader has ${budget} seconds: write close to ${C.wordBudget(budget, paceWpm())} words.)`
+        ? `\n\n(This time the reader has ${budget} seconds: write close to ${core.wordBudget(budget, paceWpm())} words.)`
         : '') +
       focusBlock()
     : readerBrief(budget) + '\n\nQuestion: ' + question;

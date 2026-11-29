@@ -1,7 +1,7 @@
 /* The end of a session: tallies of the answers, what is kept (pace, notes, history) and the result shown.
  * Used by the session, the voice and stopping. */
 import { app } from '../state.js';
-import { C, D, reduceMotion } from '../util.js';
+import { core, D, reduceMotion } from '../util.js';
 import { loadStore, saveStore } from '../store.js';
 import { show } from '../views.js';
 import { timed } from './trace-chart.js';
@@ -86,7 +86,7 @@ export function finish() {
   }
   const passed = [];
   if (marked.length) {
-    const r = C.mulberry32(C.hashString(sid));
+    const r = core.mulberry32(core.hashString(sid));
     while (passed.length < 6 && passedPool.length)
       passed.push(app.session.chunks[passedPool.splice(Math.floor(r() * passedPool.length), 1)[0]].text.slice(0, 220));
   }

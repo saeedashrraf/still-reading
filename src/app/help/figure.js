@@ -1,7 +1,7 @@
 /* A figure of a sentence or a paragraph, described by Claude and drawn here: asking for it, drawing it, and
  * the Draw sheet with its kinds, prompt and zoom. Used by the Help menu. */
 import { app } from '../state.js';
-import { $, C, esc } from '../util.js';
+import { $, core, esc } from '../util.js';
 import { openSheet } from '../probes.js';
 import { attachZoom } from './zoom.js';
 import { drawDiagram } from './diagram.js';
@@ -38,7 +38,7 @@ async function figureSpec(prompt, signal, retry, tier) {
     : prompt;
   const res = await sample(text, { modelTier: tier || 'default', signal });
   app.claudeUsed = true;
-  const f = C.parseFigure(res && typeof res.text === 'string' ? res.text : '');
+  const f = core.parseFigure(res && typeof res.text === 'string' ? res.text : '');
   if (f) f.model = modelOf(res);
   return f;
 }

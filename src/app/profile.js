@@ -1,7 +1,7 @@
 /* The reading profile: how you read and what you mark, measured and described by Claude, for you and for
  * Claude; copying it and deleting everything. Used by the views, memory and main.js at start-up. */
 import { app } from './state.js';
-import { $, C, esc, plural } from './util.js';
+import { $, core, esc, plural } from './util.js';
 import { MIN_NOTES, loadStore, saveStore, storageLine } from './store.js';
 import { claudeError, sampleFn } from './help/ask-claude.js';
 import { copyText, saveFile, say } from './notes.js';
@@ -11,7 +11,7 @@ let profileBusy = false;
 
 function profileText() {
   const m = loadStore();
-  const lines = C.measuredProfile(m.history || [], m.quiz || null);
+  const lines = core.measuredProfile(m.history || [], m.quiz || null);
   let t =
     'How I read, measured by Still Reading?:\n' +
     lines
@@ -46,7 +46,7 @@ export function renderProfile() {
   }
   h +=
     '<ul>' +
-    C.measuredProfile(hist, m.quiz || null)
+    core.measuredProfile(hist, m.quiz || null)
       .map((l) => `<li>${esc(l)} <span class="tag">recorded</span></li>`)
       .join('') +
     '</ul>';
@@ -85,12 +85,12 @@ export function renderProfile() {
   $('profile-copy').addEventListener('click', () => copyText(profileText(), 'profile-msg'));
   if ($('notes-all-copy')) {
     $('notes-all-copy').addEventListener('click', () =>
-      copyText(C.allNotesMarkdown(loadStore().notes || []), 'profile-msg'),
+      copyText(core.allNotesMarkdown(loadStore().notes || []), 'profile-msg'),
     );
     $('notes-all-save').addEventListener('click', () =>
       saveFile(
-        'reading-notes-' + C.dayStamp(Date.now()) + '.md',
-        C.allNotesMarkdown(loadStore().notes || []),
+        'reading-notes-' + core.dayStamp(Date.now()) + '.md',
+        core.allNotesMarkdown(loadStore().notes || []),
         'profile-msg',
       ),
     );
