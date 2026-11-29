@@ -1,6 +1,7 @@
-// The tracker's settings: the numbers of its model of reading on and off the text (see tracker.js). Exported
-// again by tracker.js, where simulate.js, time.js and the programs (through index.js) take them from. Changing
-// one changes when every reader puts the probe: test/core/simulate.js shows the effect on simulated readers.
+// The tracker's numbers: the settings of its model of reading on and off the text (DEFAULTS), and a few fixed
+// numbers of the model (see tracker.js). tracker.js exports DEFAULTS again, and simulate.js, time.js and the
+// programs (through index.js) take it from there. Changing one changes when every reader puts the probe:
+// test/core/simulate.js and scripts/tune.js show the effect on simulated readers.
 
 /**
  * The model's settings; any of them can be changed for one tracker (new Tracker(chunks, opts)). "Pace" is log
@@ -43,4 +44,30 @@ const DEFAULTS = {
   pauseRel: 6, // so is one over this many times its expected time (and over 12 s)
 };
 
-export { DEFAULTS };
+// Fixed numbers of the model, not offered as settings.
+// A chunk is a pause only if it also took more than this many seconds: on a very short chunk, a few times the
+// expected time can still be reading.
+const PAUSE_MIN_SECONDS = 12;
+// Timed chunks needed before the spread is measured rather than assumed.
+const MIN_FOR_SPREAD = 3;
+// Turns a median absolute deviation into a standard deviation, for normally spread times.
+const MAD_TO_SIGMA = 1.4826;
+// Timed chunks within the window needed before the local pace replaces the pace over the whole text.
+const MIN_LOCAL = 9;
+// The least an emission density may be, so that one wild time cannot make either state impossible.
+const DENSITY_FLOOR = 1e-12;
+// The furthest back, in chunks, a rewind looks for where a stretch began.
+const MAX_REWIND = 12;
+// A stretch of a single chunk counts only from this probability of "off" on.
+const LONE_RUN_SURE = 0.8;
+
+export {
+  DEFAULTS,
+  PAUSE_MIN_SECONDS,
+  MIN_FOR_SPREAD,
+  MAD_TO_SIGMA,
+  MIN_LOCAL,
+  DENSITY_FLOOR,
+  MAX_REWIND,
+  LONE_RUN_SURE,
+};

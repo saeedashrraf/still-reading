@@ -3,26 +3,19 @@
 // left, you keep tapping, faster and at a pace that no longer follows the text. Two hidden states per chunk, "on"
 // and "off", in a hidden Markov model: each says what a chunk's time should look like, and the model weighs both
 // against the time recorded. Every session records each chunk's time here and asks it when to put the probe and
-// where an off-pace stretch began. Times are compared as logarithms. Its settings are in tracker-defaults.js.
+// where an off-pace stretch began. Times are compared as logarithms. Its numbers are in tracker-defaults.js.
 
 import { clamp, median, normal } from './math.js';
-import { DEFAULTS } from './tracker-defaults.js';
-
-// A chunk is a pause only if it also took more than this many seconds: on a very short chunk, a few times the
-// expected time can still be reading.
-const PAUSE_MIN_SECONDS = 12;
-// Timed chunks needed before the spread is measured rather than assumed.
-const MIN_FOR_SPREAD = 3;
-// Turns a median absolute deviation into a standard deviation, for normally spread times.
-const MAD_TO_SIGMA = 1.4826;
-// Timed chunks within the window needed before the local pace replaces the pace over the whole text.
-const MIN_LOCAL = 9;
-// The least an emission density may be, so that one wild time cannot make either state impossible.
-const DENSITY_FLOOR = 1e-12;
-// The furthest back, in chunks, a rewind looks for where a stretch began.
-const MAX_REWIND = 12;
-// A stretch of a single chunk counts only from this probability of "off" on.
-const LONE_RUN_SURE = 0.8;
+import {
+  DEFAULTS,
+  PAUSE_MIN_SECONDS,
+  MIN_FOR_SPREAD,
+  MAD_TO_SIGMA,
+  MIN_LOCAL,
+  DENSITY_FLOOR,
+  MAX_REWIND,
+  LONE_RUN_SURE,
+} from './tracker-defaults.js';
 
 /**
  * The model for one session's chunks. Record each chunk's time as it is read; the questions (flagNow,
