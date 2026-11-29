@@ -6,7 +6,6 @@ import { startSession } from '../session.js';
 import { openSheet } from '../probes.js';
 import { claudeError, sampleFn } from './ask-claude.js';
 
-/* ---------- the whole text at about half the length ---------- */
 async function shorten(text, onText, signal) {
   const sample = await sampleFn();
   if (!sample) throw { code: 'unavailable' };
@@ -49,7 +48,8 @@ export function openShorten(after) {
       },
     },
   ]);
-  const live = () => app.session === old && app.session.sheet && app.session.sheet.type === 'shorten' && !ctl.signal.aborted;
+  const live = () =>
+    app.session === old && app.session.sheet && app.session.sheet.type === 'shorten' && !ctl.signal.aborted;
   shorten(
     old.text,
     (t) => {
@@ -57,16 +57,16 @@ export function openShorten(after) {
     },
     ctl.signal,
   )
-    .then((t) => {
+    .then((shorter) => {
       if (!live()) return;
       const before = old.chunks.length;
-      if (!t || core.segment(t).length >= before) {
+      if (!shorter || core.segment(shorter).length >= before) {
         $('sheet-body').textContent = 'Claude did not come back with a shorter version. The full text is still here.';
         return;
       }
       const full = { text: old.text, title: old.title, ask: old.ask, source: old.source, note: old.note };
-      const r = startSession(t, old.title, old.ask, old.source, '', { full, before });
-      if (r.error !== undefined) {
+      const started = startSession(shorter, old.title, old.ask, old.source, '', { full, before });
+      if (started.error !== undefined) {
         $('sheet-body').textContent = 'Claude did not come back with a shorter version. The full text is still here.';
         return;
       }

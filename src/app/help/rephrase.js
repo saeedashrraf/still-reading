@@ -6,6 +6,12 @@ import { loadStore, saveStore } from '../store.js';
 import { openSheet } from '../probes.js';
 import { ASK, TIER_WORD, claudeError, modelOf, sampleFn, setTier, tierFor, tierRowHTML } from './ask-claude.js';
 
+// chunks before the passage sent with it, so Claude knows what it refers to
+const CONTEXT_CHUNKS = 3;
+// a Simpler answer for a paragraph may have one sentence more than the passage, within these bounds
+const SIMPLER_MIN_SENTENCES = 2;
+const SIMPLER_MAX_SENTENCES = 6;
+
 export function openExplain(idx, scope, after) {
   const ctl = new AbortController();
   app.session.sheet = { type: 'explain' };
@@ -45,7 +51,7 @@ export function openExplain(idx, scope, after) {
 export function openAsk(at, para, kind0, after) {
   const ctl = new AbortController();
   const many = para.length > 1;
-  const A = {
+  const sheet = {
     scope: many && loadStore().helpScope !== 'sentence' ? 'paragraph' : 'sentence',
     kind: kind0,
     prompt: '',
@@ -64,28 +70,28 @@ export function openAsk(at, para, kind0, after) {
     },
   ]);
   const live = () => app.session && app.session.sheet && app.session.sheet.type === 'ask' && !ctl.signal.aborted;
-  const idxNow = () => (A.scope === 'paragraph' ? para : [at]);
-  const tierNow = () => tierFor(A.kind, ASK[A.kind].tier);
+  const idxNow = () => (sheet.scope === 'paragraph' ? para : [at]);
+  const tierNow = () => tierFor(sheet.kind, ASK[sheet.kind].tier);
   const seg = (attr, id, label, on) =>
     `<button class="seg" type="button" data-${attr}="${id}" aria-pressed="${on}">${esc(label)}</button>`;
   const paintOpts = () => {
     let h = '';
     if (many)
-      h += `<div class="row" role="group" aria-label="What to rework">${seg('scope', 'paragraph', 'The paragraph', A.scope === 'paragraph')}${seg('scope', 'sentence', 'This sentence', A.scope === 'sentence')}</div>`;
+      h += `<div class="row" role="group" aria-label="What to rework">${seg('scope', 'paragraph', 'The paragraph', sheet.scope === 'paragraph')}${seg('scope', 'sentence', 'This sentence', sheet.scope === 'sentence')}</div>`;
     h += `<div class="row" role="group" aria-label="What to do with it">${Object.keys(ASK)
-      .map((k) => seg('ask', k, ASK[k].label, A.kind === k))
+      .map((k) => seg('ask', k, ASK[k].label, sheet.kind === k))
       .join('')}</div>`;
     h += tierRowHTML(tierNow());
     $('sheet-opts').innerHTML = h;
     $('sheet-opts').hidden = false;
   };
   const fresh = () => {
-    A.prompt = helpPrompt(A.kind, app.session.chunks, idxNow(), A.scope);
+    sheet.prompt = helpPrompt(sheet.kind, app.session.chunks, idxNow(), sheet.scope);
   };
   const compose = (note) => {
-    A.run++;
+    sheet.run++;
     $('sheet-title').textContent =
-      ASK[A.kind].label + ': ' + (A.scope === 'paragraph' ? 'this paragraph' : 'this sentence');
+      ASK[sheet.kind].label + ': ' + (sheet.scope === 'paragraph' ? 'this paragraph' : 'this sentence');
     $('sheet-body').hidden = true;
     $('sheet-fig').hidden = true;
     $('sheet-fig').innerHTML = '';
@@ -95,18 +101,18 @@ export function openAsk(at, para, kind0, after) {
       '<label for="ask-prompt">This is what will be sent to Claude. You can change it.</label>' +
       '<textarea id="ask-prompt" spellcheck="false"></textarea>' +
       '<div class="actions"><button class="btn cta" type="button" id="ask-send">Send to Claude</button><button class="btn ghost" type="button" id="ask-reset">Reset the prompt</button></div>';
-    $('ask-prompt').value = A.prompt;
+    $('ask-prompt').value = sheet.prompt;
     $('sheet-prompt').hidden = false;
   };
-  const showAnswer = (r, streaming) => {
+  const showAnswer = (answer, streaming) => {
     $('sheet-prompt').hidden = true;
-    $('sheet-title').textContent = ASK[A.kind].title;
+    $('sheet-title').textContent = ASK[sheet.kind].title;
     $('sheet-body').hidden = false;
     $('sheet-body').classList.add('reading');
-    $('sheet-body').textContent = r.text;
+    $('sheet-body').textContent = answer.text;
     if (streaming) return;
     $('sheet-fig').innerHTML =
-      `<div class="zoombar"><button type="button" id="ask-edit">Edit the prompt</button><span id="ask-model">${r.model ? 'Answered by ' + esc(r.model) + '.' : "Sent to Claude's " + esc(TIER_WORD[r.tier]) + ' model. This view did not report its name.'}</span></div>`;
+      `<div class="zoombar"><button type="button" id="ask-edit">Edit the prompt</button><span id="ask-model">${answer.model ? 'Answered by ' + esc(answer.model) + '.' : "Sent to Claude's " + esc(TIER_WORD[answer.tier]) + ' model. This view did not report its name.'}</span></div>`;
     $('sheet-fig').hidden = false;
   };
   const send = () => {
@@ -115,51 +121,52 @@ export function openAsk(at, para, kind0, after) {
       $('ask-msg').textContent = 'There is nothing to send. Reset the prompt to get it back.';
       return;
     }
-    A.prompt = text;
+    sheet.prompt = text;
     const tier = tierNow();
     const key = tier + '\n' + text;
-    if (A.done.has(key)) return showAnswer(A.done.get(key)); // the same request, to the same class of model, was already answered here
-    const mine = ++A.run;
+    // the same request, to the same class of model, was already answered here
+    if (sheet.done.has(key)) return showAnswer(sheet.done.get(key));
+    const mine = ++sheet.run;
     $('sheet-prompt').hidden = true;
     $('sheet-fig').hidden = true;
-    $('sheet-title').textContent = ASK[A.kind].title;
+    $('sheet-title').textContent = ASK[sheet.kind].title;
     $('sheet-body').hidden = false;
     $('sheet-body').classList.remove('reading');
-    $('sheet-body').textContent = ASK[A.kind].wait;
+    $('sheet-body').textContent = ASK[sheet.kind].wait;
     app.session.rephrased.add(at);
-    app.session.events.push({ type: A.kind === 'simpler' ? 'rephrase' : A.kind, at, n: idxNow().length });
+    app.session.events.push({ type: sheet.kind === 'simpler' ? 'rephrase' : sheet.kind, at, n: idxNow().length });
     askText(
       text,
       tier,
       (t) => {
-        if (live() && mine === A.run && t) showAnswer({ text: t }, true);
+        if (live() && mine === sheet.run && t) showAnswer({ text: t }, true);
       },
       ctl.signal,
     )
-      .then((r) => {
+      .then((answer) => {
         if (!live()) return;
-        r.tier = tier;
-        if (r.text) A.done.set(key, r);
-        if (mine !== A.run) return;
-        if (!r.text) return compose('Claude sent back nothing. Change the prompt or the model and send again.');
-        showAnswer(r);
+        answer.tier = tier;
+        if (answer.text) sheet.done.set(key, answer);
+        if (mine !== sheet.run) return;
+        if (!answer.text) return compose('Claude sent back nothing. Change the prompt or the model and send again.');
+        showAnswer(answer);
       })
       .catch((err) => {
-        if (live() && mine === A.run) compose(claudeError(err) + ' Change the prompt or the model and send again.');
+        if (live() && mine === sheet.run) compose(claudeError(err) + ' Change the prompt or the model and send again.');
       });
   };
   $('sheet-opts').onclick = (e) => {
-    const b = e.target.closest('.seg');
-    if (!b || !live()) return;
-    if (b.dataset.tier) {
-      setTier(A.kind, b.dataset.tier);
-      return paintOpts();
-    } // the prompt stays as you left it
-    if (b.dataset.scope) {
-      A.scope = b.dataset.scope;
-      loadStore().helpScope = A.scope;
+    const choice = e.target.closest('.seg');
+    if (!choice || !live()) return;
+    if (choice.dataset.tier) {
+      setTier(sheet.kind, choice.dataset.tier);
+      return paintOpts(); // the prompt stays as you left it
+    }
+    if (choice.dataset.scope) {
+      sheet.scope = choice.dataset.scope;
+      loadStore().helpScope = sheet.scope;
       saveStore();
-    } else A.kind = b.dataset.ask;
+    } else sheet.kind = choice.dataset.ask;
     fresh(); // a new choice writes the prompt again
     compose();
   };
@@ -168,7 +175,7 @@ export function openAsk(at, para, kind0, after) {
     if (e.target.id === 'ask-send') send();
     else if (e.target.id === 'ask-reset') {
       fresh();
-      $('ask-prompt').value = A.prompt;
+      $('ask-prompt').value = sheet.prompt;
       $('ask-msg').textContent = '';
     }
   };
@@ -185,7 +192,7 @@ function helpPrompt(kind, chunks, idx, scope) {
   const from = idx[0];
   const to = idx[idx.length - 1];
   const before = chunks
-    .slice(Math.max(0, from - 3), from)
+    .slice(Math.max(0, from - CONTEXT_CHUNKS), from)
     .map((c) => c.text)
     .join(' ');
   const passage = chunks
@@ -217,7 +224,7 @@ function helpPrompt(kind, chunks, idx, scope) {
             '- Keep every fact and number. Add nothing that is not in the passage, except one everyday comparison if it truly helps.',
             scope === 'sentence'
               ? '- At most two sentences.'
-              : '- At most ' + clamp(idx.length + 1, 2, 6) + ' sentences.',
+              : '- At most ' + clamp(idx.length + 1, SIMPLER_MIN_SENTENCES, SIMPLER_MAX_SENTENCES) + ' sentences.',
             '- Plain text only: no lists, no bold, no preamble. Output only the rewording.',
           ];
   return head

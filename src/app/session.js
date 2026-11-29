@@ -37,8 +37,8 @@ const CONTROL_SPREAD = 6;
  * @param {boolean} ask whether to ask questions about attention
  * @param {'sample'|'paste'|'ask'|'chat'|'paper'} source where it came from
  * @param {string} [note] a line shown under the title
- * @param {{ full: string, before: number }} [extra] when this text is Claude's shortened version of `full`, which
- *   had `before` sentences
+ * @param {{ full: object, before: number }} [extra] when this text is Claude's shortened version: `full` is the
+ *   full text's { text, title, ask, source, note } and `before` its number of chunks
  * @returns {{ ok: true } | { error: number }} error: the number of chunks, when there are too few to read
  */
 export function startSession(text, title, ask, source, note, extra) {

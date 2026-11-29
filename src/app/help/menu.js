@@ -24,7 +24,7 @@ export function onHelp() {
   };
   const para = app.session.chunks.filter((c) => c.para === app.session.chunks[i].para).map((c) => c.i);
   const many = para.length > 1;
-  const b = [
+  const buttons = [
     {
       id: 'simpler',
       big: 'Simpler',
@@ -55,20 +55,20 @@ export function onHelp() {
     },
   ];
   if (app.session.full)
-    b.push({
+    buttons.push({
       id: 'full-text',
       big: 'Full text',
       glyph: '1',
       wide: true,
       label: 'Bring back the full text',
       run: () => {
-        const f = app.session.full;
+        const full = app.session.full;
         $('sheet').hidden = true;
-        startSession(f.text, f.title, f.ask, f.source, f.note);
+        startSession(full.text, full.title, full.ask, full.source, full.note);
       },
     });
   else
-    b.push({
+    buttons.push({
       id: 'shorter',
       big: 'Shorten',
       glyph: '½',
@@ -76,6 +76,6 @@ export function onHelp() {
       label: 'Shorten the whole text',
       run: () => openShorten(back),
     });
-  b.push({ id: 'help-close', label: 'Back to the text', run: back });
-  openSheet('What would help here?', '', b);
+  buttons.push({ id: 'help-close', label: 'Back to the text', run: back });
+  openSheet('What would help here?', '', buttons);
 }

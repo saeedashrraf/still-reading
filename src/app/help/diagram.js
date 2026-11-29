@@ -3,27 +3,32 @@
 
 // The diagram library is large, so it is fetched only when a diagram is first drawn.
 let mermaidReady = null;
+// the note colours: the yellow and dark ink of the sheet's main button, the same in every theme
+const NOTE_FILL = '#FFE14D';
+const NOTE_INK = '#15181D';
+const FONT_SIZE = '15px';
 let figCount = 0;
 function loadMermaid() {
   if (!mermaidReady) {
     mermaidReady = new Promise((done, fail) => {
       if (window.mermaid) return done(window.mermaid);
-      const sc = document.createElement('script');
-      sc.src = new URL('mermaid.min.js', document.baseURI).href;
-      sc.onload = () => (window.mermaid ? done(window.mermaid) : fail(new Error('no library')));
-      sc.onerror = () => {
+      const script = document.createElement('script');
+      script.src = new URL('mermaid.min.js', document.baseURI).href;
+      script.onload = () => (window.mermaid ? done(window.mermaid) : fail(new Error('no library')));
+      script.onerror = () => {
         mermaidReady = null;
         fail(new Error('The diagram library did not load.'));
       };
-      document.head.appendChild(sc);
+      document.head.appendChild(script);
     });
   }
   return mermaidReady;
 }
 export async function drawDiagram(code) {
   const mermaid = await loadMermaid();
-  const css = getComputedStyle(document.querySelector('#sheet .sheet-card') || document.documentElement); // the sheet wears the colours the other way round
-  const v = (n) => css.getPropertyValue(n).trim();
+  // the sheet wears the colours the other way round, so they are read from the sheet's card
+  const css = getComputedStyle(document.querySelector('#sheet .sheet-card') || document.documentElement);
+  const v = (name) => css.getPropertyValue(name).trim();
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: 'strict',
@@ -38,9 +43,9 @@ export async function drawDiagram(code) {
       tertiaryColor: v('--paper'),
       textColor: v('--ink'),
       mainBkg: v('--surface'),
-      noteBkgColor: '#FFE14D',
-      noteTextColor: '#15181D',
-      noteBorderColor: '#15181D',
+      noteBkgColor: NOTE_FILL,
+      noteTextColor: NOTE_INK,
+      noteBorderColor: NOTE_INK,
       actorBkg: v('--surface'),
       actorBorder: v('--ink'),
       actorTextColor: v('--ink'),
@@ -49,7 +54,7 @@ export async function drawDiagram(code) {
       labelBoxBkgColor: v('--paper'),
       labelTextColor: v('--ink'),
       edgeLabelBackground: v('--surface'),
-      fontSize: '15px',
+      fontSize: FONT_SIZE,
     },
   });
   const id = 'srfig' + ++figCount;

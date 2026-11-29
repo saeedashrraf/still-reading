@@ -173,6 +173,9 @@ export const FIG_KINDS = [
   },
 ];
 
+// chunks before the passage sent with it, so Claude knows what it refers to
+const CONTEXT_CHUNKS = 3;
+
 // The whole request for a figure, as plain text. This is what the reader sees, can edit, and what is sent.
 export function figurePrompt(chunks, idx, kind) {
   const from = idx[0];
@@ -219,7 +222,7 @@ export function figurePrompt(chunks, idx, kind) {
     '',
     'What came just before, for context only:',
     chunks
-      .slice(Math.max(0, from - 3), from)
+      .slice(Math.max(0, from - CONTEXT_CHUNKS), from)
       .map((c) => c.text)
       .join(' ') || '(this is the start of the text)',
     '',
