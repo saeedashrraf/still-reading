@@ -1,11 +1,12 @@
-// Drawing in the page.
+// Draw here: a figure the reader can draw is asked for and drawn as numbered steps, an answer that is not a figure is
+// said plainly, and a refused key is reported and forgotten. Continues from answers.js; window.__badFig and
+// window.__fail make the stand-in Claude misbehave.
 'use strict';
 const { sh } = require('../helpers/article.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   let { tab, page, c } = shared;
-  // drawing here
   await tab('Help');
   await sh(page, (r) => r.querySelector('#help-draw').click());
   await sh(page, (r) => r.querySelector('#ask-here').click());

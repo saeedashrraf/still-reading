@@ -1,11 +1,13 @@
-// Answers from Claude in the page.
+// Answers from Claude inside the reader: without a key Answer here asks for one and sends nothing, a string that is
+// not a key is refused, and with a key only the lit paragraph is sent, falling back to the next model when the first
+// is not found (window.__no55). Continues from contents.js; reads window.__calls.
 'use strict';
 const { sh } = require('../helpers/article.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { tab, page } = shared;
-  // answers here: no key yet
+  // no key yet
   await tab('Help');
   await sh(page, (r) => r.querySelector('#help-simpler').click());
   await sh(page, (r) => r.querySelector('#ask-here').click());
@@ -32,7 +34,7 @@ module.exports = async (env, shared) => {
     r.querySelector('input.key').value = 'sk-ant-test-0123456789abcdef';
     r.querySelector('#key-save').click();
   });
-  await page.waitForTimeout(80);
+  await page.waitForTimeout(80); // the stand-in answers at once, but through a few promises
   let c = await page.evaluate(() => window.__calls);
   check(
     c.length === 2 &&

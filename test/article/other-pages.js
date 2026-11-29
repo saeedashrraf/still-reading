@@ -1,4 +1,6 @@
-// Pages that are not articles, wide screens, strict pages.
+// Pages that are not articles get no Read button (test/fixtures/shop.html); on a wide screen the column stays
+// narrow and centred; on a page with a strict content policy (/strict serves news.html with one) the reader still
+// opens, styled, and adds no errors of its own.
 'use strict';
 const { open, st, sh } = require('../helpers/article.js');
 const { check } = require('../helpers/checks.js');

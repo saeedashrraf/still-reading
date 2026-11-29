@@ -1,4 +1,6 @@
-// A news page on a phone: what is found and what is left out.
+// The article reader on a stand-in news page on a phone (test/fixtures/news.html): the title, site, author, body,
+// headings, quote, list and picture are found and the clutter left out; Read opens the reader on the title and
+// Next lights the first sentence. Opens the page that reading.js to finish.js continue on.
 'use strict';
 const { open, st, sh, next } = require('../helpers/article.js');
 const { check } = require('../helpers/checks.js');

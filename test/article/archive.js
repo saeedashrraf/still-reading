@@ -1,4 +1,6 @@
-// An archive copy: plain boxes, no paragraph tags, laid out for a desk.
+// An archive copy of an article (test/fixtures/arch.html): plain boxes with no paragraph or heading tags, laid out
+// for a desk. The headline, paragraphs and bold headings are found and the archive bar and clutter left out; the
+// Read button is drawn larger and the open reader is phone width.
 'use strict';
 const { open, st, sh, next } = require('../helpers/article.js');
 const { check } = require('../helpers/checks.js');

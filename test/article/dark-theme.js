@@ -1,11 +1,12 @@
-// A dark phone, and settings saved by the version before the thread.
+// A phone in dark mode with no theme chosen gets Graphite; settings stored in the older form (v: 2, with the page
+// layout) are moved to the thread once, and a later choice of Paragraphs is kept. A fresh news page whose
+// userscript storage (window.GM) is a stand-in holding those older settings.
 'use strict';
 const { dir, sh } = require('../helpers/article.js');
 const { addScripts } = require('../helpers/scripts.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async ({ browser, base }) => {
-  // a dark phone, and settings saved by the version before the thread
   const ctx = await browser.newContext({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
@@ -28,7 +29,7 @@ module.exports = async ({ browser, base }) => {
     };
   });
   await addScripts(page, dir, 'article.js');
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(150); // GM.getValue is asynchronous: let the stored settings load
   await page.evaluate(() => window.__srArticle.open());
   await page.waitForTimeout(300);
   const d0 = await sh(page, (r) => ({

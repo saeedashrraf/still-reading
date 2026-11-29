@@ -1,11 +1,11 @@
-// The end: the strip and the marked sentence.
+// The end sheet: one mark a sentence in the strip and the marked sentence listed. Last file on the page of
+// features.js; it also saves a screenshot and puts the stand-in Claude back to normal.
 'use strict';
 const { st, sh, next } = require('../helpers/article.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { page, errors, ctx } = shared;
-  // the end: the strip and the marked sentence
   const n = (await st(page)).n;
   await sh(page, (r, n) => r.querySelectorAll('.chunk')[n - 1].click(), n);
   await next(page, 4);
@@ -22,6 +22,7 @@ module.exports = async (env, shared) => {
     'the end should show one mark a sentence and list the marked sentence',
   );
   check(errors.length === 0, 'no errors: ' + errors.join(' / '));
+  // open again and step six sentences in, for the screenshot
   await page.evaluate(() => window.__srArticle.close());
   await page.evaluate(() => {
     window.__srArticle.open();

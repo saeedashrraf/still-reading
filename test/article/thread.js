@@ -1,4 +1,6 @@
-// The thread layout and themes.
+// The thread layout, which a reader gets by default: the title and sentence cards, the dot on the line, the themes
+// and accents in Aa, focus in the thread, and switching to Paragraphs and back. A fresh news page with the fake clock
+// and no __srPlain, so the default layout is used.
 'use strict';
 const { dir, sh } = require('../helpers/article.js');
 const { addScripts } = require('../helpers/scripts.js');
@@ -11,6 +13,7 @@ module.exports = async ({ browser, base }) => {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(base + '/news');
+  // the fake clock only; without window.__srPlain the reader opens in the thread layout
   await page.evaluate(() => {
     window.__t = 0;
     window.__srNow = () => window.__t;

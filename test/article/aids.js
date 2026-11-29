@@ -1,11 +1,11 @@
-// Reading aids.
+// The reading aids: short lines, wider spacing and focus switch on and off, One sentence per line stacks the
+// sentences, touching the text closes the settings, and tapping and keys move the light. Continues from settings.js.
 'use strict';
 const { st, sh } = require('../helpers/article.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { page, c0 } = shared;
-  // reading aids
   const colW = await sh(page, (r) => r.querySelector('.col').getBoundingClientRect().width);
   await sh(page, (r) => r.querySelector('#aid-short').click());
   check(
@@ -28,7 +28,7 @@ module.exports = async (env, shared) => {
   await sh(page, (r) => r.querySelector('#aid-wide').click());
   await sh(page, (r) => r.querySelector('#aid-focus').click());
   await sh(page, (r) => [...r.querySelectorAll('.tab')].find((b) => b.textContent === 'Aa').click());
-  await page.waitForTimeout(450);
+  await page.waitForTimeout(450); // the fade is a transition: wait for it to end before reading the opacity
   const fo = await sh(page, (r) => ({
     lit: getComputedStyle(r.querySelector('.para.is-lit')).opacity,
     other: getComputedStyle(r.querySelector('.para:not(.is-lit)')).opacity,

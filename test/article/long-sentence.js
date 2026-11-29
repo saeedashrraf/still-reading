@@ -1,11 +1,11 @@
-// A long sentence, cut where a clause ends and shown as parts of one card.
+// A long sentence in the thread, cut where a clause ends and shown as parts of one card, and Keep whole.
+// A fresh page on test/fixtures/long.html in the default layout.
 'use strict';
 const { dir, sh } = require('../helpers/article.js');
 const { addScripts } = require('../helpers/scripts.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async ({ browser, base }) => {
-  // a long sentence, cut where a clause ends and shown as parts of one card
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const page = await ctx.newPage();
   const errors = [];

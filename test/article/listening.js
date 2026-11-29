@@ -1,11 +1,11 @@
-// Listening.
+// Listen: the title is read first, the light follows the voice sentence by sentence, and stepping by hand stops the
+// voice without counting heard sentences as rushed. Continues from features.js; each line ends when onend is called.
 'use strict';
 const { st, sh, next } = require('../helpers/article.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { tab, page } = shared;
-  // listening
   await tab('Listen');
   let s = await st(page);
   check(

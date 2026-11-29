@@ -1,4 +1,6 @@
-// The bundled userscript, run as a userscript manager runs it.
+// The bundled userscript (dist/still-reading-article.user.js): plain ASCII, a userscript header, still parsing after
+// invisible characters are stripped or the file is re-encoded, and run in the news page with a stand-in userscript
+// manager (GM) the way a manager runs it.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
@@ -50,6 +52,7 @@ module.exports = async ({ browser, base }) => {
     };
     new Function('GM', 'GM_xmlhttpRequest', src).call(window, GM, () => {});
   }, code);
+  // this page has no fake clock: the bundled script runs on real time, so the waits here are real
   await page.waitForTimeout(1200);
   const offer = await sh(page, (r) => {
     const b = [...r.querySelectorAll('button')].find(

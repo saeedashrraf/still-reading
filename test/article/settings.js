@@ -1,11 +1,11 @@
-// Sound, size, tapping a sentence, keys.
+// The settings panel (Aa) of the article reader: the same rows as the Claude version, fitting a phone, the clicks
+// switch and the text sizes with their limits. Continues from help.js.
 'use strict';
 const { st, sh } = require('../helpers/article.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { page } = shared;
-  // sound, size, tapping a sentence, keys
   const c0 = (await st(page)).clicks;
   await sh(page, (r) => [...r.querySelectorAll('.tab')].find((b) => b.textContent === 'Aa').click());
   check(

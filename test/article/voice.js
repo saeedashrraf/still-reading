@@ -1,11 +1,12 @@
-// Voice and speed, inside the settings.
+// Voice and speed in the settings: the device voices listed with the page's language first, a sample on choosing,
+// the speed and its limit, and the highlight following the words the voice reports (onboundary is called by hand).
+// Continues from highlight.js.
 'use strict';
 const { sh } = require('../helpers/article.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { tab, page } = shared;
-  // voice and speed, inside the settings as in the Claude version
   await tab('Aa');
   check(
     await sh(

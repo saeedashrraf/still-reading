@@ -1,4 +1,8 @@
-// The features brought over from the Claude version: the page, its tabs and sections.
+// What the article reader shares with the Claude version: the edge tabs and the numbered section bands.
+// Opens the news page with stand-ins: window.__srSpeech and window.__srUtterance for the device voice (each line
+// ends only when a test calls its onend), and window.__srClaude for Claude, which records each request in
+// window.__calls and answers by the request (window.__fail, __no55 and __badFig make it refuse or misbehave).
+// listening.js to strip.js continue on this page.
 'use strict';
 const { dir, sh } = require('../helpers/article.js');
 const { addScripts } = require('../helpers/scripts.js');

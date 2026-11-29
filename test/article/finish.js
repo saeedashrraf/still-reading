@@ -1,11 +1,11 @@
-// Reading to the end.
+// Reaching the end of the news page: Next turns into Finish, the end sheet calls its verdict a guess, and closing
+// gives the page back exactly as it was. Last file on the page extract.js opened.
 'use strict';
 const { st, sh, next } = require('../helpers/article.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   let { page, s, errors } = shared;
-  // to the end
   const n = (await st(page)).n;
   await sh(page, (r, n) => r.querySelectorAll('.chunk')[n - 1].click(), n);
   check(

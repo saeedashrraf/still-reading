@@ -1,11 +1,11 @@
-// Help.
+// Help without a key: Draw shows its prompt with the lit paragraph and links to claude.ai with exactly that prompt,
+// the prompt can be edited, This sentence narrows it, and Shorten sends the whole article. Continues from reading.js.
 'use strict';
 const { sh } = require('../helpers/article.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { page } = shared;
-  // help
   await sh(page, (r) => [...r.querySelectorAll('.tab')].find((b) => b.textContent === 'Help').click());
   check(
     await sh(page, (r) =>

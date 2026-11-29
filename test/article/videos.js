@@ -1,4 +1,5 @@
-// Videos.
+// Videos in an article (test/fixtures/video.html): a video file, a video player frame and a streamed video are found
+// and other frames left out, then shown in the reader. Opens the page paragraph.js and short-steps.js continue on.
 'use strict';
 const { dir, sh } = require('../helpers/article.js');
 const { addScripts } = require('../helpers/scripts.js');

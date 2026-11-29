@@ -1,4 +1,6 @@
-// The source text of the content script and the manifest.
+// The built content script of the article reader (extension/article.js) and its manifest, read as text: no HTML
+// strings, no address but claude.ai and api.anthropic.com, nothing kept in the page's own storage, and the manifest
+// loading it everywhere but the feed sites and Claude. Needs no browser.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');

@@ -1,11 +1,12 @@
-// The highlight: word by word, and a new colour each step.
+// The two highlight settings: a word at a time with a pause between words, a new colour each step, the highlight
+// speed and its limits, and both off giving one yellow light. Continues from listening.js.
 'use strict';
 const { sh, next } = require('../helpers/article.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { page, tab } = shared;
-  // highlight: word by word (off to begin with), and a new colour each step
+  // the word-by-word highlight is off to begin with
   check(await sh(page, (r) => !r.querySelector('.w')), 'to begin with the highlight should be still, not a sweep');
   await tab('Aa');
   await sh(page, (r) => r.querySelector('#hl-sweep').click());
@@ -101,7 +102,7 @@ module.exports = async (env, shared) => {
   await tab('Aa');
   await sh(page, (r) => r.querySelector('#hl-sweep').click());
   await sh(page, (r) => r.querySelector('#hl-colours').click());
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(400); // the colour change is a transition
   check(
     await sh(
       page,

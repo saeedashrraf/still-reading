@@ -1,11 +1,11 @@
-// Steps of a few words.
+// Each step in Aa: a few words, long sentences in parts (the start) and a whole sentence; Fewer and More, and
+// every step a phrase of at most that many words. Last file on the video page of videos.js.
 'use strict';
 const { sh } = require('../helpers/article.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { page, errors, ctx } = shared;
-  // steps of a few words
   await sh(page, (r) => [...r.querySelectorAll('.tab')].find((b) => b.textContent === 'Aa').click());
   check(
     await sh(

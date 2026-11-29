@@ -1,11 +1,10 @@
-// Contents, I drifted, and marks.
+// Contents moves to a section, I drifted offers to go back, and Help marks a sentence. Continues from voice.js.
 'use strict';
 const { st, sh } = require('../helpers/article.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   let { tab, page, s } = shared;
-  // contents
   await tab('Contents');
   check(
     await sh(

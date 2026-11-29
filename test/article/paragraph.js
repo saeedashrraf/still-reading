@@ -1,11 +1,11 @@
-// The paragraph you are in, on its own panel.
+// The paragraph you are in, on its own panel in the thread, different from the page and from the card.
+// Continues on the video page of videos.js.
 'use strict';
 const { sh } = require('../helpers/article.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { page } = shared;
-  // the paragraph you are in
   await page.evaluate(() => window.__srArticle.open());
   for (let i = 0; i < 3; i++)
     await page.evaluate(() => {
