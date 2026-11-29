@@ -7,7 +7,12 @@ import { claudeError, sampleFn } from '../help/ask-claude.js';
 import { addTally } from './finish.js';
 import { pushLast } from '../chat-bridge.js';
 
-/* ---------- did it stick: three questions, at least one from a flagged stretch when there is one ---------- */
+// questions of each kind (followed, flagged) needed in all before the results say what the flags mean
+const MIN_EACH = 5;
+// the gap in share right between followed and flagged chunks that counts as a real difference, and the gap
+// below which there is none
+const CLEAR_GAP = 0.2;
+const NO_GAP = 0.05;
 
 export function renderQuizIntro() {
   const { d, chunks } = app.resultData;
@@ -31,9 +36,9 @@ async function startQuiz(targets) {
   const mine = app.resultData;
   $('quiz-start').disabled = true;
   $('quiz-msg').textContent = 'Claude is writing the questions.';
-  const fail = (t) => {
+  const fail = (message) => {
     if (app.resultData === mine && $('quiz-start')) {
-      $('quiz-msg').textContent = t;
+      $('quiz-msg').textContent = message;
       $('quiz-start').disabled = false;
     }
   };
@@ -68,8 +73,8 @@ async function startQuiz(targets) {
     arr.forEach((q, k) => {
       if (!q || typeof q.question !== 'string' || !Array.isArray(q.options) || q.options.length !== 3) return;
       if (!q.options.every((o) => typeof o === 'string' && o.trim()) || ![0, 1, 2].includes(q.answer)) return;
-      const t = Number.isInteger(q.target) && q.target >= 1 && q.target <= targets.length ? q.target - 1 : k;
-      if (t >= targets.length) return;
+      const target = Number.isInteger(q.target) && q.target >= 1 && q.target <= targets.length ? q.target - 1 : k;
+      if (target >= targets.length) return;
       const order = [0, 1, 2];
       for (let a = 2; a > 0; a--) {
         const b = Math.floor(rng() * (a + 1));
@@ -78,7 +83,7 @@ async function startQuiz(targets) {
         order[b] = tmp;
       }
       items.push({
-        ci: targets[t],
+        ci: targets[target],
         question: q.question.trim(),
         options: order.map((o) => q.options[o].trim()),
         answer: order.indexOf(q.answer),
@@ -96,24 +101,24 @@ async function startQuiz(targets) {
 
 function renderQuizQuestion() {
   const { d, chunks } = app.resultData;
-  const it = app.quiz.items[app.quiz.at];
-  let h = `<h2>Did it stick?</h2><p class="which note">Question ${app.quiz.at + 1} of ${app.quiz.items.length}</p><p class="q">${esc(it.question)}</p><div class="opts">`;
-  it.options.forEach((o, k) => {
-    const cls = it.given === null ? '' : k === it.answer ? ' right' : k === it.given ? ' wrong' : '';
-    const mark = it.given === null ? '' : k === it.answer ? ' (correct)' : k === it.given ? ' (your answer)' : '';
-    h += `<button class="btn opt${cls}" type="button" data-k="${k}"${it.given === null ? '' : ' disabled'}>${esc(o)}${mark}</button>`;
+  const item = app.quiz.items[app.quiz.at];
+  let h = `<h2>Did it stick?</h2><p class="which note">Question ${app.quiz.at + 1} of ${app.quiz.items.length}</p><p class="q">${esc(item.question)}</p><div class="opts">`;
+  item.options.forEach((o, k) => {
+    const cls = item.given === null ? '' : k === item.answer ? ' right' : k === item.given ? ' wrong' : '';
+    const mark = item.given === null ? '' : k === item.answer ? ' (correct)' : k === item.given ? ' (your answer)' : '';
+    h += `<button class="btn opt${cls}" type="button" data-k="${k}"${item.given === null ? '' : ' disabled'}>${esc(o)}${mark}</button>`;
   });
   h += '</div>';
-  if (it.given !== null) {
-    const off = d.state[it.ci] === 'off';
-    h += `<div class="quiz-fb${off ? ' off' : ''}"><p>${it.given === it.answer ? 'Right.' : 'Not this time.'} This came from sentence ${it.ci + 1}, which ${off ? 'was flagged off-rhythm' : 'you followed'}. <span class="tag${off ? ' off' : ''}">inferred</span></p><blockquote>${inlineHTML(chunks[it.ci].text)}</blockquote></div>`;
+  if (item.given !== null) {
+    const off = d.state[item.ci] === 'off';
+    h += `<div class="quiz-fb${off ? ' off' : ''}"><p>${item.given === item.answer ? 'Right.' : 'Not this time.'} This came from sentence ${item.ci + 1}, which ${off ? 'was flagged off-rhythm' : 'you followed'}. <span class="tag${off ? ' off' : ''}">inferred</span></p><blockquote>${inlineHTML(chunks[item.ci].text)}</blockquote></div>`;
     h += `<div class="actions"><button class="btn ghost" id="quiz-next" type="button">${app.quiz.at === app.quiz.items.length - 1 ? 'See the result' : 'Next question'}</button></div>`;
   }
   $('res-quiz').innerHTML = h;
-  for (const b of $('res-quiz').querySelectorAll('.opt')) {
-    b.addEventListener('click', () => {
-      if (it.given === null) {
-        it.given = Number(b.dataset.k);
+  for (const option of $('res-quiz').querySelectorAll('.opt')) {
+    option.addEventListener('click', () => {
+      if (item.given === null) {
+        item.given = Number(option.dataset.k);
         renderQuizQuestion();
       }
     });
@@ -130,31 +135,31 @@ function renderQuizQuestion() {
 
 function renderQuizEnd() {
   const { d } = app.resultData;
-  const s = { onRight: 0, onTotal: 0, offRight: 0, offTotal: 0 };
-  for (const it of app.quiz.items) {
-    const off = d.state[it.ci] === 'off';
-    s[off ? 'offTotal' : 'onTotal']++;
-    if (it.given === it.answer) s[off ? 'offRight' : 'onRight']++;
+  const now = { onRight: 0, onTotal: 0, offRight: 0, offTotal: 0 };
+  for (const item of app.quiz.items) {
+    const off = d.state[item.ci] === 'off';
+    now[off ? 'offTotal' : 'onTotal']++;
+    if (item.given === item.answer) now[off ? 'offRight' : 'onRight']++;
   }
   const store = loadStore();
-  store.quiz = addTally(store.quiz, s);
+  store.quiz = addTally(store.quiz, now);
   saveStore(store);
   pushLast();
-  const t = store.quiz;
+  const all = store.quiz;
   let h = '<h2>Did it stick?</h2>';
-  h += `<p>Sentences you followed: ${s.onRight} of ${s.onTotal} right.${s.offTotal ? ` Sentences flagged off-rhythm: ${s.offRight} of ${s.offTotal} right.` : ''}</p>`;
-  if (t.onTotal + t.offTotal > s.onTotal + s.offTotal) {
-    h += `<p>All checks in this browser: followed ${t.onRight} of ${t.onTotal}${t.offTotal ? `, flagged ${t.offRight} of ${t.offTotal}` : ''}.</p>`;
+  h += `<p>Sentences you followed: ${now.onRight} of ${now.onTotal} right.${now.offTotal ? ` Sentences flagged off-rhythm: ${now.offRight} of ${now.offTotal} right.` : ''}</p>`;
+  if (all.onTotal + all.offTotal > now.onTotal + now.offTotal) {
+    h += `<p>All checks in this browser: followed ${all.onRight} of ${all.onTotal}${all.offTotal ? `, flagged ${all.offRight} of ${all.offTotal}` : ''}.</p>`;
   }
   let read;
-  if (t.onTotal < 5 || t.offTotal < 5)
+  if (all.onTotal < MIN_EACH || all.offTotal < MIN_EACH)
     read = 'Too few questions yet to say whether the flags mean anything for you. It needs at least five of each kind.';
   else {
-    const diff = t.onRight / t.onTotal - t.offRight / t.offTotal;
+    const diff = all.onRight / all.onTotal - all.offRight / all.offTotal;
     read =
-      diff >= 0.2
+      diff >= CLEAR_GAP
         ? 'So far you miss more from the stretches it flags. For you, the flags mean something.'
-        : diff <= 0.05
+        : diff <= NO_GAP
           ? 'So far you do just as well on flagged stretches. For you, the flags may not mean much.'
           : 'So far there is a small difference, which could still be chance.';
   }

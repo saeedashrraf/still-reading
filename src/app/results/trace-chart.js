@@ -2,7 +2,21 @@
  * a legend, and the detail of one sentence. Used by the start page example and the results. */
 import { clamp, esc, fmtS, inlineHTML } from '../util.js';
 
-/* ---------- the trace chart ---------- */
+// the chart's width in px: the host's, but at least MIN_WIDTH, and DEFAULT_WIDTH while the host is not laid out
+const MIN_WIDTH = 240;
+const DEFAULT_WIDTH = 320;
+// px per chunk, and the bar's width within it, at least and at most: long texts scroll sideways instead
+const STEP_MIN = 7;
+const STEP_MAX = 20;
+const BAR_MIN = 3;
+const BAR_MAX = 24;
+// px the "off-rhythm" label needs, so it is never cut off at the right edge
+const LABEL_WIDTH = 62;
+// chunk numbers are written under every NUMBER_EVERY-th chunk (and the first)
+const NUMBER_EVERY = 10;
+// characters of a code block or table quoted in the detail before it is cut with "…"
+const BLOCK_CHARS = 160;
+
 const ICON = {
   hollow:
     '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
@@ -32,10 +46,10 @@ export function legendHTML(d) {
 export function renderTrace(host, d, opts) {
   opts = opts || {};
   const n = d.n;
-  const hostW = Math.max(240, host.clientWidth || 320);
+  const hostW = Math.max(MIN_WIDTH, host.clientWidth || DEFAULT_WIDTH);
   const axisW = 30;
   const padR = 4;
-  const step = clamp((hostW - axisW - padR) / n, 7, 20);
+  const step = clamp((hostW - axisW - padR) / n, STEP_MIN, STEP_MAX);
   const plotW = Math.ceil(step * n) + padR;
   const top = 26;
   const plotH = 132;
@@ -45,7 +59,7 @@ export function renderTrace(host, d, opts) {
   const CLIP = 2.2;
   const unit = plotH / 2 / CLIP;
   const yOf = (v) => mid - clamp(v, -CLIP, CLIP) * unit;
-  const bw = clamp(step - 2, 3, 24);
+  const bw = clamp(step - 2, BAR_MIN, BAR_MAX);
   const f = (x) => (Math.round(x * 10) / 10).toString();
 
   const ticks = [
@@ -60,61 +74,61 @@ export function renderTrace(host, d, opts) {
     axis += `<text x="${axisW - 6}" y="${f(yOf(v) + 4)}" text-anchor="end">${label}</text>`;
   axis += '</svg>';
 
-  const p = [];
-  p.push(
+  const svg = [];
+  svg.push(
     `<svg width="${plotW}" height="${H}" viewBox="0 0 ${plotW} ${H}" role="img" aria-label="${esc(opts.label || 'Time per sentence compared with the usual time')}">`,
   );
   const sd = Math.min(d.sigmaDoublings, CLIP);
-  p.push(`<rect class="band" x="0" y="${f(yOf(sd))}" width="${plotW}" height="${f(yOf(-sd) - yOf(sd))}"/>`);
+  svg.push(`<rect class="band" x="0" y="${f(yOf(sd))}" width="${plotW}" height="${f(yOf(-sd) - yOf(sd))}"/>`);
   for (const [v] of ticks)
-    p.push(`<line class="${v === 0 ? 'base' : 'grid'}" x1="0" x2="${plotW}" y1="${f(yOf(v))}" y2="${f(yOf(v))}"/>`);
+    svg.push(`<line class="${v === 0 ? 'base' : 'grid'}" x1="0" x2="${plotW}" y1="${f(yOf(v))}" y2="${f(yOf(v))}"/>`);
 
   // off-rhythm stretches: a wash behind the bars and a cap above them, so the state is not carried by colour alone
   let widest = null;
-  for (const r of d.runs) {
-    const x = r.from * step;
-    const w = (r.to - r.from + 1) * step;
-    p.push(`<rect class="run-wash" x="${f(x)}" y="${top}" width="${f(w)}" height="${plotH}"/>`);
-    p.push(`<line class="run-cap" x1="${f(x + 2)}" x2="${f(x + w - 2)}" y1="${top - 6}" y2="${top - 6}"/>`);
+  for (const run of d.runs) {
+    const x = run.from * step;
+    const w = (run.to - run.from + 1) * step;
+    svg.push(`<rect class="run-wash" x="${f(x)}" y="${top}" width="${f(w)}" height="${plotH}"/>`);
+    svg.push(`<line class="run-cap" x1="${f(x + 2)}" x2="${f(x + w - 2)}" y1="${top - 6}" y2="${top - 6}"/>`);
     if (!widest || w > widest.w) widest = { x, w };
   }
   if (widest) {
-    const tx = clamp(widest.x, 0, Math.max(0, plotW - 62));
-    p.push(`<text class="t-strong" x="${f(tx)}" y="${top - 12}">off-rhythm</text>`);
+    const tx = clamp(widest.x, 0, Math.max(0, plotW - LABEL_WIDTH));
+    svg.push(`<text class="t-strong" x="${f(tx)}" y="${top - 12}">off-rhythm</text>`);
   }
   for (const [a, b] of d.truth || []) {
     const x = a * step;
     const w = (b - a + 1) * step;
     const y = top + plotH + 11;
-    p.push(`<path class="truth" d="M${f(x + 2)},${y - 5} V${y} H${f(x + w - 2)} V${y - 5}"/>`);
+    svg.push(`<path class="truth" d="M${f(x + 2)},${y - 5} V${y} H${f(x + w - 2)} V${y - 5}"/>`);
   }
 
-  p.push(
+  svg.push(
     `<rect class="sel" x="-99" y="${top - 1}" width="${f(step)}" height="${plotH + 2}" rx="2" visibility="hidden"/>`,
   );
 
   for (let i = 0; i < n; i++) {
     const x = i * step + (step - bw) / 2;
-    const st = d.state[i];
-    if (st === 'unread') continue;
-    if (!timed(st)) {
-      p.push(`<circle class="gap-dot" cx="${f(i * step + step / 2)}" cy="${f(mid)}" r="2.6"/>`);
+    const state = d.state[i];
+    if (state === 'unread') continue;
+    if (!timed(state)) {
+      svg.push(`<circle class="gap-dot" cx="${f(i * step + step / 2)}" cy="${f(mid)}" r="2.6"/>`);
       continue;
     }
     const v = d.dev[i];
     if (v === null || v === undefined) continue;
     const hgt = Math.max(2, Math.abs(clamp(v, -CLIP, CLIP)) * unit);
-    const r = Math.min(4, bw / 2, hgt);
-    const cls = st === 'off' ? 'bar off' : 'bar';
+    const r = Math.min(4, bw / 2, hgt); // corner radius
+    const cls = state === 'off' ? 'bar off' : 'bar';
     if (v >= 0) {
-      const t = mid - hgt;
-      p.push(
-        `<path class="${cls}" d="M${f(x)},${f(mid)} V${f(t + r)} Q${f(x)},${f(t)} ${f(x + r)},${f(t)} H${f(x + bw - r)} Q${f(x + bw)},${f(t)} ${f(x + bw)},${f(t + r)} V${f(mid)} Z"/>`,
+      const end = mid - hgt;
+      svg.push(
+        `<path class="${cls}" d="M${f(x)},${f(mid)} V${f(end + r)} Q${f(x)},${f(end)} ${f(x + r)},${f(end)} H${f(x + bw - r)} Q${f(x + bw)},${f(end)} ${f(x + bw)},${f(end + r)} V${f(mid)} Z"/>`,
       );
     } else {
-      const b = mid + hgt;
-      p.push(
-        `<path class="${cls}" d="M${f(x)},${f(mid)} V${f(b - r)} Q${f(x)},${f(b)} ${f(x + r)},${f(b)} H${f(x + bw - r)} Q${f(x + bw)},${f(b)} ${f(x + bw)},${f(b - r)} V${f(mid)} Z"/>`,
+      const end = mid + hgt;
+      svg.push(
+        `<path class="${cls}" d="M${f(x)},${f(mid)} V${f(end - r)} Q${f(x)},${f(end)} ${f(x + r)},${f(end)} H${f(x + bw - r)} Q${f(x + bw)},${f(end)} ${f(x + bw)},${f(end - r)} V${f(mid)} Z"/>`,
       );
     }
   }
@@ -123,23 +137,23 @@ export function renderTrace(host, d, opts) {
   for (const m of d.markers || []) {
     const cx = m.i * step + step / 2;
     if (m.type === 'self')
-      p.push(
+      svg.push(
         `<path class="mk" d="M${f(cx)},${my - 5.5} L${f(cx + 5.5)},${my} L${f(cx)},${my + 5.5} L${f(cx - 5.5)},${my} Z"/>`,
       );
-    else p.push(`<circle class="mk${m.type === 'said-on' ? ' hollow' : ''}" cx="${f(cx)}" cy="${my}" r="4.5"/>`);
+    else svg.push(`<circle class="mk${m.type === 'said-on' ? ' hollow' : ''}" cx="${f(cx)}" cy="${my}" r="4.5"/>`);
   }
   for (let i = 0; i < n; i++) {
-    if (i === 0 || (i + 1) % 10 === 0) {
+    if (i === 0 || (i + 1) % NUMBER_EVERY === 0) {
       const anchor = i === 0 ? 'start' : 'middle';
       const tx = i === 0 ? 1 : i * step + step / 2;
-      p.push(`<text x="${f(tx)}" y="${H - 3}" text-anchor="${anchor}">${i + 1}</text>`);
+      svg.push(`<text x="${f(tx)}" y="${H - 3}" text-anchor="${anchor}">${i + 1}</text>`);
     }
   }
   for (let i = 0; i < n; i++)
-    p.push(`<rect class="hit" data-i="${i}" x="${f(i * step)}" y="0" width="${f(step)}" height="${H}"/>`);
-  p.push('</svg>');
+    svg.push(`<rect class="hit" data-i="${i}" x="${f(i * step)}" y="0" width="${f(step)}" height="${H}"/>`);
+  svg.push('</svg>');
 
-  host.innerHTML = `<div class="trace"><div class="trace-axis">${axis}</div><div class="trace-scroll" tabindex="0" role="group" aria-label="Sentences. Use the left and right arrow keys to move between them.">${p.join('')}</div></div>`;
+  host.innerHTML = `<div class="trace"><div class="trace-axis">${axis}</div><div class="trace-scroll" tabindex="0" role="group" aria-label="Sentences. Use the left and right arrow keys to move between them.">${svg.join('')}</div></div>`;
   const scroller = host.querySelector('.trace-scroll');
   const sel = host.querySelector('.sel');
   let selected = -1;
@@ -157,13 +171,13 @@ export function renderTrace(host, d, opts) {
     if (opts.onSelect && !silent) opts.onSelect(i);
   }
   scroller.addEventListener('click', (e) => {
-    const t = e.target.closest('.hit');
-    if (t) select(Number(t.dataset.i));
+    const hit = e.target.closest('.hit');
+    if (hit) select(Number(hit.dataset.i));
   });
   scroller.addEventListener('pointermove', (e) => {
     if (e.pointerType !== 'mouse') return;
-    const t = e.target.closest('.hit');
-    if (t && Number(t.dataset.i) !== selected) select(Number(t.dataset.i));
+    const hit = e.target.closest('.hit');
+    if (hit && Number(hit.dataset.i) !== selected) select(Number(hit.dataset.i));
   });
   scroller.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowRight') {
@@ -186,26 +200,26 @@ export function mostRushed(d, run) {
 }
 
 export function sentenceDetail(d, chunks, i, who) {
-  const st = d.state[i];
+  const state = d.state[i];
   const c = chunks[i];
   let h = `<p class="which">Sentence ${i + 1} of ${chunks.length}</p>`;
   h +=
     c.kind === 'block'
-      ? `<blockquote><code>${esc(c.text.length > 160 ? c.text.slice(0, 158) + '…' : c.text)}</code></blockquote>`
+      ? `<blockquote><code>${esc(c.text.length > BLOCK_CHARS ? c.text.slice(0, BLOCK_CHARS - 2) + '…' : c.text)}</code></blockquote>`
       : `<blockquote>${inlineHTML(c.text)}</blockquote>`;
-  if (st === 'away') {
+  if (state === 'away') {
     h += '<p>You left the page during this sentence, so its time is set aside. <span class="tag">recorded</span></p>';
-  } else if (st === 'pause') {
+  } else if (state === 'pause') {
     h += `<p>You stayed here for ${fmtS(d.seconds[i])}, long enough to count as a break. It is set aside. <span class="tag">recorded</span></p>`;
-  } else if (st === 'skip') {
+  } else if (state === 'skip') {
     h += '<p>You jumped past this sentence, so it has no time. <span class="tag">recorded</span></p>';
-  } else if (st === 'aside') {
+  } else if (state === 'aside') {
     h += '<p>Code and tables are not timed.</p>';
   } else if (d.seconds[i] !== null && d.seconds[i] !== undefined) {
     h += `<p>Took ${fmtS(d.seconds[i])}. <span class="tag">recorded</span></p>`;
     h += `<p>A sentence like this usually takes ${who} about ${fmtS(d.expected[i])}. <span class="tag">modelled</span></p>`;
     h +=
-      st === 'off'
+      state === 'off'
         ? `<p>Off-rhythm, ${Math.round(d.pOff[i] * 100)}% likely. <span class="tag off">inferred</span></p>`
         : '<p>Followed the text. <span class="tag">inferred</span></p>';
   }

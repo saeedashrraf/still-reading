@@ -10,27 +10,42 @@ import { writeNotes } from '../notes.js';
 import { pushLast } from '../chat-bridge.js';
 import { playReplay } from './replay.js';
 
-/* ---------- results ---------- */
+// timed chunks a session needs before its pace is kept as the reader's
+const MIN_TIMED_FOR_PACE = 8;
+// words of the first chunk that stand in for a missing title
+const TITLE_WORDS = 7;
+// characters of a marked chunk kept with its note, and the most notes kept in all
+const NOTE_SOURCE_CHARS = 400;
+const MAX_NOTES = 200;
+// chunks read without marking kept per session for the profile (picked at random), and characters of each
+const PASSED_SAMPLE = 6;
+const PASSED_CHARS = 220;
+// sessions kept in the history
+const MAX_HISTORY = 60;
+// the replay starts by itself this many ms after the results show, for texts of at least REPLAY_MIN_CHUNKS
+const REPLAY_DELAY_MS = 700;
+const REPLAY_MIN_CHUNKS = 4;
+
 function tallyOf(events) {
-  const t = { susOff: 0, susOn: 0, calmOff: 0, calmOn: 0, self: 0, selfNoticed: 0 };
+  const tally = { susOff: 0, susOn: 0, calmOff: 0, calmOn: 0, self: 0, selfNoticed: 0 };
   for (const e of events) {
     if (e.type === 'probe') {
       if (e.suspected) {
-        if (e.answer === 'off') t.susOff++;
-        else t.susOn++;
-      } else if (e.answer === 'off') t.calmOff++;
-      else t.calmOn++;
+        if (e.answer === 'off') tally.susOff++;
+        else tally.susOn++;
+      } else if (e.answer === 'off') tally.calmOff++;
+      else tally.calmOn++;
     } else if (e.type === 'self') {
-      t.self++;
-      if (e.noticed) t.selfNoticed++;
+      tally.self++;
+      if (e.noticed) tally.selfNoticed++;
     }
   }
-  return t;
+  return tally;
 }
 export const addTally = (a, b) => {
-  const o = {};
-  for (const k of Object.keys(b)) o[k] = (a && a[k] ? a[k] : 0) + b[k];
-  return o;
+  const total = {};
+  for (const k of Object.keys(b)) total[k] = (a && a[k] ? a[k] : 0) + b[k];
+  return total;
 };
 export function finish() {
   app.session.done = true;
@@ -39,16 +54,17 @@ export function finish() {
     else app.paper.read.add(app.paperPart);
   }
   const sum = app.session.tracker.summary();
-  const session = tallyOf(app.session.events);
+  const sessionTally = tallyOf(app.session.events);
   const store = loadStore();
   const stamp = Date.now();
   const sid = stamp.toString(36);
   store.sessions = (store.sessions || 0) + 1;
-  store.tally = addTally(store.tally, session);
-  if (sum.ready && sum.on + sum.off >= 8) store.pace = { mu: sum.mu, sigma: sum.sigma };
+  store.tally = addTally(store.tally, sessionTally);
+  const paceKnown = sum.ready && sum.on + sum.off >= MIN_TIMED_FOR_PACE;
+  if (paceKnown) store.pace = { mu: sum.mu, sigma: sum.sigma };
 
   // notes: the marked sentences, as written; Claude can turn them into notes afterwards
-  const fallbackTitle = app.session.chunks[0].text.split(/\s+/).slice(0, 7).join(' ');
+  const fallbackTitle = app.session.chunks[0].text.split(/\s+/).slice(0, TITLE_WORDS).join(' ');
   const marked = Array.from(app.session.notes)
     .filter((i) => i < sum.n)
     .sort((a, b) => a - b);
@@ -57,38 +73,40 @@ export function finish() {
     t: stamp,
     title: app.session.title || fallbackTitle,
     si: i,
-    src: app.session.chunks[i].text.slice(0, 400),
+    src: app.session.chunks[i].text.slice(0, NOTE_SOURCE_CHARS),
     note: '',
   }));
-  store.notes = (store.notes || []).concat(notes).slice(-200);
+  store.notes = (store.notes || []).concat(notes).slice(-MAX_NOTES);
 
   // what this session adds to the profile; predicted and actual time over the sentences that were timed
-  let nw = 0;
-  let ow = 0;
-  let oc = 0;
+  let markedWords = 0;
+  let passedWords = 0;
+  let passedCount = 0;
   let secs = 0;
   let predicted = 0;
   const passedPool = [];
   for (let i = 0; i < sum.n; i++) {
-    const c = app.session.chunks[i];
-    const st = sum.state[i];
-    if (timed(st)) {
+    const chunk = app.session.chunks[i];
+    const state = sum.state[i];
+    if (timed(state)) {
       secs += sum.seconds[i];
-      predicted += DEFAULTS.overhead + Math.exp(app.session.predMu + Math.log(c.load));
+      predicted += DEFAULTS.overhead + Math.exp(app.session.predMu + Math.log(chunk.load));
     }
-    if (c.kind === 'block' || st === 'skip' || st === 'unread') continue;
-    if (app.session.notes.has(i)) nw += c.words;
+    if (chunk.kind === 'block' || state === 'skip' || state === 'unread') continue;
+    if (app.session.notes.has(i)) markedWords += chunk.words;
     else {
-      ow += c.words;
-      oc++;
+      passedWords += chunk.words;
+      passedCount++;
       passedPool.push(i);
     }
   }
   const passed = [];
   if (marked.length) {
-    const r = core.mulberry32(core.hashString(sid));
-    while (passed.length < 6 && passedPool.length)
-      passed.push(app.session.chunks[passedPool.splice(Math.floor(r() * passedPool.length), 1)[0]].text.slice(0, 220));
+    const rng = core.mulberry32(core.hashString(sid));
+    while (passed.length < PASSED_SAMPLE && passedPool.length) {
+      const pick = passedPool.splice(Math.floor(rng() * passedPool.length), 1)[0];
+      passed.push(app.session.chunks[pick].text.slice(0, PASSED_CHARS));
+    }
   }
   store.history = (store.history || [])
     .concat([
@@ -97,20 +115,20 @@ export function finish() {
         source: app.session.source,
         n: sum.n,
         timed: sum.on + sum.off,
-        wpm: sum.ready && sum.on + sum.off >= 8 ? Math.round(sum.wpm) : null,
+        wpm: paceKnown ? Math.round(sum.wpm) : null,
         off: sum.off,
         firstOff: sum.runs.length ? Math.round((1000 * sum.runs[0].from) / Math.max(1, sum.n - 1)) / 1000 : null,
         notes: marked.length,
         rephrased: app.session.rephrased.size,
-        nw,
-        ow,
-        oc,
+        nw: markedWords,
+        ow: passedWords,
+        oc: passedCount,
         passed,
         secs: Math.round(secs),
         predicted: Math.round(predicted),
       },
     ])
-    .slice(-60);
+    .slice(-MAX_HISTORY);
   saveStore();
 
   const markers = [];
@@ -122,7 +140,7 @@ export function finish() {
   app.resultData = {
     d: Object.assign({}, sum, { markers }),
     chunks: app.session.chunks,
-    session,
+    session: sessionTally,
     all: store.tally,
     sessions: store.sessions,
     title: app.session.title || fallbackTitle,
@@ -142,6 +160,7 @@ export function finish() {
   show('results');
   renderResults();
   pushLast();
-  if (notes.length && app.claudeOK && app.claudeUsed) writeNotes(); // Claude has already been allowed on this page: no extra tap
-  if (!reduceMotion() && sum.n >= 4) app.replayTimer = setTimeout(playReplay, 700);
+  // Claude has already been allowed on this page: no extra tap
+  if (notes.length && app.claudeOK && app.claudeUsed) writeNotes();
+  if (!reduceMotion() && sum.n >= REPLAY_MIN_CHUNKS) app.replayTimer = setTimeout(playReplay, REPLAY_DELAY_MS);
 }
