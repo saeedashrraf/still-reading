@@ -1091,40 +1091,73 @@
     // raised to drop an answer from Claude that is still on its way
   };
 
-  // src/article/claude-client.js
+  // src/reader/thread.js
+  function partsAround(steps, i) {
+    const c = steps[i];
+    if (!c || !(c.parts > 1)) return null;
+    let from = i, to = i;
+    while (from > 0 && steps[from - 1].sent === c.sent) from--;
+    while (to < steps.length - 1 && steps[to + 1].sent === c.sent) to++;
+    return from < to ? [from, to] : null;
+  }
+  function cardHeader(step2, i, parts, where, blockLabel) {
+    if (step2.kind === "block") return blockLabel;
+    if (parts) return `Sentence ${parts[0] + 1}  ·  part ${step2.part + 1} of ${step2.parts}`;
+    const w = where;
+    return `Sentence ${i + 1}` + (w ? `  ·  ¶${w[0]}` + (w[2] > 1 ? ` · ${w[1]} of ${w[2]}` : "") : "");
+  }
+  function measuredWpm(tracker, fallback) {
+    try {
+      if (tracker && tracker.ready) {
+        const x = tracker.wpm();
+        if (x > 90 && x < 600) return x;
+      }
+    } catch (e) {
+    }
+    return fallback;
+  }
+  function wordsFromEach(steps) {
+    const out = new Array(steps.length + 1).fill(0);
+    for (let j = steps.length - 1; j >= 0; j--) out[j] = out[j + 1] + (steps[j].words || 0);
+    return out;
+  }
+  function timeLeftText(words2, wpm, onTitle) {
+    if (!words2) return "";
+    return `· ${Math.max(1, Math.round(words2 / Math.max(60, wpm)))} min ${onTitle ? "read" : "left"}`;
+  }
+  function offPaceMarks(tracker, i) {
+    try {
+      if (!tracker || !tracker.ready) return null;
+      const seen = tracker.compute();
+      const out = [];
+      for (let j = Math.max(0, i - 30); j <= Math.min(i, seen.N - 1); j++) {
+        const ob = tracker.obs[j];
+        out.push([j, !!ob && ob.kind === "read" && seen.smoothed[j] >= tracker.o.offAt]);
+      }
+      return out;
+    } catch (e) {
+      return null;
+    }
+  }
+  function dotPlace(offsets, onTitle) {
+    let y = onTitle ? 22 : 12;
+    for (const o of offsets) y += o;
+    y = Math.round(y);
+    return { top: y, fill: y + 7 };
+  }
+  function scrollTarget({ thread: thread2, scrollTop, top, bottom, height, lead }) {
+    if (!thread2) return scrollTop + top - height * lead;
+    if (top >= height * 0.1 && top <= height * 0.52 && bottom <= height * 0.86) return null;
+    return scrollTop + top - height * 0.3;
+  }
+
+  // src/reader/claude-client.js
   var ext = typeof chrome !== "undefined" && chrome.storage && chrome.storage.local ? chrome.storage.local : null;
   var GMX = typeof GM !== "undefined" && GM ? GM : null;
   var gmXhr = GMX && GMX.xmlHttpRequest || (typeof GM_xmlhttpRequest !== "undefined" ? GM_xmlhttpRequest : null);
-  var KEYNAME = "still-reading-feed:key";
-  var memKey = "";
-  var okModel = "";
-  var keyWhere = ext ? "this extension's storage" : GMX && GMX.setValue ? "your userscript manager's storage" : "memory only, until this page is closed";
-  function getKey() {
-    return new Promise((done) => {
-      try {
-        if (ext) return ext.get(KEYNAME, (r) => done(r && r[KEYNAME] || ""));
-        if (GMX && GMX.getValue)
-          return Promise.resolve(GMX.getValue(KEYNAME, "")).then(
-            (v) => done(v || ""),
-            () => done(memKey)
-          );
-      } catch (e) {
-      }
-      done(memKey);
-    });
-  }
-  function setKey(v) {
-    memKey = v;
-    try {
-      if (ext) {
-        if (v) ext.set({ [KEYNAME]: v });
-        else ext.remove(KEYNAME);
-      } else if (GMX && GMX.setValue) GMX.setValue(KEYNAME, v || "");
-    } catch (e) {
-    }
-  }
   var API = "https://api.anthropic.com/v1/messages";
-  function send(body, key) {
+  var keyWhere = ext ? "this extension's storage" : GMX && GMX.setValue ? "your userscript manager's storage" : "memory only, until this page is closed";
+  function send(body, key, gmTimeout) {
     if (typeof window.__srClaude === "function") return Promise.resolve(window.__srClaude(body, key));
     const headers = {
       "content-type": "application/json",
@@ -1148,7 +1181,7 @@
           url: API,
           headers,
           data: JSON.stringify(body),
-          timeout: 6e4,
+          timeout: gmTimeout,
           onload: (r) => done({ status: r.status, text: r.responseText || "" }),
           onerror: () => done({ status: 0, text: "" }),
           ontimeout: () => done({ status: 0, text: "timeout" })
@@ -1157,13 +1190,14 @@
     }
     return fetch(API, { method: "POST", headers, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, text: await r.text() })).catch(() => ({ status: 0, text: "" }));
   }
-  var MODELS = ["claude-haiku-5-5", "claude-haiku-4-5", "claude-sonnet-5-5"];
-  async function claude(content, max) {
-    const key = await getKey();
+  async function askModels({ getKey: getKey2, send: send2, models, remembered, remember }, content, max) {
+    const key = await getKey2();
     if (!key) throw { code: "nokey" };
-    const order = okModel ? [okModel].concat(MODELS.filter((m) => m !== okModel)) : MODELS;
+    if (typeof content === "function") content = content();
+    const ok = remembered();
+    const order = ok ? [ok].concat(models.filter((m) => m !== ok)) : models;
     for (const model of order) {
-      const last = await send({ model, max_tokens: max || 1200, messages: [{ role: "user", content }] }, key);
+      const last = await send2({ model, max_tokens: max, messages: [{ role: "user", content }] }, key);
       let j = null;
       try {
         j = JSON.parse(last.text);
@@ -1173,7 +1207,7 @@
       if (last.status === 200 && j && Array.isArray(j.content)) {
         const out = j.content.filter((c) => c && c.type === "text").map((c) => c.text).join("").trim();
         if (!out) throw { code: "empty" };
-        okModel = model;
+        remember(model);
         return { text: out, model };
       }
       const type = j && j.error && j.error.type;
@@ -1185,6 +1219,40 @@
     }
     throw { code: "model" };
   }
+  function makeClaudeClient({ keyName, gmTimeout, models, remembered, remember, deleteEmpty }) {
+    let memKey = "";
+    function getKey2() {
+      return new Promise((done) => {
+        try {
+          if (ext) return ext.get(keyName, (r) => done(r && r[keyName] || ""));
+          if (GMX && GMX.getValue)
+            return Promise.resolve(GMX.getValue(keyName, "")).then(
+              (v) => done(v || ""),
+              () => done(memKey)
+            );
+        } catch (e) {
+        }
+        done(memKey);
+      });
+    }
+    function setKey2(v) {
+      memKey = v;
+      try {
+        if (ext) {
+          if (v) ext.set({ [keyName]: v });
+          else ext.remove(keyName);
+        } else if (GMX && GMX.setValue) {
+          if (v || !deleteEmpty) GMX.setValue(keyName, v || "");
+          else if (GMX.deleteValue) GMX.deleteValue(keyName);
+          else GMX.setValue(keyName, "");
+        }
+      } catch (e) {
+      }
+    }
+    const sendHere = (body, key) => send(body, key, gmTimeout);
+    const ask2 = (content, max) => askModels({ getKey: getKey2, send: sendHere, models, remembered, remember }, content, max);
+    return { getKey: getKey2, setKey: setKey2, ask: ask2 };
+  }
   function claudeError(e) {
     const c = e && e.code;
     if (c === "key") return "Anthropic did not accept the key.";
@@ -1195,16 +1263,94 @@
     return "Anthropic answered with an error" + (e && e.message ? ": " + String(e.message).slice(0, 160) : ".");
   }
 
-  // src/article/themes.js
-  var THEMES = [
-    // name, label, page colour, ink colour, dark?
-    ["paper", "Paper", "#F5F6F7", "#15181D", false],
-    ["cream", "Cream", "#F3EDE2", "#2B241B", false],
-    ["sage", "Sage", "#E9EFEA", "#1C2A21", false],
-    ["mist", "Mist", "#EAEFF6", "#17202C", false],
-    ["graphite", "Graphite", "#121418", "#ECEEF1", true],
-    ["night", "Night", "#050506", "#DDE1E7", true]
+  // src/article/claude-client.js
+  var okModel = "";
+  var client = makeClaudeClient({
+    keyName: "still-reading-feed:key",
+    // the same key as the feed reader
+    gmTimeout: 6e4,
+    // names change: try in turn, remember the one that answers
+    models: ["claude-haiku-5-5", "claude-haiku-4-5", "claude-sonnet-5-5"],
+    remembered: () => okModel,
+    remember: (model) => {
+      okModel = model;
+    },
+    deleteEmpty: false
+  });
+  var getKey = client.getKey;
+  var setKey = client.setKey;
+  var claude = (content, max) => client.ask(content, max || 1200);
+
+  // src/reader/session.js
+  function wordsBefore(steps, i) {
+    let w = 0;
+    for (let k = 0; k < i; k++) w += steps[k].words;
+    return w;
+  }
+  function stepAtWord(steps, w) {
+    let sum = 0;
+    for (const c of steps) {
+      sum += c.words;
+      if (sum > w) return c.i;
+    }
+    return steps.length - 1;
+  }
+  function samePlaces(before, after, cur, marks) {
+    return {
+      cur: cur < 0 ? -1 : stepAtWord(after, wordsBefore(before, cur)),
+      marks: [...marks].map((i) => stepAtWord(after, wordsBefore(before, i)))
+    };
+  }
+
+  // src/reader/settings.js
+  var FEW_WORDS = { min: 3, max: 12, start: 6 };
+  var fewWordsFrom = (saved) => Number.isInteger(saved) && saved >= FEW_WORDS.min && saved <= FEW_WORDS.max ? saved : FEW_WORDS.start;
+  var stepSizeFor = (thread2, parts) => !thread2 || parts === false ? "whole" : parts === "fine" ? "fine" : "parts";
+  function cutOptionsFor(thread2, parts, words2) {
+    const few = fewWordsFrom(words2);
+    return {
+      whole: { maxWords: 45 },
+      parts: { maxWords: 28 },
+      fine: { maxWords: few, minWords: Math.max(1, Math.min(3, few >> 1)), fine: true }
+    }[stepSizeFor(thread2, parts)];
+  }
+
+  // src/reader/highlight.js
+  var hlSpeedFrom = (saved) => {
+    const x = Number(saved);
+    return x >= 0.3 && x <= 1.5 ? Math.round(x * 10) / 10 : 0.7;
+  };
+  var voiceMsPerWord = (rate) => 6e4 / (170 * rate);
+  function sweepTimings(lengths, total, gap, follow) {
+    const out = [];
+    let at = 0;
+    for (const len of lengths) {
+      const slot = gap * lengths.length * len / total;
+      out.push({ delay: Math.round(at), duration: Math.max(60, Math.round(slot * (follow ? 0.9 : 0.6))) });
+      at += slot;
+    }
+    return out;
+  }
+  function saidWords(lengths, share, total) {
+    const out = [];
+    let seen = 0;
+    for (const len of lengths) {
+      out.push(seen <= share * total + 0.5);
+      seen += len;
+    }
+    return out;
+  }
+
+  // src/reader/themes.js
+  var THEME_ROWS = [
+    ["paper", "Paper", "#15181D", false],
+    ["cream", "Cream", "#2B241B", false],
+    ["sage", "Sage", "#1C2A21", false],
+    ["mist", "Mist", "#17202C", false],
+    ["graphite", "Graphite", "#ECEEF1", true],
+    ["night", "Night", "#DDE1E7", true]
   ];
+  var PAGE = { cream: "#F3EDE2", sage: "#E9EFEA", mist: "#EAEFF6", graphite: "#121418", night: "#050506" };
   var ACCENTS = [
     ["ink", "Ink", "#15181D"],
     ["sun", "Sun", "#FFD93D"],
@@ -1213,46 +1359,36 @@
     ["mint", "Mint", "#43CFA0"],
     ["lilac", "Lilac", "#7B5CF0"]
   ];
+  function themeTable(paperPage) {
+    return THEME_ROWS.map(([name, label, ink, dark]) => [name, label, PAGE[name] || paperPage, ink, dark]);
+  }
+  var findTheme = (themes, name) => themes.find((t) => t[0] === name) || null;
+  var accentName = (name) => (ACCENTS.find((a) => a[0] === name) || ACCENTS[0])[0];
+
+  // src/article/themes.js
+  var THEMES = themeTable("#F5F6F7");
   var devicePrefersDark = () => !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  var themeNow = () => THEMES.find((t) => t[0] === voice.theme) || THEMES[devicePrefersDark() ? 4 : 0];
-  var accentNow = () => (ACCENTS.find((a) => a[0] === voice.accent) || ACCENTS[0])[0];
+  var themeNow = () => findTheme(THEMES, voice.theme) || THEMES[devicePrefersDark() ? 4 : 0];
+  var accentNow = () => accentName(voice.accent);
 
   // src/article/thread.js
+  var BLOCK_HEADER = "Code · not timed";
   var isThread = () => root.dataset.layout === "thread";
-  function partsAround(i) {
-    const c = state.S.chunks[i];
-    if (!c || !(c.parts > 1)) return null;
-    let from = i, to = i;
-    while (from > 0 && state.S.chunks[from - 1].sent === c.sent) from--;
-    while (to < state.S.chunks.length - 1 && state.S.chunks[to + 1].sent === c.sent) to++;
-    return from < to ? [from, to] : null;
-  }
-  function cardHeader(i, parts) {
-    const c = state.S.chunks[i];
-    if (c.kind !== "text") return "Code · not timed";
-    if (parts) return "Sentence " + (parts[0] + 1) + "  ·  part " + (c.part + 1) + " of " + c.parts;
-    const w = c.where;
-    return "Sentence " + (i + 1) + "  ·  ¶" + w[0] + (w[2] > 1 ? " · " + w[1] + " of " + w[2] : "");
-  }
   var cardEl = () => state.S.cur < 0 ? state.S.h1 : state.S.th.group[0] || state.S.chunks[state.S.cur].el;
   function placeDot() {
     if (!state.S || !isThread()) return;
     const card = cardEl();
-    let y = card === state.S.h1 ? 22 : 12;
-    for (let n = card; n && n !== col; n = n.offsetParent) y += n.offsetTop;
-    y = Math.round(y);
-    state.S.th.dot.style.top = y + "px";
-    state.S.th.fill.style.height = y + 7 + "px";
+    const offsets = [];
+    for (let n = card; n && n !== col; n = n.offsetParent) offsets.push(n.offsetTop);
+    const at = dotPlace(offsets, card === state.S.h1);
+    state.S.th.dot.style.top = at.top + "px";
+    state.S.th.fill.style.height = at.fill + "px";
   }
   function paintRecord() {
+    const marks = offPaceMarks(state.S.tracker, state.S.cur);
+    if (!marks) return;
     try {
-      const T = state.S.tracker;
-      if (!T.ready) return;
-      const seen = T.compute();
-      for (let j = Math.max(0, state.S.cur - 30); j <= Math.min(state.S.cur, seen.N - 1); j++) {
-        const ob = T.obs[j];
-        state.S.chunks[j].el.classList.toggle("is-off", !!ob && ob.kind === "read" && seen.smoothed[j] >= T.o.offAt);
-      }
+      for (const [j, off] of marks) state.S.chunks[j].el.classList.toggle("is-off", off);
     } catch (e) {
     }
   }
@@ -1263,7 +1399,7 @@
     th.next = null;
     th.group = [];
     if (!isThread()) return;
-    const i = state.S.cur, parts = i < 0 ? null : partsAround(i);
+    const i = state.S.cur, parts = i < 0 ? null : partsAround(state.S.chunks, i);
     if (parts) {
       th.group = state.S.chunks.slice(parts[0], parts[1] + 1).map((c) => c.el);
       for (const e of th.group) e.classList.add("grp");
@@ -1275,38 +1411,26 @@
       th.next = after.el;
       th.next.classList.add("is-next");
     }
-    if (i >= 0) (th.group[0] || state.S.chunks[i].el).dataset.hd = cardHeader(i, parts);
+    if (i >= 0)
+      (th.group[0] || state.S.chunks[i].el).dataset.hd = cardHeader(
+        state.S.chunks[i],
+        i,
+        parts,
+        state.S.chunks[i].where,
+        BLOCK_HEADER
+      );
     for (const h of state.S.heads) h.el.classList.toggle("ahead", h.at > i);
     paintRecord();
     placeDot();
   }
   function timeLeft() {
-    if (!state.S.wordsFrom) {
-      state.S.wordsFrom = new Array(state.S.chunks.length + 1).fill(0);
-      for (let j = state.S.chunks.length - 1; j >= 0; j--)
-        state.S.wordsFrom[j] = state.S.wordsFrom[j + 1] + (state.S.chunks[j].words || 0);
-    }
-    const words2 = state.S.wordsFrom[Math.max(0, state.S.cur)];
-    if (!words2) return "";
-    let wpm = 230;
-    try {
-      if (state.S.tracker.ready) {
-        const x = state.S.tracker.wpm();
-        if (x > 90 && x < 600) wpm = x;
-      }
-    } catch (e) {
-    }
-    return "· " + Math.max(1, Math.round(words2 / wpm)) + (state.S.cur < 0 ? " min read" : " min left");
+    if (!state.S.wordsFrom) state.S.wordsFrom = wordsFromEach(state.S.chunks);
+    return timeLeftText(state.S.wordsFrom[Math.max(0, state.S.cur)], measuredWpm(state.S.tracker, 230), state.S.cur < 0);
   }
 
   // src/article/settings.js
-  var stepSize = () => !isThread() || voice.parts === false ? "whole" : voice.parts === "fine" ? "fine" : "parts";
-  var cutOptions = () => ({
-    whole: { maxWords: 45 },
-    parts: { maxWords: 28 },
-    fine: { maxWords: fewWords(), minWords: Math.max(1, Math.min(3, fewWords() >> 1)), fine: true }
-  })[stepSize()];
-  var fewWords = () => Number.isInteger(voice.words) && voice.words >= 3 && voice.words <= 12 ? voice.words : 6;
+  var cutOptions = () => cutOptionsFor(isThread(), voice.parts, voice.words);
+  var fewWords = () => fewWordsFrom(voice.words);
   var VKEY = "still-reading-article:settings";
   var SIZES = [13, 14.6, 16.6, 17.9, 19, 20.8, 22.7, 25];
   var voice = {
@@ -1392,10 +1516,7 @@
   };
 
   // src/article/highlight.js
-  var hlSpeed = () => {
-    const x = Number(voice.hlSpeed);
-    return x >= 0.3 && x <= 1.5 ? Math.round(x * 10) / 10 : 0.7;
-  };
+  var hlSpeed = () => hlSpeedFrom(voice.hlSpeed);
   var HUES = ["#FFE14D", "#9BE8B4", "#9AD4FF", "#FFC08A", "#D6B8FF"];
   function paintWords() {
     const follow = state.speaking && voice.follow !== false;
@@ -1415,23 +1536,19 @@
       if (c && c.kind === "text" && mode && !(mode !== "voice" && calm)) {
         const ws = c.text.split(" ");
         c.el.textContent = "";
-        let wpm = 230;
-        try {
-          if (state.S.tracker.ready) {
-            const x = state.S.tracker.wpm();
-            if (x > 90 && x < 600) wpm = x;
-          }
-        } catch (e) {
-        }
-        const gap = follow ? 6e4 / (170 * (voice.rate || 1)) : 6e4 / (wpm * hlSpeed()), total = c.text.length + 1;
-        let at = 0;
+        const wpm = measuredWpm(state.S.tracker, 230);
+        const gap = follow ? voiceMsPerWord(voice.rate || 1) : 6e4 / (wpm * hlSpeed()), total = c.text.length + 1;
+        const slots = mode !== "voice" ? sweepTimings(
+          ws.map((w) => w.length + 1),
+          total,
+          gap,
+          follow
+        ) : [];
         ws.forEach((w, k) => {
           const sp = el("span", "w", k < ws.length - 1 ? w + " " : w);
           if (mode !== "voice") {
-            const slot = gap * ws.length * (w.length + 1) / total;
-            sp.style.animationDelay = Math.round(at) + "ms";
-            sp.style.animationDuration = Math.max(60, Math.round(slot * (follow ? 0.9 : 0.6))) + "ms";
-            at += slot;
+            sp.style.animationDelay = slots[k].delay + "ms";
+            sp.style.animationDuration = slots[k].duration + "ms";
           }
           c.el.appendChild(sp);
         });
@@ -1442,13 +1559,13 @@
     }
   }
   function voiceFill(i, share) {
-    const ws = state.S.chunks[i].el.querySelectorAll(".w");
-    let seen = 0;
-    const total = state.S.chunks[i].text.length;
-    for (const w of ws) {
-      w.classList.toggle("said", seen <= share * total + 0.5);
-      seen += w.textContent.length;
-    }
+    const ws = [...state.S.chunks[i].el.querySelectorAll(".w")];
+    const said = saidWords(
+      ws.map((w) => w.textContent.length),
+      share,
+      state.S.chunks[i].text.length
+    );
+    ws.forEach((w, k) => w.classList.toggle("said", said[k]));
   }
 
   // src/article/voice.js
@@ -1665,13 +1782,13 @@
       );
       if (voice.parts === "fine") {
         const n = fewWords(), bump = (d) => () => {
-          voice.words = Math.max(3, Math.min(12, n + d));
+          voice.words = Math.max(FEW_WORDS.min, Math.min(FEW_WORDS.max, n + d));
         };
         const fewer = seg("words-down", "Fewer", bump(-1), false), more = seg("words-up", "More", bump(1), false), now2 = el("span", "rate", String(n));
         fewer.removeAttribute("aria-pressed");
         more.removeAttribute("aria-pressed");
-        fewer.disabled = n <= 3;
-        more.disabled = n >= 12;
+        fewer.disabled = n <= FEW_WORDS.min;
+        more.disabled = n >= FEW_WORDS.max;
         now2.id = "words-now";
         panel.appendChild(row("Words in a step", fewer, now2, more));
       }
@@ -1915,27 +2032,14 @@
     setCur(i);
   }
   function recut() {
-    const old = state.S, startOf = (cs, i) => {
-      let w = 0;
-      for (let k = 0; k < i; k++) w += cs[k].words;
-      return w;
-    };
-    const at = old.cur < 0 ? -1 : startOf(old.chunks, old.cur);
-    const marked = [...old.marks].map((i) => startOf(old.chunks, i));
+    const old = state.S;
     if (state.speaking) listenStop();
     state.S = build(state.art);
-    const find = (w) => {
-      let sum = 0;
-      for (const c of state.S.chunks) {
-        sum += c.words;
-        if (sum > w) return c.i;
-      }
-      return state.S.chunks.length - 1;
-    };
+    const placed = samePlaces(old.chunks, state.S.chunks, old.cur, old.marks);
     for (const k of ["began", "asked", "drifted", "answered", "sent", "voiceWords", "hue"])
       if (old[k] !== void 0) state.S[k] = old[k];
-    for (const w of marked) state.S.marks.add(find(w));
-    state.S.cur = at < 0 ? -1 : find(at);
+    for (const i of placed.marks) state.S.marks.add(i);
+    state.S.cur = placed.cur;
     state.S.lastAsk = state.S.cur;
     state.S.t0 = now();
     for (let k = 0; k < state.S.cur; k++) {
@@ -2319,8 +2423,8 @@
     }
   }
 
-  // src/article/styles.js
-  var CSS = `
+  // src/article/styles-page.js
+  var PAGE_TOP = `
 :host{all:initial}
 *{box-sizing:border-box;margin:0;padding:0}
 [hidden]{display:none!important}
@@ -2328,112 +2432,8 @@
 .launch small{font-weight:500;opacity:.75;margin-left:6px}
 .root{position:fixed;inset:0;z-index:2147483647;background:var(--paper);color:var(--ink);font-family:Georgia,"Iowan Old Style","Times New Roman",serif;--size:19px}
 .root[data-layout="stacked"] .chunk{display:block;margin-bottom:.5em}
-/* ---------- colour: six themes and six accents, chosen under Aa. Pink (off pace) and blue (marked) are never accents. ---------- */
-.root{--paper:#F5F6F7;--surface:#FFFFFF;--ink:#15181D;--muted:#6B7280;--read:#3A404A;--row:#99A0AB;--line:#DCE0E5;--line-strong:#B4B9C2;--line-read:#8A919B;--dot-read:#B4B9C2;--border:#E3E6EB;--shadow:rgba(21,24,29,.28);--acc:var(--ink);--acc-ink:var(--paper);--acc-halo:rgba(21,24,29,.14);--acc-wash:rgba(21,24,29,.1);--off:#C2255C;--note:#1F4FD8}
-.root[data-th="cream"]{--paper:#F3EDE2;--surface:#FFFCF6;--ink:#2B241B;--muted:#7A6F60;--read:#4A4136;--row:#A3978A;--line:#E2D9C9;--line-strong:#C6BAA6;--line-read:#988C7A;--dot-read:#C6BAA6;--border:#E7DECF;--shadow:rgba(70,45,10,.24);--acc-halo:rgba(43,36,27,.14);--acc-wash:rgba(43,36,27,.1)}
-.root[data-th="sage"]{--paper:#E9EFEA;--surface:#FBFDFB;--ink:#1C2A21;--muted:#5B6B60;--read:#34443A;--row:#8B9B90;--line:#D2DCD4;--line-strong:#AFC0B4;--line-read:#82938A;--dot-read:#AFC0B4;--border:#DAE4DD;--shadow:rgba(20,55,30,.22);--acc-halo:rgba(28,42,33,.14);--acc-wash:rgba(28,42,33,.1)}
-.root[data-th="mist"]{--paper:#EAEFF6;--surface:#FCFDFF;--ink:#17202C;--muted:#5A6679;--read:#333E50;--row:#8A97AA;--line:#D2DAE6;--line-strong:#AEBACB;--line-read:#7F8DA2;--dot-read:#AEBACB;--border:#DCE3ED;--shadow:rgba(20,35,75,.24);--acc-halo:rgba(23,32,44,.14);--acc-wash:rgba(23,32,44,.1)}
-.root[data-th="graphite"]{--paper:#121418;--surface:#1B1E24;--ink:#ECEEF1;--muted:#8F96A1;--read:#B9BFC9;--row:#7A818D;--line:#2C3139;--line-strong:#4A4F58;--line-read:#7A818D;--dot-read:#636B77;--border:#2C3139;--shadow:rgba(0,0,0,.65);--acc-halo:rgba(236,238,241,.14);--acc-wash:rgba(236,238,241,.12);--off:#FF85AD;--note:#8FB0FF}
-.root[data-th="night"]{--paper:#050506;--surface:#131519;--ink:#DDE1E7;--muted:#8A919C;--read:#A4ABB7;--row:#5D6470;--line:#202329;--line-strong:#3A3E46;--line-read:#5D6470;--dot-read:#4C525D;--border:#24272D;--shadow:rgba(0,0,0,.9);--acc-halo:rgba(221,225,231,.14);--acc-wash:rgba(221,225,231,.12);--off:#FF85AD;--note:#8FB0FF}
-.root[data-acc="sun"]{--acc:#FFD93D;--acc-ink:#15181D;--acc-halo:rgba(255,217,61,.32);--acc-wash:rgba(255,217,61,.42)}
-.root[data-acc="apricot"]{--acc:#EE8546;--acc-ink:#2A1406;--acc-halo:rgba(238,133,70,.24);--acc-wash:rgba(238,133,70,.28)}
-.root[data-acc="fern"]{--acc:#2E8F5E;--acc-ink:#FFFFFF;--acc-halo:rgba(46,143,94,.2);--acc-wash:rgba(46,143,94,.2)}
-.root[data-acc="mint"]{--acc:#43CFA0;--acc-ink:#06281C;--acc-halo:rgba(67,207,160,.26);--acc-wash:rgba(67,207,160,.3)}
-.root[data-acc="lilac"]{--acc:#7B5CF0;--acc-ink:#FFFFFF;--acc-halo:rgba(123,92,240,.2);--acc-wash:rgba(123,92,240,.2)}
-/* on a dark page the bright accents would glare as a word highlight, so there it is a soft white */
-.root[data-dark="1"][data-acc="sun"],.root[data-dark="1"][data-acc="apricot"],.root[data-dark="1"][data-acc="mint"]{--acc-wash:rgba(255,255,255,.1)}
-.swatches{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px 3px}
-.swt{appearance:none;border:0;background:none;padding:2px 0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px;width:44px;font:500 11px system-ui,sans-serif;color:#C9CDD3}
-.swt i{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--sw);color:var(--sw-ink,transparent);font:500 13px Georgia,serif;font-style:normal;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
-.swt.c i{width:28px;height:28px;margin:3px}
-.swt[aria-pressed="true"]{color:#F5F6F7;font-weight:700}
-.swt[aria-pressed="true"] i{box-shadow:0 0 0 2px #15181D,0 0 0 4px #F5F6F7}
-.swt:focus-visible{outline:3px solid #1F4FD8;outline-offset:2px;border-radius:8px}
-/* focus, in the page layouts: the paragraph you are in stays and the rest fades back */
-.root[data-focus="1"]:not([data-layout="thread"]) .para:not(.is-lit),.root[data-focus="1"]:not([data-layout="thread"]) .col h2,.root[data-focus="1"]:not([data-layout="thread"]) .col h3,.root[data-focus="1"]:not([data-layout="thread"]) figure{opacity:.3;transition:opacity .35s}
-.th-fill,.th-dot{display:none}
-@keyframes thcard{from{opacity:.35;transform:translateY(-8px)}}
-` + // the thread's rules, written with "&" for its selector prefix
-  String.raw`
-/* ---------- the thread layout: the article as a line of sentences. Read and coming sentences are one-line rows with a
-   dot on the line; the one you are on opens as a card; the next is shown in full. Sections are numbered stops. ---------- */
-&{--serif:Georgia,"Iowan Old Style","Times New Roman",serif;--card-radius:18px;--card-shadow:0 16px 34px -18px var(--shadow);--card-in:thcard .28s cubic-bezier(.2,.8,.2,1)}
-/* 1. the line, the part of it you have read, and the dot where you are */
-& .col{position:relative;padding:0 46px 55vh 48px}
-& .col::before,& .th-fill{content:"";display:block;position:absolute;left:28px;top:0;width:2px;border-radius:1px}
-& .col::before{bottom:0;background:var(--line)}
-& .th-fill{height:0;background:var(--line-read);transition:height .3s ease}
-& .th-dot{display:block;position:absolute;z-index:1;left:22px;top:0;width:14px;height:14px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 5px var(--acc-halo);transition:top .3s cubic-bezier(.2,.8,.2,1)}
-/* 2. the top of the article: no band of ink; the title is the first card */
-& .band{background:none;color:var(--ink);padding:26px 0 4px}
-& .band .site{font:600 10px/1.3 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--row)}
-& .band h1{font:italic 600 calc(var(--size)*1.5)/1.16 var(--serif);letter-spacing:-.015em;color:var(--ink);margin:8px 0 6px;border:1px solid transparent}
-& .band h1 span{background:none;color:inherit;padding:0;margin:0}
-& .band h1.is-current{background:var(--surface);border-color:var(--border);border-radius:var(--card-radius);box-shadow:var(--card-shadow);padding:.45em .55em .5em;margin:8px -2px 6px 0;animation:var(--card-in)}
-& .band .by{font:500 12px/1.3 system-ui,sans-serif;color:var(--row);opacity:1}
-/* 3. sections: a numbered ring on the line, "Part n of N" above an italic heading; grey until you reach them */
-& h2.sec{position:relative;background:none;color:var(--ink);font:italic 600 calc(var(--size)*1.1)/1.2 var(--serif);letter-spacing:-.01em;margin:1.7em 0 .75em;padding:0;border:0}
-& h2.sec small{font:600 10px/1 system-ui,sans-serif;font-style:normal;letter-spacing:.2em;text-transform:uppercase;color:var(--row);margin-bottom:6px}
-& h2.sec::before{content:attr(data-n);position:absolute;left:-31px;bottom:calc(.6em - 12px);width:24px;height:24px;box-sizing:border-box;border-radius:50%;border:1.5px solid currentColor;background:var(--paper);font:600 11px/21px system-ui,sans-serif;font-style:normal;letter-spacing:0;text-align:center;color:inherit}
-& h3,& h4{position:relative;font:600 calc(var(--size)*.95)/1.3 var(--serif);color:var(--ink);margin:1.3em 0 .6em}
-& h3::before,& h4::before{content:"";position:absolute;left:-25px;top:calc(.65em - 6px);width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:1.5px solid currentColor;background:var(--paper)}
-& .ahead{color:var(--row)}
-/* 4. paragraphs lose their own look: their sentences are the rows. Three levels: the page, the paragraph you are in (a soft panel, its sentences in darker text), and on it the card */
-& .col{isolation:isolate}
-& .para.is-lit::after{content:"";position:absolute;z-index:-1;inset:-7px -9px -7px -11px;border-radius:16px;background:rgba(128,128,128,.1);background:color-mix(in srgb,var(--ink) 7%,var(--paper))}
-& .para.is-lit .chunk:not(.is-current):not(.grp){color:var(--muted)}
-&[data-focus="1"] .para.is-lit .chunk:not(.is-current):not(.grp){color:color-mix(in srgb,var(--muted) 55%,transparent)}
-& .para{padding:0;margin:0;background:none;box-shadow:none;color:var(--row);font-style:normal;letter-spacing:inherit}
-& .para.li::before{display:none}
-& .para.first::first-letter{float:none;font-size:inherit;line-height:inherit;font-weight:inherit;padding:0;color:inherit}
-/* 5. a row: one line of small grey text, cut with an ellipsis, with its dot on the line */
-& .chunk{display:block;position:relative;margin:0 0 .62em -26px;padding:0 0 0 26px;font:400 calc(var(--size)*.72)/1.42 var(--serif);color:var(--row);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:none;border:0;border-radius:0;box-shadow:none;transition:none}
-& .chunk::before{content:"";position:absolute;left:3px;top:calc(.71em - 4px);width:8px;height:8px;box-sizing:border-box;border-radius:50%;background:var(--paper);border:1.5px solid var(--line-strong)}
-& .chunk.p0{margin-top:1.25em}
-& .chunk.p0::before{left:2px;top:calc(.71em - 5px);width:10px;height:10px}
-/*    the reading record: grey for read, pink where your pace stopped following the text, a blue ring for marked */
-& .chunk.is-read::before{background:var(--dot-read);border-color:var(--dot-read)}
-& .chunk.is-off::before{background:var(--off);border-color:var(--off)}
-& .chunk.is-marked::before{background:var(--paper);border:2px solid var(--note)}
-/*    the sentence after the one you are on: shown in full */
-& .chunk.is-next{white-space:normal;overflow:visible;font-size:calc(var(--size)*.82);line-height:1.52;color:var(--muted)}
-& .chunk.is-next::before{top:calc(.76em - 4px)}
-/* 6. the card: the sentence you are on, at full size, under a small header */
-& .chunk.is-current,& .chunk.grp{white-space:normal;overflow:visible;font-size:var(--size);line-height:1.5;background:var(--surface);border:1px solid var(--border)}
-& .chunk.is-current{margin:.35em -2px .95em 0;padding:2.05em .95em .85em;color:var(--ink);border-radius:var(--card-radius);box-shadow:var(--card-shadow);animation:var(--card-in)}
-& .chunk.is-current:not(.grp)::before,& .chunk.grp-first::before{content:attr(data-hd);left:1.9em;right:1.9em;top:1.45em;width:auto;height:auto;border:0;border-radius:0;background:none;font:600 .5em/1.2 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--row);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-& .chunk.is-current .w{color:inherit}
-/*    a long sentence in parts: its rows join into one card; the part you are on in ink, the others grey */
-& .chunk.grp{margin:0 -2px 0 0;padding:.3em .95em 0;color:var(--row);border-top:0;border-bottom:0;border-radius:0;box-shadow:none;animation:none}
-& .chunk.grp.is-current{color:var(--ink)}
-& .chunk.grp-first{margin-top:.35em;padding-top:2.05em;border-top:1px solid var(--border);border-radius:var(--card-radius) var(--card-radius) 0 0}
-& .chunk.grp-last{margin-bottom:.95em;padding-bottom:.85em;border-bottom:1px solid var(--border);border-radius:0 0 var(--card-radius) var(--card-radius);box-shadow:var(--card-shadow)}
-& .chunk.grp:not(.grp-first)::before{left:-23px;top:calc(1.05em - 4px);width:8px;height:8px;background:var(--paper);border:1.5px solid var(--acc)}
-& .chunk.grp.is-current:not(.grp-first)::before,& .chunk.grp.is-read:not(.grp-first)::before{background:var(--acc)}
-& .chunk.sweep .w,& .chunk.voiced .w{background-image:linear-gradient(var(--acc-wash),var(--acc-wash))}
-& .para.pre .chunk{white-space:pre;font:12px/1.45 ui-monospace,monospace;background:var(--surface);border-radius:10px;padding:10px 12px;margin:.7em -2px .7em 0;max-height:3.3em;overflow:hidden}
-& .para.pre .chunk::before{display:none}
-& .para.pre .chunk.is-current{max-height:none;overflow-x:auto;white-space:pre;font:12.5px/1.5 ui-monospace,monospace;padding:12px 14px}
-/* 7. around the text: no progress bar (the line is the progress), Next in the accent, a fade above the buttons */
-& .thread{display:none}
-& .nb.cta{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
-&::after{content:"";position:absolute;left:0;right:0;bottom:0;height:104px;background:linear-gradient(rgba(0,0,0,0),var(--paper) 72%);pointer-events:none;z-index:2}
-& figure figcaption{padding:6px 0 0}
-& .end{padding:26px 0}
-/* 8. focus in the thread: everything but the card fades back; the card is outlined in the accent and a little larger */
-/*    the text fades; the line on the left, its dots and the section rings stay, so the record of your reading is still there beside the one card */
-&[data-focus="1"] .band .site,&[data-focus="1"] .band .by,&[data-focus="1"] .band h1:not(.is-current),&[data-focus="1"] figure,&[data-focus="1"] .para.pre .chunk:not(.is-current){opacity:.22;transition:opacity .3s}
-&[data-focus="1"] .chunk:not(.is-current):not(.grp){color:color-mix(in srgb,var(--row) 26%,transparent);transition:color .3s}
-&[data-focus="1"] .chunk.is-next{color:color-mix(in srgb,var(--muted) 45%,transparent)}
-&[data-focus="1"] .col h2,&[data-focus="1"] .col h3,&[data-focus="1"] h2.sec small{color:color-mix(in srgb,var(--row) 40%,transparent)}
-&[data-focus="1"] h2.sec::before{color:var(--row);border-color:var(--row)}
-&[data-focus="1"] h3::before,&[data-focus="1"] h4::before{border-color:var(--row)}
-&[data-focus="1"] .chunk.is-current,&[data-focus="1"] .chunk.grp{font-size:calc(var(--size)*1.06);border-color:var(--acc)}
-&[data-focus="1"] .chunk.is-current:not(.grp),&[data-focus="1"] .band h1.is-current{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc),0 24px 44px -18px var(--shadow)}
-&[data-focus="1"] .chunk.grp{box-shadow:none}
-&[data-focus="1"] .chunk.grp-last{box-shadow:0 24px 44px -18px var(--shadow)}
-@media (prefers-reduced-motion:reduce){& .chunk.is-current,& .band h1.is-current{animation:none}& .th-dot,& .th-fill{transition:none}}
-`.replace(/&/g, '.root[data-layout="thread"]') + `
+`;
+  var PAGE2 = `
 .chunk.is-current.voiced .w{background-image:linear-gradient(var(--hl),var(--hl));background-repeat:no-repeat;background-size:0% 100%}
 .chunk.is-current.voiced{background:transparent;box-shadow:none}
 .chunk.is-current.voiced .w{padding:.12em 0;color:#15181D;transition:background-size .14s linear}
@@ -2522,6 +2522,119 @@ textarea{width:100%;height:150px;font:12px/1.45 ui-monospace,monospace;backgroun
 button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4FD8;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 `;
+
+  // src/article/styles-themes.js
+  var THEMES2 = `/* ---------- colour: six themes and six accents, chosen under Aa. Pink (off pace) and blue (marked) are never accents. ---------- */
+.root{--paper:#F5F6F7;--surface:#FFFFFF;--ink:#15181D;--muted:#6B7280;--read:#3A404A;--row:#99A0AB;--line:#DCE0E5;--line-strong:#B4B9C2;--line-read:#8A919B;--dot-read:#B4B9C2;--border:#E3E6EB;--shadow:rgba(21,24,29,.28);--acc:var(--ink);--acc-ink:var(--paper);--acc-halo:rgba(21,24,29,.14);--acc-wash:rgba(21,24,29,.1);--off:#C2255C;--note:#1F4FD8}
+.root[data-th="cream"]{--paper:#F3EDE2;--surface:#FFFCF6;--ink:#2B241B;--muted:#7A6F60;--read:#4A4136;--row:#A3978A;--line:#E2D9C9;--line-strong:#C6BAA6;--line-read:#988C7A;--dot-read:#C6BAA6;--border:#E7DECF;--shadow:rgba(70,45,10,.24);--acc-halo:rgba(43,36,27,.14);--acc-wash:rgba(43,36,27,.1)}
+.root[data-th="sage"]{--paper:#E9EFEA;--surface:#FBFDFB;--ink:#1C2A21;--muted:#5B6B60;--read:#34443A;--row:#8B9B90;--line:#D2DCD4;--line-strong:#AFC0B4;--line-read:#82938A;--dot-read:#AFC0B4;--border:#DAE4DD;--shadow:rgba(20,55,30,.22);--acc-halo:rgba(28,42,33,.14);--acc-wash:rgba(28,42,33,.1)}
+.root[data-th="mist"]{--paper:#EAEFF6;--surface:#FCFDFF;--ink:#17202C;--muted:#5A6679;--read:#333E50;--row:#8A97AA;--line:#D2DAE6;--line-strong:#AEBACB;--line-read:#7F8DA2;--dot-read:#AEBACB;--border:#DCE3ED;--shadow:rgba(20,35,75,.24);--acc-halo:rgba(23,32,44,.14);--acc-wash:rgba(23,32,44,.1)}
+.root[data-th="graphite"]{--paper:#121418;--surface:#1B1E24;--ink:#ECEEF1;--muted:#8F96A1;--read:#B9BFC9;--row:#7A818D;--line:#2C3139;--line-strong:#4A4F58;--line-read:#7A818D;--dot-read:#636B77;--border:#2C3139;--shadow:rgba(0,0,0,.65);--acc-halo:rgba(236,238,241,.14);--acc-wash:rgba(236,238,241,.12);--off:#FF85AD;--note:#8FB0FF}
+.root[data-th="night"]{--paper:#050506;--surface:#131519;--ink:#DDE1E7;--muted:#8A919C;--read:#A4ABB7;--row:#5D6470;--line:#202329;--line-strong:#3A3E46;--line-read:#5D6470;--dot-read:#4C525D;--border:#24272D;--shadow:rgba(0,0,0,.9);--acc-halo:rgba(221,225,231,.14);--acc-wash:rgba(221,225,231,.12);--off:#FF85AD;--note:#8FB0FF}
+.root[data-acc="sun"]{--acc:#FFD93D;--acc-ink:#15181D;--acc-halo:rgba(255,217,61,.32);--acc-wash:rgba(255,217,61,.42)}
+.root[data-acc="apricot"]{--acc:#EE8546;--acc-ink:#2A1406;--acc-halo:rgba(238,133,70,.24);--acc-wash:rgba(238,133,70,.28)}
+.root[data-acc="fern"]{--acc:#2E8F5E;--acc-ink:#FFFFFF;--acc-halo:rgba(46,143,94,.2);--acc-wash:rgba(46,143,94,.2)}
+.root[data-acc="mint"]{--acc:#43CFA0;--acc-ink:#06281C;--acc-halo:rgba(67,207,160,.26);--acc-wash:rgba(67,207,160,.3)}
+.root[data-acc="lilac"]{--acc:#7B5CF0;--acc-ink:#FFFFFF;--acc-halo:rgba(123,92,240,.2);--acc-wash:rgba(123,92,240,.2)}
+/* on a dark page the bright accents would glare as a word highlight, so there it is a soft white */
+.root[data-dark="1"][data-acc="sun"],.root[data-dark="1"][data-acc="apricot"],.root[data-dark="1"][data-acc="mint"]{--acc-wash:rgba(255,255,255,.1)}
+.swatches{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px 3px}
+.swt{appearance:none;border:0;background:none;padding:2px 0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px;width:44px;font:500 11px system-ui,sans-serif;color:#C9CDD3}
+.swt i{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--sw);color:var(--sw-ink,transparent);font:500 13px Georgia,serif;font-style:normal;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25)}
+.swt.c i{width:28px;height:28px;margin:3px}
+.swt[aria-pressed="true"]{color:#F5F6F7;font-weight:700}
+.swt[aria-pressed="true"] i{box-shadow:0 0 0 2px #15181D,0 0 0 4px #F5F6F7}
+.swt:focus-visible{outline:3px solid #1F4FD8;outline-offset:2px;border-radius:8px}
+/* focus, in the page layouts: the paragraph you are in stays and the rest fades back */
+.root[data-focus="1"]:not([data-layout="thread"]) .para:not(.is-lit),.root[data-focus="1"]:not([data-layout="thread"]) .col h2,.root[data-focus="1"]:not([data-layout="thread"]) .col h3,.root[data-focus="1"]:not([data-layout="thread"]) figure{opacity:.3;transition:opacity .35s}
+.th-fill,.th-dot{display:none}
+@keyframes thcard{from{opacity:.35;transform:translateY(-8px)}}
+`;
+
+  // src/article/styles-thread.js
+  var THREAD = String.raw`
+/* ---------- the thread layout: the article as a line of sentences. Read and coming sentences are one-line rows with a
+   dot on the line; the one you are on opens as a card; the next is shown in full. Sections are numbered stops. ---------- */
+&{--serif:Georgia,"Iowan Old Style","Times New Roman",serif;--card-radius:18px;--card-shadow:0 16px 34px -18px var(--shadow);--card-in:thcard .28s cubic-bezier(.2,.8,.2,1)}
+/* 1. the line, the part of it you have read, and the dot where you are */
+& .col{position:relative;padding:0 46px 55vh 48px}
+& .col::before,& .th-fill{content:"";display:block;position:absolute;left:28px;top:0;width:2px;border-radius:1px}
+& .col::before{bottom:0;background:var(--line)}
+& .th-fill{height:0;background:var(--line-read);transition:height .3s ease}
+& .th-dot{display:block;position:absolute;z-index:1;left:22px;top:0;width:14px;height:14px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 5px var(--acc-halo);transition:top .3s cubic-bezier(.2,.8,.2,1)}
+/* 2. the top of the article: no band of ink; the title is the first card */
+& .band{background:none;color:var(--ink);padding:26px 0 4px}
+& .band .site{font:600 10px/1.3 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--row)}
+& .band h1{font:italic 600 calc(var(--size)*1.5)/1.16 var(--serif);letter-spacing:-.015em;color:var(--ink);margin:8px 0 6px;border:1px solid transparent}
+& .band h1 span{background:none;color:inherit;padding:0;margin:0}
+& .band h1.is-current{background:var(--surface);border-color:var(--border);border-radius:var(--card-radius);box-shadow:var(--card-shadow);padding:.45em .55em .5em;margin:8px -2px 6px 0;animation:var(--card-in)}
+& .band .by{font:500 12px/1.3 system-ui,sans-serif;color:var(--row);opacity:1}
+/* 3. sections: a numbered ring on the line, "Part n of N" above an italic heading; grey until you reach them */
+& h2.sec{position:relative;background:none;color:var(--ink);font:italic 600 calc(var(--size)*1.1)/1.2 var(--serif);letter-spacing:-.01em;margin:1.7em 0 .75em;padding:0;border:0}
+& h2.sec small{font:600 10px/1 system-ui,sans-serif;font-style:normal;letter-spacing:.2em;text-transform:uppercase;color:var(--row);margin-bottom:6px}
+& h2.sec::before{content:attr(data-n);position:absolute;left:-31px;bottom:calc(.6em - 12px);width:24px;height:24px;box-sizing:border-box;border-radius:50%;border:1.5px solid currentColor;background:var(--paper);font:600 11px/21px system-ui,sans-serif;font-style:normal;letter-spacing:0;text-align:center;color:inherit}
+& h3,& h4{position:relative;font:600 calc(var(--size)*.95)/1.3 var(--serif);color:var(--ink);margin:1.3em 0 .6em}
+& h3::before,& h4::before{content:"";position:absolute;left:-25px;top:calc(.65em - 6px);width:12px;height:12px;box-sizing:border-box;border-radius:50%;border:1.5px solid currentColor;background:var(--paper)}
+& .ahead{color:var(--row)}
+/* 4. paragraphs lose their own look: their sentences are the rows. Three levels: the page, the paragraph you are in (a soft panel, its sentences in darker text), and on it the card */
+& .col{isolation:isolate}
+& .para.is-lit::after{content:"";position:absolute;z-index:-1;inset:-7px -9px -7px -11px;border-radius:16px;background:rgba(128,128,128,.1);background:color-mix(in srgb,var(--ink) 7%,var(--paper))}
+& .para.is-lit .chunk:not(.is-current):not(.grp){color:var(--muted)}
+&[data-focus="1"] .para.is-lit .chunk:not(.is-current):not(.grp){color:color-mix(in srgb,var(--muted) 55%,transparent)}
+& .para{padding:0;margin:0;background:none;box-shadow:none;color:var(--row);font-style:normal;letter-spacing:inherit}
+& .para.li::before{display:none}
+& .para.first::first-letter{float:none;font-size:inherit;line-height:inherit;font-weight:inherit;padding:0;color:inherit}
+/* 5. a row: one line of small grey text, cut with an ellipsis, with its dot on the line */
+& .chunk{display:block;position:relative;margin:0 0 .62em -26px;padding:0 0 0 26px;font:400 calc(var(--size)*.72)/1.42 var(--serif);color:var(--row);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:none;border:0;border-radius:0;box-shadow:none;transition:none}
+& .chunk::before{content:"";position:absolute;left:3px;top:calc(.71em - 4px);width:8px;height:8px;box-sizing:border-box;border-radius:50%;background:var(--paper);border:1.5px solid var(--line-strong)}
+& .chunk.p0{margin-top:1.25em}
+& .chunk.p0::before{left:2px;top:calc(.71em - 5px);width:10px;height:10px}
+/*    the reading record: grey for read, pink where your pace stopped following the text, a blue ring for marked */
+& .chunk.is-read::before{background:var(--dot-read);border-color:var(--dot-read)}
+& .chunk.is-off::before{background:var(--off);border-color:var(--off)}
+& .chunk.is-marked::before{background:var(--paper);border:2px solid var(--note)}
+/*    the sentence after the one you are on: shown in full */
+& .chunk.is-next{white-space:normal;overflow:visible;font-size:calc(var(--size)*.82);line-height:1.52;color:var(--muted)}
+& .chunk.is-next::before{top:calc(.76em - 4px)}
+/* 6. the card: the sentence you are on, at full size, under a small header */
+& .chunk.is-current,& .chunk.grp{white-space:normal;overflow:visible;font-size:var(--size);line-height:1.5;background:var(--surface);border:1px solid var(--border)}
+& .chunk.is-current{margin:.35em -2px .95em 0;padding:2.05em .95em .85em;color:var(--ink);border-radius:var(--card-radius);box-shadow:var(--card-shadow);animation:var(--card-in)}
+& .chunk.is-current:not(.grp)::before,& .chunk.grp-first::before{content:attr(data-hd);left:1.9em;right:1.9em;top:1.45em;width:auto;height:auto;border:0;border-radius:0;background:none;font:600 .5em/1.2 system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--row);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+& .chunk.is-current .w{color:inherit}
+/*    a long sentence in parts: its rows join into one card; the part you are on in ink, the others grey */
+& .chunk.grp{margin:0 -2px 0 0;padding:.3em .95em 0;color:var(--row);border-top:0;border-bottom:0;border-radius:0;box-shadow:none;animation:none}
+& .chunk.grp.is-current{color:var(--ink)}
+& .chunk.grp-first{margin-top:.35em;padding-top:2.05em;border-top:1px solid var(--border);border-radius:var(--card-radius) var(--card-radius) 0 0}
+& .chunk.grp-last{margin-bottom:.95em;padding-bottom:.85em;border-bottom:1px solid var(--border);border-radius:0 0 var(--card-radius) var(--card-radius);box-shadow:var(--card-shadow)}
+& .chunk.grp:not(.grp-first)::before{left:-23px;top:calc(1.05em - 4px);width:8px;height:8px;background:var(--paper);border:1.5px solid var(--acc)}
+& .chunk.grp.is-current:not(.grp-first)::before,& .chunk.grp.is-read:not(.grp-first)::before{background:var(--acc)}
+& .chunk.sweep .w,& .chunk.voiced .w{background-image:linear-gradient(var(--acc-wash),var(--acc-wash))}
+& .para.pre .chunk{white-space:pre;font:12px/1.45 ui-monospace,monospace;background:var(--surface);border-radius:10px;padding:10px 12px;margin:.7em -2px .7em 0;max-height:3.3em;overflow:hidden}
+& .para.pre .chunk::before{display:none}
+& .para.pre .chunk.is-current{max-height:none;overflow-x:auto;white-space:pre;font:12.5px/1.5 ui-monospace,monospace;padding:12px 14px}
+/* 7. around the text: no progress bar (the line is the progress), Next in the accent, a fade above the buttons */
+& .thread{display:none}
+& .nb.cta{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+&::after{content:"";position:absolute;left:0;right:0;bottom:0;height:104px;background:linear-gradient(rgba(0,0,0,0),var(--paper) 72%);pointer-events:none;z-index:2}
+& figure figcaption{padding:6px 0 0}
+& .end{padding:26px 0}
+/* 8. focus in the thread: everything but the card fades back; the card is outlined in the accent and a little larger */
+/*    the text fades; the line on the left, its dots and the section rings stay, so the record of your reading is still there beside the one card */
+&[data-focus="1"] .band .site,&[data-focus="1"] .band .by,&[data-focus="1"] .band h1:not(.is-current),&[data-focus="1"] figure,&[data-focus="1"] .para.pre .chunk:not(.is-current){opacity:.22;transition:opacity .3s}
+&[data-focus="1"] .chunk:not(.is-current):not(.grp){color:color-mix(in srgb,var(--row) 26%,transparent);transition:color .3s}
+&[data-focus="1"] .chunk.is-next{color:color-mix(in srgb,var(--muted) 45%,transparent)}
+&[data-focus="1"] .col h2,&[data-focus="1"] .col h3,&[data-focus="1"] h2.sec small{color:color-mix(in srgb,var(--row) 40%,transparent)}
+&[data-focus="1"] h2.sec::before{color:var(--row);border-color:var(--row)}
+&[data-focus="1"] h3::before,&[data-focus="1"] h4::before{border-color:var(--row)}
+&[data-focus="1"] .chunk.is-current,&[data-focus="1"] .chunk.grp{font-size:calc(var(--size)*1.06);border-color:var(--acc)}
+&[data-focus="1"] .chunk.is-current:not(.grp),&[data-focus="1"] .band h1.is-current{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc),0 24px 44px -18px var(--shadow)}
+&[data-focus="1"] .chunk.grp{box-shadow:none}
+&[data-focus="1"] .chunk.grp-last{box-shadow:0 24px 44px -18px var(--shadow)}
+@media (prefers-reduced-motion:reduce){& .chunk.is-current,& .band h1.is-current{animation:none}& .th-dot,& .th-fill{transition:none}}
+`.replace(/&/g, '.root[data-layout="thread"]');
+
+  // src/article/styles.js
+  var CSS = PAGE_TOP + THEMES2 + THREAD + PAGE2;
 
   // src/article/view.js
   var el = (tag, cls, text) => {
@@ -2679,13 +2792,17 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
       return;
     }
     const r = (isThread() ? cardEl() : state.S.chunks[state.S.cur].el).getBoundingClientRect(), pr = page.getBoundingClientRect();
-    let top = page.scrollTop + (r.top - pr.top) - page.clientHeight * 0.28;
-    if (isThread()) {
-      const h = page.clientHeight, y = r.top - pr.top, g = state.S.th.group;
-      const bottom = (g.length ? g[g.length - 1].getBoundingClientRect().bottom : r.bottom) - pr.top;
-      if (y >= h * 0.1 && y <= h * 0.52 && bottom <= h * 0.86) return;
-      top = page.scrollTop + y - h * 0.3;
-    }
+    const thread2 = isThread(), g = state.S.th.group;
+    const top = scrollTarget({
+      thread: thread2,
+      scrollTop: page.scrollTop,
+      top: r.top - pr.top,
+      bottom: thread2 ? (g.length ? g[g.length - 1].getBoundingClientRect().bottom : r.bottom) - pr.top : 0,
+      height: page.clientHeight,
+      lead: 0.28
+      // outside the thread the sentence goes a little over a quarter down (the Claude version: 0.26)
+    });
+    if (top === null) return;
     const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (page.scrollTo && !calm) page.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
     else page.scrollTop = Math.max(0, top);

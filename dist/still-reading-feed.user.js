@@ -1442,86 +1442,71 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
     shadow.append(root, pill);
   }
 
-  // src/feed/sound.js
-  var audio = null;
-  var blips = 0;
-  function blip(freq, len, gain, when) {
-    if (saved.sound === false) return;
-    blips++;
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!audio) audio = new AC();
-      if (audio.state === "suspended") audio.resume();
-      const t0 = audio.currentTime + (when || 0);
-      const osc = audio.createOscillator();
-      const g = audio.createGain();
-      osc.type = "sine";
-      osc.frequency.value = freq;
-      g.gain.setValueAtTime(1e-4, t0);
-      g.gain.exponentialRampToValueAtTime(gain, t0 + 4e-3);
-      g.gain.exponentialRampToValueAtTime(1e-4, t0 + len);
-      osc.connect(g);
-      g.connect(audio.destination);
-      osc.start(t0);
-      osc.stop(t0 + len + 0.02);
-    } catch (e) {
-    }
+  // src/reader/sound.js
+  function makeBlip({ isOn, onTry, onPlayed }) {
+    let audio = null;
+    return function blip2(freq, len, gain, when) {
+      if (!isOn()) return;
+      if (onTry) onTry();
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audio) audio = new AC();
+        if (audio.state === "suspended") audio.resume();
+        const t0 = audio.currentTime + (when || 0);
+        const osc = audio.createOscillator();
+        const g = audio.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        g.gain.setValueAtTime(1e-4, t0);
+        g.gain.exponentialRampToValueAtTime(gain, t0 + 4e-3);
+        g.gain.exponentialRampToValueAtTime(1e-4, t0 + len);
+        osc.connect(g);
+        g.connect(audio.destination);
+        osc.start(t0);
+        osc.stop(t0 + len + 0.02);
+        if (onPlayed) onPlayed();
+      } catch (e) {
+      }
+    };
   }
+  var commonSounds = (blip2) => ({
+    next: () => blip2(820, 0.07, 0.16),
+    back: () => blip2(560, 0.07, 0.12),
+    mark: () => {
+      blip2(1250, 0.06, 0.12);
+      blip2(1660, 0.09, 0.1, 0.07);
+    },
+    ask: () => {
+      blip2(660, 0.35, 0.12);
+      blip2(880, 0.45, 0.1, 0.12);
+    }
+  });
+
+  // src/feed/sound.js
+  var blips = 0;
+  var blip = makeBlip({
+    isOn: () => saved.sound !== false,
+    onTry: () => {
+      blips++;
+    }
+  });
   var SOUND = {
-    next: () => blip(820, 0.07, 0.16),
+    ...commonSounds(blip),
     post: () => {
       blip(820, 0.07, 0.16);
       blip(1090, 0.08, 0.1, 0.06);
-    },
-    // a second, higher click when you cross into a new post
-    back: () => blip(560, 0.07, 0.12),
-    mark: () => {
-      blip(1250, 0.06, 0.12);
-      blip(1660, 0.09, 0.1, 0.07);
-    },
-    ask: () => {
-      blip(660, 0.35, 0.12);
-      blip(880, 0.45, 0.1, 0.12);
     }
+    // a second, higher click when you cross into a new post
   };
 
-  // src/feed/claude.js
+  // src/reader/claude-client.js
+  var ext2 = typeof chrome !== "undefined" && chrome.storage && chrome.storage.local ? chrome.storage.local : null;
   var GMX = typeof GM !== "undefined" && GM ? GM : null;
   var gmXhr = GMX && GMX.xmlHttpRequest || (typeof GM_xmlhttpRequest !== "undefined" ? GM_xmlhttpRequest : null);
-  var KEYNAME = "still-reading-feed:key";
-  var memKey = "";
-  var keyWhere = ext ? "this extension's storage" : GMX && GMX.setValue ? "your userscript manager's storage" : "memory only, until this page is closed";
-  function getKey() {
-    return new Promise((done) => {
-      try {
-        if (ext) return ext.get(KEYNAME, (r) => done(r && r[KEYNAME] || ""));
-        if (GMX && GMX.getValue)
-          return Promise.resolve(GMX.getValue(KEYNAME, "")).then(
-            (v) => done(v || ""),
-            () => done(memKey)
-          );
-      } catch (e) {
-      }
-      done(memKey);
-    });
-  }
-  function setKey(v) {
-    memKey = v;
-    try {
-      if (ext) {
-        if (v) ext.set({ [KEYNAME]: v });
-        else ext.remove(KEYNAME);
-      } else if (GMX && GMX.setValue) {
-        if (v) GMX.setValue(KEYNAME, v);
-        else if (GMX.deleteValue) GMX.deleteValue(KEYNAME);
-        else GMX.setValue(KEYNAME, "");
-      }
-    } catch (e) {
-    }
-  }
   var API = "https://api.anthropic.com/v1/messages";
-  function send(body, key) {
+  var keyWhere = ext2 ? "this extension's storage" : GMX && GMX.setValue ? "your userscript manager's storage" : "memory only, until this page is closed";
+  function send(body, key, gmTimeout) {
     if (typeof window.__srClaude === "function") return Promise.resolve(window.__srClaude(body, key));
     const headers = {
       "content-type": "application/json",
@@ -1529,7 +1514,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
       "anthropic-version": "2023-06-01",
       "anthropic-dangerous-direct-browser-access": "true"
     };
-    if (ext && typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage) {
+    if (ext2 && typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage) {
       return new Promise((done) => {
         try {
           chrome.runtime.sendMessage({ type: "sr-claude", key, body }, (r) => done(r || { status: 0, text: "" }));
@@ -1545,7 +1530,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
           url: API,
           headers,
           data: JSON.stringify(body),
-          timeout: 45e3,
+          timeout: gmTimeout,
           onload: (r) => done({ status: r.status, text: r.responseText || "" }),
           onerror: () => done({ status: 0, text: "" }),
           ontimeout: () => done({ status: 0, text: "timeout" })
@@ -1554,7 +1539,96 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
     }
     return fetch(API, { method: "POST", headers, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, text: await r.text() })).catch(() => ({ status: 0, text: "" }));
   }
-  var MODELS = ["claude-haiku-4-5", "claude-haiku-5-5", "claude-sonnet-5-5"];
+  async function askModels({ getKey: getKey2, send: send2, models, remembered, remember }, content, max) {
+    const key = await getKey2();
+    if (!key) throw { code: "nokey" };
+    if (typeof content === "function") content = content();
+    const ok = remembered();
+    const order = ok ? [ok].concat(models.filter((m) => m !== ok)) : models;
+    for (const model of order) {
+      const last = await send2({ model, max_tokens: max, messages: [{ role: "user", content }] }, key);
+      let j = null;
+      try {
+        j = JSON.parse(last.text);
+      } catch (e) {
+        j = null;
+      }
+      if (last.status === 200 && j && Array.isArray(j.content)) {
+        const out = j.content.filter((c) => c && c.type === "text").map((c) => c.text).join("").trim();
+        if (!out) throw { code: "empty" };
+        remember(model);
+        return { text: out, model };
+      }
+      const type = j && j.error && j.error.type;
+      if (last.status === 404 || type === "not_found_error") continue;
+      throw {
+        code: last.status === 401 ? "key" : last.status === 429 || last.status === 529 ? "busy" : last.status === 0 ? "net" : "api",
+        message: j && j.error && j.error.message
+      };
+    }
+    throw { code: "model" };
+  }
+  function makeClaudeClient({ keyName, gmTimeout, models, remembered, remember, deleteEmpty }) {
+    let memKey = "";
+    function getKey2() {
+      return new Promise((done) => {
+        try {
+          if (ext2) return ext2.get(keyName, (r) => done(r && r[keyName] || ""));
+          if (GMX && GMX.getValue)
+            return Promise.resolve(GMX.getValue(keyName, "")).then(
+              (v) => done(v || ""),
+              () => done(memKey)
+            );
+        } catch (e) {
+        }
+        done(memKey);
+      });
+    }
+    function setKey2(v) {
+      memKey = v;
+      try {
+        if (ext2) {
+          if (v) ext2.set({ [keyName]: v });
+          else ext2.remove(keyName);
+        } else if (GMX && GMX.setValue) {
+          if (v || !deleteEmpty) GMX.setValue(keyName, v || "");
+          else if (GMX.deleteValue) GMX.deleteValue(keyName);
+          else GMX.setValue(keyName, "");
+        }
+      } catch (e) {
+      }
+    }
+    const sendHere = (body, key) => send(body, key, gmTimeout);
+    const ask2 = (content, max) => askModels({ getKey: getKey2, send: sendHere, models, remembered, remember }, content, max);
+    return { getKey: getKey2, setKey: setKey2, ask: ask2 };
+  }
+  function claudeError(e) {
+    const c = e && e.code;
+    if (c === "key") return "Anthropic did not accept the key.";
+    if (c === "busy") return "Claude is busy or your key has hit its limit. Wait a minute, then try again.";
+    if (c === "net") return "Could not reach Anthropic from this browser.";
+    if (c === "model") return "None of the Claude models this reader knows are available to your key.";
+    if (c === "empty") return "Claude sent back nothing.";
+    return "Anthropic answered with an error" + (e && e.message ? ": " + String(e.message).slice(0, 160) : ".");
+  }
+
+  // src/feed/claude.js
+  var client = makeClaudeClient({
+    keyName: "still-reading-feed:key",
+    gmTimeout: 45e3,
+    // Model names change. Try the small, fast one first and remember whichever answers.
+    models: ["claude-haiku-4-5", "claude-haiku-5-5", "claude-sonnet-5-5"],
+    remembered: () => saved.model,
+    remember: (model) => {
+      if (saved.model !== model) {
+        saved.model = model;
+        save();
+      }
+    },
+    deleteEmpty: true
+  });
+  var getKey = client.getKey;
+  var setKey = client.setKey;
   var KINDS = {
     summary: {
       label: "Summarize",
@@ -1576,45 +1650,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
   var CLAUDE_WINDOW = "still-reading-claude";
   var claudeUrl = (kind, p) => "https://claude.ai/new?q=" + encodeURIComponent(promptFor(kind, p).slice(0, 6e3));
   async function claude(kind, p) {
-    const key = await getKey();
-    if (!key) throw { code: "nokey" };
-    const content = promptFor(kind, p);
-    const order = saved.model ? [saved.model].concat(MODELS.filter((m) => m !== saved.model)) : MODELS;
-    let last = { status: 0, text: "" };
-    for (const model of order) {
-      last = await send({ model, max_tokens: 900, messages: [{ role: "user", content }] }, key);
-      let j = null;
-      try {
-        j = JSON.parse(last.text);
-      } catch (e) {
-        j = null;
-      }
-      if (last.status === 200 && j && Array.isArray(j.content)) {
-        const out = j.content.filter((c) => c && c.type === "text").map((c) => c.text).join("").trim();
-        if (!out) throw { code: "empty" };
-        if (saved.model !== model) {
-          saved.model = model;
-          save();
-        }
-        return out;
-      }
-      const type = j && j.error && j.error.type;
-      if (last.status === 404 || type === "not_found_error") continue;
-      throw {
-        code: last.status === 401 ? "key" : last.status === 429 || last.status === 529 ? "busy" : last.status === 0 ? "net" : "api",
-        message: j && j.error && j.error.message
-      };
-    }
-    throw { code: "model" };
-  }
-  function claudeError(e) {
-    const c = e && e.code;
-    if (c === "key") return "Anthropic did not accept the key.";
-    if (c === "busy") return "Claude is busy or your key has hit its limit. Wait a minute, then try again.";
-    if (c === "net") return "Could not reach Anthropic from this browser.";
-    if (c === "model") return "None of the Claude models this reader knows are available to your key.";
-    if (c === "empty") return "Claude sent back nothing.";
-    return "Anthropic answered with an error" + (e && e.message ? ": " + String(e.message).slice(0, 160) : ".");
+    return (await client.ask(() => promptFor(kind, p), 900)).text;
   }
 
   // src/feed/more.js

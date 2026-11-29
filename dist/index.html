@@ -9,6 +9,12 @@
 <link href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,200..900;1,7..72,200..900&amp;display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&amp;display=swap" rel="stylesheet">
 <style>
+/* style.css: The tokens: the colour, type and spacing custom properties on :root, light, dark by system setting,
+   and dark chosen under Aa.
+   Order matters: the dark sets follow the light set so that they override it.
+   This file would be tokens.css; it keeps the name style.css because test/app/hygiene.js reads the light and dark
+   tokens from this path.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 :root {
   /* Layout idea: one left-aligned reading column, like an annotated page. Yellow marks where you are, pink marks where you were not. */
   --paper: #f5f6f7;
@@ -139,6 +145,10 @@
   --acc-wash: rgba(236, 238, 241, 0.12);
   color-scheme: dark;
 }
+/* themes.css: The four extra themes (data-th) and the accents (data-acc), and the softer word highlight for bright
+   accents on a dark page.
+   Order matters: these restate tokens from tokens.css and must come after it.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* ---------- colour, chosen under Aa ----------
    Themes: Paper and Graphite are the light and dark sets above; these four restate the same tokens. */
 :root[data-th="cream"] {
@@ -261,7 +271,8 @@
     --acc-wash: rgba(255, 255, 255, 0.1);
   }
 }
-
+/* base.css: Base: box sizing, page and view layout, focus ring, type (headings, paragraphs, lists) and buttons.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 *,
 *::before,
 *::after {
@@ -426,7 +437,8 @@ li {
   text-underline-offset: 3px;
   cursor: pointer;
 }
-
+/* ask.css: Asking Claude: the question form, the time row and the follow-up form.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* ---------- asking Claude ---------- */
 .ask {
   margin: 0 0 4px;
@@ -469,7 +481,8 @@ li {
   overflow-wrap: anywhere;
   margin-top: 14px;
 }
-
+/* trace.css: The trace: the reading chart, its legend, the detail under it and its tags.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* ---------- the trace (chart) ---------- */
 .tracefig {
   background: var(--surface);
@@ -630,7 +643,8 @@ li {
   border-color: var(--off);
   color: var(--ink);
 }
-
+/* reader-controls.css: The reader: its frame, the index tabs at the page edge, and the Next and Back pills.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* ---------- reader ---------- */
 #reader {
   display: flex;
@@ -806,6 +820,8 @@ li {
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+/* reader-progress.css: The reader: how far you are, the thread down the left edge of the page.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* how far you are: a thread down the left edge of the page */
 .progress {
   position: absolute;
@@ -934,7 +950,9 @@ li {
   padding-bottom: 55vh;
   max-width: 35rem;
 }
-
+/* page.css: The reading page in its page layouts: the cover band, the lit paragraph and section openings.
+   Order matters: it restyles elements first set in reader-*.css.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* ---------- the reading page: set like a book page, with one quiet marker for where you are ---------- */
 /* The reading page. Idea: reading by lamplight. The paragraph you are in is lit; the rest of the page waits in shade.
    One motif carries the structure: a stroke of yellow marker, under the title, before each section, and over the sentence you are on. */
@@ -1094,6 +1112,9 @@ li {
 .prose h2.sub + h3.sub {
   margin-top: 0;
 }
+/* page-blocks.css: The reading page: dropped initials, abstracts, captions, equations, list items, code, gaps and
+   segmented buttons.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* the first paragraph of the text and of each section opens with a dropped initial and its first words in small capitals */
 .prose p.open {
   font-size: 1.15em;
@@ -1254,6 +1275,10 @@ li {
   color: var(--paper);
   border-color: var(--ink);
 }
+/* highlight.css: Highlights: text in shade, in the light and behind you; the marker stroke on the current
+   sentence, the word-by-word and voice fills; focus in the page layouts.
+   Order matters: it overrides page.css and page-blocks.css for the same elements.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* in shade, in the light, and behind you */
 .chunk {
   color: var(--ink-ahead);
@@ -1335,7 +1360,10 @@ li {
   opacity: 0.3;
   transition: opacity 0.35s;
 }
-
+/* thread.css: The thread layout, part 1: the line and its dot, the title card, section rings, paragraphs as
+   panels.
+   Order matters: every rule is scoped to #text.thread and overrides the page layout rules before it.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* ---------- the thread layout ----------
    The text as a line of sentences. Sentences read and to come are one-line rows, each with a dot on the line; the one
    you are on opens as a card; the next is shown in full. Sections are numbered stops. Everything here is a restyling of
@@ -1555,7 +1583,10 @@ li {
   font-variant-caps: normal;
   letter-spacing: inherit;
 }
-
+/* thread-rows.css: The thread layout, part 2: rows, the reading record, the card, long sentences, code and tables,
+   the page around the text, focus in the thread, and reduced motion.
+   Order matters: continues thread.css; same #text.thread scope, after the page layout rules.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* 5. a row: one line of small grey text, cut with an ellipsis, with its dot on the line */
 #text.thread .chunk {
   display: block;
@@ -1820,7 +1851,11 @@ li {
     transition: none;
   }
 }
-
+/* reader-extras.css: Reader extras: short and wide line settings, the word-sweep keyframes, code blocks, and
+   marked sentences.
+   Order matters: these override earlier page and highlight rules for the same elements (for example a code block
+   that is the current sentence).
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 #reader[data-short="1"] .page .col {
   max-width: calc(15em + var(--gut) + var(--gutr));
 }
@@ -1894,7 +1929,9 @@ li {
   white-space: nowrap;
   color: var(--ink);
 }
-
+/* sheets.css: Sheets, first pass: hiding features that are unavailable, and the sheet that rises from the bottom.
+   The look of sheets is restyled later in sheet-cards.css; keep this before it.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 html:not(.has-claude) .needs-claude {
   display: none !important;
 }
@@ -1954,7 +1991,8 @@ html:not(.has-downloads) .needs-downloads {
   max-height: 94%;
   overflow-y: auto;
 }
-
+/* figure-sheet.css: The figure sheet: its options, the figure frame, zoom, and the prompt form.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* ---------- a figure drawn from a sentence or a paragraph ---------- */
 #sheet-opts {
   margin: 0 0 12px;
@@ -2098,6 +2136,8 @@ html:not(.has-downloads) .needs-downloads {
 #sheet-prompt .actions .btn {
   min-height: 44px;
 }
+/* figure.css: Figures drawn from a sentence or a paragraph: tables, bars, flows, parts, sides; the sheet body.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 .fig-table {
   overflow-x: auto;
 }
@@ -2290,7 +2330,8 @@ html:not(.has-downloads) .needs-downloads {
     opacity: 1;
   }
 }
-
+/* notes-profile.css: From your chat (the inbox), and the notes and profile screens.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* ---------- from your chat ---------- */
 #inbox h2 {
   margin-top: 30px;
@@ -2360,7 +2401,8 @@ html:not(.has-downloads) .needs-downloads {
 #res-notes h2 {
   margin-top: 18px;
 }
-
+/* replay-quiz.css: Replay of a reading, and "did it stick" (the quiz).
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* ---------- replay ---------- */
 .tracefig.replay {
   margin-top: 8px;
@@ -2456,7 +2498,8 @@ html:not(.has-downloads) .needs-downloads {
 .stretch .seg {
   margin-top: 6px;
 }
-
+/* paste.css: The paste screen.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* ---------- paste ---------- */
 textarea {
   width: 100%;
@@ -2549,7 +2592,8 @@ textarea:focus-visible {
   font-size: 0.93rem;
   margin: 0 0 6px;
 }
-
+/* results.css: The results screen.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* ---------- results ---------- */
 .stretch {
   border-top: 1px solid var(--rule);
@@ -2694,7 +2738,9 @@ table.two td {
     scroll-behavior: auto !important;
   }
 }
-
+/* sheet-cards.css: What pops up, part 1: sheets and panels as cards of ink, in light and dark.
+   Order matters: it restyles sheets.css and must come after it.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* ---------- what pops up: cards of ink ----------
    Sheets and panels wear the page's colours the other way round, like the section bands: ink for the ground, paper for the words.
    Everything inside them picks that up by itself, because the colour names are swapped here and nowhere else. */
@@ -2873,6 +2919,8 @@ table.two td {
   padding: 2px 0 2px 14px;
   margin-bottom: 18px;
 }
+/* sheet-choices.css: What pops up, part 2: answer pills, the menu of tiles, and choice pills inside a sheet.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* answers to a question: two big pills */
 .sheet-actions {
   gap: 10px;
@@ -3002,6 +3050,8 @@ table.two td {
   background: transparent;
   color: var(--ink);
 }
+/* panels.css: Contents and Aa: the panels that open out of their tabs.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* Contents and Aa: a card that opens out of its tab, over the page, without moving the text */
 .panel {
   position: absolute;
@@ -3072,7 +3122,10 @@ table.two td {
     animation: none;
   }
 }
-
+/* screens.css: Every screen in the same hand as the reading page: cover, headings, buttons, tiles, the paper
+   screen.
+   Order matters: this deliberately restyles base.css, ask.css and others for the same elements, so it comes late.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* ---------- every screen: the same hand as the reading page ----------
    A critic's list, fixed here: the reader was bold and the screens around it were plain; headings were small sans labels;
    buttons were rectangles in one place and pills in another; four ways in had the same weight; cards had hairline borders. */
@@ -3316,7 +3369,9 @@ input:focus-visible + .tile,
   border-radius: 4px 14px 14px 4px;
   padding: 12px 14px;
 }
-
+/* swatches.css: The colour swatches under Aa: six themes and six accents.
+   Order matters: it refines the panel rules in panels.css and screens.css.
+   Part of the Claude version page: build/build.mjs concatenates these files in the order of APP_STYLES. */
 /* ---------- the colour swatches under Aa: six themes, six accents, each row on one line of a phone ---------- */
 .panel .set > .swatches {
   flex: 1 0 100%;
@@ -4787,50 +4842,72 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     return h.replace(/\*\*/g, "");
   }
 
-  // src/app/sound.js
-  var audio = null;
-  var soundOn = () => loadStore().sound !== false;
-  function blip(freq, len, gain, when) {
-    if (!soundOn()) return;
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!audio) audio = new AC();
-      if (audio.state === "suspended") audio.resume();
-      const t0 = audio.currentTime + (when || 0);
-      const osc = audio.createOscillator();
-      const g = audio.createGain();
-      osc.type = "sine";
-      osc.frequency.value = freq;
-      g.gain.setValueAtTime(1e-4, t0);
-      g.gain.exponentialRampToValueAtTime(gain, t0 + 4e-3);
-      g.gain.exponentialRampToValueAtTime(1e-4, t0 + len);
-      osc.connect(g);
-      g.connect(audio.destination);
-      osc.start(t0);
-      osc.stop(t0 + len + 0.02);
-      app.soundCount++;
-    } catch (e) {
-    }
+  // src/reader/sound.js
+  function makeBlip({ isOn, onTry, onPlayed }) {
+    let audio = null;
+    return function blip2(freq, len, gain, when) {
+      if (!isOn()) return;
+      if (onTry) onTry();
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audio) audio = new AC();
+        if (audio.state === "suspended") audio.resume();
+        const t0 = audio.currentTime + (when || 0);
+        const osc = audio.createOscillator();
+        const g = audio.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        g.gain.setValueAtTime(1e-4, t0);
+        g.gain.exponentialRampToValueAtTime(gain, t0 + 4e-3);
+        g.gain.exponentialRampToValueAtTime(1e-4, t0 + len);
+        osc.connect(g);
+        g.connect(audio.destination);
+        osc.start(t0);
+        osc.stop(t0 + len + 0.02);
+        if (onPlayed) onPlayed();
+      } catch (e) {
+      }
+    };
   }
-  var SOUND = {
-    next: () => blip(820, 0.07, 0.16),
-    back: () => blip(560, 0.07, 0.12),
+  var commonSounds = (blip2) => ({
+    next: () => blip2(820, 0.07, 0.16),
+    back: () => blip2(560, 0.07, 0.12),
     mark: () => {
-      blip(1250, 0.06, 0.12);
-      blip(1660, 0.09, 0.1, 0.07);
+      blip2(1250, 0.06, 0.12);
+      blip2(1660, 0.09, 0.1, 0.07);
     },
-    unmark: () => blip(900, 0.05, 0.08),
     ask: () => {
-      blip(660, 0.35, 0.12);
-      blip(880, 0.45, 0.1, 0.12);
-    },
+      blip2(660, 0.35, 0.12);
+      blip2(880, 0.45, 0.1, 0.12);
+    }
+  });
+
+  // src/app/sound.js
+  var soundOn = () => loadStore().sound !== false;
+  var blip = makeBlip({ isOn: soundOn, onPlayed: () => app.soundCount++ });
+  var SOUND = {
+    ...commonSounds(blip),
+    unmark: () => blip(900, 0.05, 0.08),
     done: () => {
       blip(660, 0.5, 0.1);
       blip(830, 0.5, 0.09, 0.1);
       blip(990, 0.7, 0.09, 0.2);
     }
   };
+
+  // src/reader/settings.js
+  var FEW_WORDS = { min: 3, max: 12, start: 6 };
+  var fewWordsFrom = (saved) => Number.isInteger(saved) && saved >= FEW_WORDS.min && saved <= FEW_WORDS.max ? saved : FEW_WORDS.start;
+  var stepSizeFor = (thread, parts) => !thread || parts === false ? "whole" : parts === "fine" ? "fine" : "parts";
+  function cutOptionsFor(thread, parts, words) {
+    const few = fewWordsFrom(words);
+    return {
+      whole: { maxWords: 45 },
+      parts: { maxWords: 28 },
+      fine: { maxWords: few, minWords: Math.max(1, Math.min(3, few >> 1)), fine: true }
+    }[stepSizeFor(thread, parts)];
+  }
 
   // src/app/settings.js
   var SIZES = [0.82, 0.92, 1.04, 1.12, 1.19, 1.3, 1.42, 1.56];
@@ -4866,41 +4943,105 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     const l = loadStore().layout;
     return ["thread", "flowing", "stacked"].includes(l) ? l : window.__srPlain ? "flowing" : "thread";
   };
-  var stepSize = () => {
-    const p = loadStore().parts;
-    return layoutNow() !== "thread" || p === false ? "whole" : p === "fine" ? "fine" : "parts";
+  var cutOptions = () => {
+    const st = loadStore();
+    return cutOptionsFor(layoutNow() === "thread", st.parts, st.fewWords);
   };
-  var cutOptions = () => ({
-    whole: { maxWords: 45 },
-    parts: { maxWords: 28 },
-    fine: { maxWords: fewWords(), minWords: Math.max(1, Math.min(3, fewWords() >> 1)), fine: true }
-  })[stepSize()];
-  var fewWords = () => {
-    const n = loadStore().fewWords;
-    return Number.isInteger(n) && n >= 3 && n <= 12 ? n : 6;
+  var fewWords = () => fewWordsFrom(loadStore().fewWords);
+
+  // src/reader/highlight.js
+  var hlSpeedFrom = (saved) => {
+    const x = Number(saved);
+    return x >= 0.3 && x <= 1.5 ? Math.round(x * 10) / 10 : 0.7;
   };
+  var voiceMsPerWord = (rate) => 6e4 / (170 * rate);
+  function sweepTimings(lengths, total, gap, follow) {
+    const out = [];
+    let at = 0;
+    for (const len of lengths) {
+      const slot = gap * lengths.length * len / total;
+      out.push({ delay: Math.round(at), duration: Math.max(60, Math.round(slot * (follow ? 0.9 : 0.6))) });
+      at += slot;
+    }
+    return out;
+  }
+  function saidWords(lengths, share, total) {
+    const out = [];
+    let seen = 0;
+    for (const len of lengths) {
+      out.push(seen <= share * total + 0.5);
+      seen += len;
+    }
+    return out;
+  }
+
+  // src/reader/thread.js
+  function partsAround(steps, i) {
+    const c = steps[i];
+    if (!c || !(c.parts > 1)) return null;
+    let from = i, to = i;
+    while (from > 0 && steps[from - 1].sent === c.sent) from--;
+    while (to < steps.length - 1 && steps[to + 1].sent === c.sent) to++;
+    return from < to ? [from, to] : null;
+  }
+  function cardHeader(step, i, parts, where, blockLabel) {
+    if (step.kind === "block") return blockLabel;
+    if (parts) return `Sentence ${parts[0] + 1}  ·  part ${step.part + 1} of ${step.parts}`;
+    const w = where;
+    return `Sentence ${i + 1}` + (w ? `  ·  ¶${w[0]}` + (w[2] > 1 ? ` · ${w[1]} of ${w[2]}` : "") : "");
+  }
+  function measuredWpm(tracker, fallback) {
+    try {
+      if (tracker && tracker.ready) {
+        const x = tracker.wpm();
+        if (x > 90 && x < 600) return x;
+      }
+    } catch (e) {
+    }
+    return fallback;
+  }
+  function wordsFromEach(steps) {
+    const out = new Array(steps.length + 1).fill(0);
+    for (let j = steps.length - 1; j >= 0; j--) out[j] = out[j + 1] + (steps[j].words || 0);
+    return out;
+  }
+  function timeLeftText(words, wpm, onTitle) {
+    if (!words) return "";
+    return `· ${Math.max(1, Math.round(words / Math.max(60, wpm)))} min ${onTitle ? "read" : "left"}`;
+  }
+  function offPaceMarks(tracker, i) {
+    try {
+      if (!tracker || !tracker.ready) return null;
+      const seen = tracker.compute();
+      const out = [];
+      for (let j = Math.max(0, i - 30); j <= Math.min(i, seen.N - 1); j++) {
+        const ob = tracker.obs[j];
+        out.push([j, !!ob && ob.kind === "read" && seen.smoothed[j] >= tracker.o.offAt]);
+      }
+      return out;
+    } catch (e) {
+      return null;
+    }
+  }
+  function dotPlace(offsets, onTitle) {
+    let y = onTitle ? 22 : 12;
+    for (const o of offsets) y += o;
+    y = Math.round(y);
+    return { top: y, fill: y + 7 };
+  }
+  function scrollTarget({ thread, scrollTop, top, bottom, height, lead }) {
+    if (!thread) return scrollTop + top - height * lead;
+    if (top >= height * 0.1 && top <= height * 0.52 && bottom <= height * 0.86) return null;
+    return scrollTop + top - height * 0.3;
+  }
 
   // src/app/highlight.js
   var HUES = ["255, 225, 77", "155, 232, 180", "154, 212, 255", "255, 192, 138", "214, 184, 255"];
   var sweepHTML = "";
   var hueAt = -1;
   var hueFor = "";
-  var hlSpeed = () => {
-    const x = Number(loadStore().hlSpeed);
-    return x >= 0.3 && x <= 1.5 ? Math.round(x * 10) / 10 : 0.7;
-  };
-  function paceMs() {
-    if (VOICE.on) return 6e4 / (170 * rateNow());
-    let wpm = 230;
-    try {
-      if (app.S.tracker && app.S.tracker.ready) {
-        const x = app.S.tracker.wpm();
-        if (x > 90 && x < 600) wpm = x;
-      }
-    } catch (e) {
-    }
-    return 6e4 / wpm;
-  }
+  var hlSpeed = () => hlSpeedFrom(loadStore().hlSpeed);
+  var paceMs = () => VOICE.on ? voiceMsPerWord(rateNow()) : 6e4 / measuredWpm(app.S.tracker, 230);
   function paintSweep(i, onTitle) {
     const st = loadStore();
     const key = app.S.title + "|" + i + "|" + onTitle;
@@ -4947,28 +5088,32 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     }
     const total = words.reduce((a, w) => a + w.textContent.length, 0) || 1;
     const gap = follow ? paceMs() : paceMs() / hlSpeed();
-    let at = 0;
-    for (const w of words) {
-      const slot = gap * words.length * w.textContent.length / total;
-      w.style.animationDelay = Math.round(at) + "ms";
-      w.style.animationDuration = Math.max(60, Math.round(slot * (follow ? 0.9 : 0.6))) + "ms";
-      at += slot;
-    }
+    const slots = sweepTimings(
+      words.map((w) => w.textContent.length),
+      total,
+      gap,
+      follow
+    );
+    words.forEach((w, k) => {
+      w.style.animationDelay = slots[k].delay + "ms";
+      w.style.animationDuration = slots[k].duration + "ms";
+    });
     el.classList.add("sweep");
   }
   function markSaid(share) {
     if (!app.sweepEl || !app.sweepEl.classList.contains("voiced")) return;
-    const ws = app.sweepEl.querySelectorAll(".w");
-    let total = 0;
-    for (const w of ws) total += w.textContent.length;
-    let seen = 0;
-    for (const w of ws) {
-      w.classList.toggle("said", seen <= share * total + 0.5);
-      seen += w.textContent.length;
-    }
+    const ws = [...app.sweepEl.querySelectorAll(".w")];
+    const lengths = ws.map((w) => w.textContent.length);
+    const said = saidWords(
+      lengths,
+      share,
+      lengths.reduce((a, n) => a + n, 0)
+    );
+    ws.forEach((w, k) => w.classList.toggle("said", said[k]));
   }
 
   // src/app/thread.js
+  var BLOCK_HEADER = "Code or table · not timed";
   var TH = {
     next: null,
     // the row shown in full after the card
@@ -4983,46 +5128,21 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     }
   };
   var isThread = () => $("text").classList.contains("thread");
-  function partsAround(i) {
-    const c = app.S.chunks[i];
-    if (!c || !(c.parts > 1)) return null;
-    let from = i, to = i;
-    while (from > 0 && app.S.chunks[from - 1].sent === c.sent) from--;
-    while (to < app.S.chunks.length - 1 && app.S.chunks[to + 1].sent === c.sent) to++;
-    return from < to ? [from, to] : null;
-  }
-  function cardHeader(i, parts) {
-    const c = app.S.chunks[i];
-    if (c.kind === "block") return "Code or table · not timed";
-    if (parts) return `Sentence ${parts[0] + 1}  ·  part ${c.part + 1} of ${c.parts}`;
-    const w = app.S.where[i];
-    return `Sentence ${i + 1}` + (w ? `  ·  ¶${w[0]}` + (w[2] > 1 ? ` · ${w[1]} of ${w[2]}` : "") : "");
-  }
   var cardEl = () => app.S.onTitle && app.S.cur === 0 ? $("text").querySelector(".head h1") : TH.group[0] || app.chunkEls[app.S.cur];
   function placeDot() {
     if (!app.S || !isThread()) return;
     const card = cardEl();
     if (!card) return;
-    let y = card.tagName === "H1" ? 22 : 12;
-    for (let n = card; n && n !== $("text"); n = n.offsetParent) y += n.offsetTop;
-    y = Math.round(y);
-    $("th-dot").style.top = y + "px";
-    $("th-fill").style.height = y + 7 + "px";
+    const offsets = [];
+    for (let n = card; n && n !== $("text"); n = n.offsetParent) offsets.push(n.offsetTop);
+    const at = dotPlace(offsets, card.tagName === "H1");
+    $("th-dot").style.top = at.top + "px";
+    $("th-fill").style.height = at.fill + "px";
   }
   function paintRecord(i) {
-    const T = app.S.tracker;
-    if (!T || !T.ready) return;
-    let seen;
-    try {
-      seen = T.compute();
-    } catch (e) {
-      return;
-    }
-    for (let j = Math.max(0, i - 30); j <= Math.min(i, seen.N - 1); j++) {
-      const ob = T.obs[j];
-      if (app.chunkEls[j])
-        app.chunkEls[j].classList.toggle("is-off", !!ob && ob.kind === "read" && seen.smoothed[j] >= T.o.offAt);
-    }
+    const marks = offPaceMarks(app.S.tracker, i);
+    if (!marks) return;
+    for (const [j, off] of marks) if (app.chunkEls[j]) app.chunkEls[j].classList.toggle("is-off", off);
   }
   function paintThread(i, onTitle) {
     if (TH.next) TH.next.classList.remove("is-next");
@@ -5030,7 +5150,7 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     TH.next = null;
     TH.group = [];
     if (!app.S || !isThread()) return;
-    const parts = onTitle ? null : partsAround(i);
+    const parts = onTitle ? null : partsAround(app.S.chunks, i);
     if (parts) {
       TH.group = app.chunkEls.slice(parts[0], parts[1] + 1);
       for (const el of TH.group) el.classList.add("grp");
@@ -5039,39 +5159,29 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     }
     TH.next = (onTitle ? app.chunkEls[0] : app.chunkEls[(parts ? parts[1] : i) + 1]) || null;
     if (TH.next) TH.next.classList.add("is-next");
-    if (!onTitle && app.chunkEls[i]) (TH.group[0] || app.chunkEls[i]).dataset.hd = cardHeader(i, parts);
+    if (!onTitle && app.chunkEls[i])
+      (TH.group[0] || app.chunkEls[i]).dataset.hd = cardHeader(app.S.chunks[i], i, parts, app.S.where[i], BLOCK_HEADER);
     paintRecord(i);
     placeDot();
   }
   function timeLeft(i, onTitle) {
-    if (!app.S.wordsFrom) {
-      app.S.wordsFrom = new Array(app.S.chunks.length + 1).fill(0);
-      for (let j = app.S.chunks.length - 1; j >= 0; j--)
-        app.S.wordsFrom[j] = app.S.wordsFrom[j + 1] + (app.S.chunks[j].words || 0);
-    }
+    if (!app.S.wordsFrom) app.S.wordsFrom = wordsFromEach(app.S.chunks);
     const words = app.S.wordsFrom[onTitle ? 0 : Math.max(0, i)];
     if (!words) return "";
-    let wpm = app.S.predicted > 0 ? app.S.wordsFrom[0] / (app.S.predicted / 60) : 230;
-    try {
-      if (app.S.tracker && app.S.tracker.ready) {
-        const x = app.S.tracker.wpm();
-        if (x > 90 && x < 600) wpm = x;
-      }
-    } catch (e) {
-    }
-    return `· ${Math.max(1, Math.round(words / Math.max(60, wpm)))} min ${onTitle ? "read" : "left"}`;
+    const estimate = app.S.predicted > 0 ? app.S.wordsFrom[0] / (app.S.predicted / 60) : 230;
+    return timeLeftText(words, measuredWpm(app.S.tracker, estimate), onTitle);
   }
 
-  // src/app/themes.js
-  var THEMES = [
-    // name, label, page colour, ink colour, dark?
-    ["paper", "Paper", "#F4F5F7", "#15181D", false],
-    ["cream", "Cream", "#F3EDE2", "#2B241B", false],
-    ["sage", "Sage", "#E9EFEA", "#1C2A21", false],
-    ["mist", "Mist", "#EAEFF6", "#17202C", false],
-    ["graphite", "Graphite", "#121418", "#ECEEF1", true],
-    ["night", "Night", "#050506", "#DDE1E7", true]
+  // src/reader/themes.js
+  var THEME_ROWS = [
+    ["paper", "Paper", "#15181D", false],
+    ["cream", "Cream", "#2B241B", false],
+    ["sage", "Sage", "#1C2A21", false],
+    ["mist", "Mist", "#17202C", false],
+    ["graphite", "Graphite", "#ECEEF1", true],
+    ["night", "Night", "#DDE1E7", true]
   ];
+  var PAGE = { cream: "#F3EDE2", sage: "#E9EFEA", mist: "#EAEFF6", graphite: "#121418", night: "#050506" };
   var ACCENTS = [
     ["ink", "Ink", "#15181D"],
     ["sun", "Sun", "#FFD93D"],
@@ -5080,10 +5190,18 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     ["mint", "Mint", "#43CFA0"],
     ["lilac", "Lilac", "#7B5CF0"]
   ];
-  var chosenTheme = () => THEMES.find((t) => t[0] === loadStore().theme) || null;
+  function themeTable(paperPage) {
+    return THEME_ROWS.map(([name, label, ink, dark]) => [name, label, PAGE[name] || paperPage, ink, dark]);
+  }
+  var findTheme = (themes, name) => themes.find((t) => t[0] === name) || null;
+  var accentName = (name) => (ACCENTS.find((a) => a[0] === name) || ACCENTS[0])[0];
+
+  // src/app/themes.js
+  var THEMES = themeTable("#F4F5F7");
+  var chosenTheme = () => findTheme(THEMES, loadStore().theme);
   var devicePrefersDark = () => !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
   var themeNow = () => (chosenTheme() || [devicePrefersDark() ? "graphite" : "paper"])[0];
-  var accentNow = () => (ACCENTS.find((a) => a[0] === loadStore().accent) || ACCENTS[0])[0];
+  var accentNow = () => accentName(loadStore().accent);
   function buildSwatches() {
     $("theme-swatches").innerHTML = THEMES.map(
       ([k, name, bg, ink]) => `<button class="swt" type="button" data-th="${k}" aria-pressed="false" style="--sw:${bg};--sw-ink:${ink}"><i aria-hidden="true">Aa</i><span>${name}</span></button>`
@@ -5163,7 +5281,7 @@ It may not work. The signal could be too faint in one person's taps, or you may 
         return;
       }
       if (b.id === "words-down" || b.id === "words-up") {
-        store.fewWords = clamp2(fewWords() + (b.id === "words-up" ? 1 : -1), 3, 12);
+        store.fewWords = clamp2(fewWords() + (b.id === "words-up" ? 1 : -1), FEW_WORDS.min, FEW_WORDS.max);
         saveStore(store);
         paintHl();
         recutIfNeeded();
@@ -5223,8 +5341,8 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     $("parts-fine").setAttribute("aria-pressed", String(st.parts === "fine"));
     $("words-set").hidden = !isThread() || st.parts !== "fine";
     $("words-now").textContent = String(fewWords());
-    $("words-down").disabled = fewWords() <= 3;
-    $("words-up").disabled = fewWords() >= 12;
+    $("words-down").disabled = fewWords() <= FEW_WORDS.min;
+    $("words-up").disabled = fewWords() >= FEW_WORDS.max;
     $("hl-colours").hidden = isThread();
     $("hl-sweep").setAttribute(
       "aria-pressed",
@@ -5337,13 +5455,17 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     if (!el) return;
     const pr = page.getBoundingClientRect();
     const er = el.getBoundingClientRect();
-    let target = page.scrollTop + (er.top - pr.top) - page.clientHeight * 0.26;
-    if (isThread()) {
-      const h = page.clientHeight, top = er.top - pr.top;
-      const bottom = (TH.group.length ? TH.group[TH.group.length - 1].getBoundingClientRect().bottom : er.bottom) - pr.top;
-      if (top >= h * 0.1 && top <= h * 0.52 && bottom <= h * 0.86) return;
-      target = page.scrollTop + top - h * 0.3;
-    }
+    const thread = isThread();
+    const target = scrollTarget({
+      thread,
+      scrollTop: page.scrollTop,
+      top: er.top - pr.top,
+      bottom: thread ? (TH.group.length ? TH.group[TH.group.length - 1].getBoundingClientRect().bottom : er.bottom) - pr.top : 0,
+      height: page.clientHeight,
+      lead: 0.26
+      // outside the thread the sentence goes a quarter down (the article reader: 0.28)
+    });
+    if (target === null) return;
     const topPos = app.S.cur === 0 && (app.S.onTitle || !app.S.title) ? 0 : Math.max(0, target);
     if (typeof page.scrollTo === "function") page.scrollTo({ top: topPos, behavior: reduceMotion() ? "auto" : "smooth" });
     else page.scrollTop = topPos;
@@ -6483,6 +6605,27 @@ It may not work. The signal could be too faint in one person's taps, or you may 
     }
   }
 
+  // src/reader/session.js
+  function wordsBefore(steps, i) {
+    let w = 0;
+    for (let k = 0; k < i; k++) w += steps[k].words;
+    return w;
+  }
+  function stepAtWord(steps, w) {
+    let sum = 0;
+    for (const c of steps) {
+      sum += c.words;
+      if (sum > w) return c.i;
+    }
+    return steps.length - 1;
+  }
+  function samePlaces(before, after, cur, marks) {
+    return {
+      cur: cur < 0 ? -1 : stepAtWord(after, wordsBefore(before, cur)),
+      marks: [...marks].map((i) => stepAtWord(after, wordsBefore(before, i)))
+    };
+  }
+
   // src/app/session.js
   function startSession(text, title, ask, source, note, extra) {
     if (title) text = text.replace(/^\s*#{1,3}[ \t]*([^\n]+)\n/, (m, t) => t.trim() === title.trim() ? "" : m);
@@ -6553,27 +6696,14 @@ It may not work. The signal could be too faint in one person's taps, or you may 
       $("parts-note").hidden = false;
       return false;
     }
-    const startOf = (cs, i) => {
-      let w = 0;
-      for (let k = 0; k < i; k++) w += cs[k].words;
-      return w;
-    };
-    const at = startOf(app.S.chunks, app.S.cur), marked = [...app.S.notes].map((i) => startOf(app.S.chunks, i)), onTitle = !!app.S.onTitle && app.S.cur === 0;
+    const onTitle = !!app.S.onTitle && app.S.cur === 0;
     const parsed = C.parse(app.S.text, cutOptions());
-    const find = (w) => {
-      let sum = 0;
-      for (const c of parsed.chunks) {
-        sum += c.words;
-        if (sum > w) return c.i;
-      }
-      return parsed.chunks.length - 1;
-    };
-    const cur = find(at);
+    const { cur, marks } = samePlaces(app.S.chunks, parsed.chunks, app.S.cur, app.S.notes);
     app.S.chunks = parsed.chunks;
     app.S.blocks = parsed.blocks;
     app.S.cutKey = JSON.stringify(cutOptions());
     app.S.tracker = new C.Tracker(app.S.chunks, app.S.tracker.o);
-    app.S.notes = new Set(marked.map(find));
+    app.S.notes = new Set(marks);
     app.S.rereads = new Array(app.S.chunks.length).fill(0);
     app.S.rephrased = /* @__PURE__ */ new Set();
     app.S.untimed = /* @__PURE__ */ new Set();
