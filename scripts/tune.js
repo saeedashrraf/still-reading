@@ -1,7 +1,7 @@
 'use strict';
 const { runScenario } = require('../test/helpers/sim.js');
 const base = { textKind: 'varied', wpm: 250, sigma: 0.22, offPace: 0.6, readers: 200 };
-const scen = [
+const scenarios = [
   ['varied 0.6', base],
   ['sample 0.6', Object.assign({}, base, { textKind: 'sample' })],
   ['varied 0.85', Object.assign({}, base, { offPace: 0.85 })],
@@ -12,11 +12,11 @@ const scen = [
 const rows = [];
 for (const flagAt of [0.4, 0.5, 0.6, 0.7]) {
   const row = { flagAt };
-  for (const [name, cfg] of scen) {
-    const r = runScenario(name, cfg, { flagAt });
+  for (const [name, cfg] of scenarios) {
+    const result = runScenario(name, cfg, { flagAt });
     row[name] = name.startsWith('never')
-      ? r['false flags /100']
-      : `${r['lapses of 3+ caught']} ff${r['false flags /100']} q${r['questions right']} rw${r['rewind covers lapse']}`;
+      ? result['false flags /100']
+      : `${result['lapses of 3+ caught']} ff${result['false flags /100']} q${result['questions right']} rw${result['rewind covers lapse']}`;
   }
   rows.push(row);
 }

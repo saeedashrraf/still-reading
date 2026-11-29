@@ -3,7 +3,7 @@
 'use strict';
 const path = require('node:path');
 const { chromium } = require('../build/tools.js').playwright();
-const C = require('../test/helpers/core.js');
+const core = require('../test/helpers/core.js');
 const file = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
 const shots = path.join(__dirname, '..', 'shots');
 const ANSWER = `Jet lag happens because the clock inside your body is still set to the place you left.
@@ -61,7 +61,7 @@ I cannot check current medical advice from here, so ask a doctor before using sl
   }));
   console.log(info.words, 'words;', info.hint);
   await page.screenshot({ path: path.join(shots, '31-fit-reader.png') });
-  const rng = C.mulberry32(11);
+  const rng = core.mulberry32(11);
   const gauss = () => Math.sqrt(-2 * Math.log(rng() || 1e-9)) * Math.cos(2 * Math.PI * rng());
   for (let i = 0; i < info.loads.length; i++) {
     await page.evaluate(

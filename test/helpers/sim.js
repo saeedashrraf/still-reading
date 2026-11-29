@@ -1,7 +1,7 @@
 /* Simulated readers. They assume the lab finding holds (lapses are faster and ignore the text).
  * This measures the code against its own assumptions; it is not evidence about real people. */
 'use strict';
-const C = require('./core.js');
+const core = require('./core.js');
 const Sample = require('./sample.js');
 
 function auc(scores, labels) {
@@ -32,8 +32,8 @@ function syntheticText(kind, n, rng) {
   return chunks;
 }
 function runScenario(label, cfg, trackerOpts) {
-  const { textKind, wpm, sigma, offPace, drift = true, readers = 300, n = 60, overhead = C.DEFAULTS.overhead } = cfg;
-  const o = Object.assign({}, C.DEFAULTS, trackerOpts);
+  const { textKind, wpm, sigma, offPace, drift = true, readers = 300, n = 60, overhead = core.DEFAULTS.overhead } = cfg;
+  const o = Object.assign({}, core.DEFAULTS, trackerOpts);
   const allF = [],
     allS = [],
     allL = [];
@@ -48,11 +48,11 @@ function runScenario(label, cfg, trackerOpts) {
     rwCovers = 0,
     rwOver = 0;
   for (let r = 0; r < readers; r++) {
-    const rng = C.mulberry32(1000 + r * 7919);
-    const chunks = textKind === 'sample' ? C.segment(Sample.text) : syntheticText(textKind, n, rng);
+    const rng = core.mulberry32(1000 + r * 7919);
+    const chunks = textKind === 'sample' ? core.segment(Sample.text) : syntheticText(textKind, n, rng);
     const off = drift ? markovOff(chunks.length, rng, 0.05, 0.22, 6) : new Array(chunks.length).fill(false);
-    const { times } = C.simulateTimes(chunks, { wpm, sigma, offPace, off, overhead, seed: 5000 + r });
-    const tr = new C.Tracker(chunks, trackerOpts);
+    const { times } = core.simulateTimes(chunks, { wpm, sigma, offPace, off, overhead, seed: 5000 + r });
+    const tr = new core.Tracker(chunks, trackerOpts);
     const filt = [];
     const flag = [];
     let lastAsk = -99;

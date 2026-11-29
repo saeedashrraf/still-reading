@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('../build/tools.js').playwright();
-const C = require('../test/helpers/core.js');
+const core = require('../test/helpers/core.js');
 const file = 'file://' + path.join(__dirname, '..', 'dist', 'index.html');
 const out = path.join(__dirname, '..', 'demo', 'frames');
 const probe = process.argv[2] === 'probe';
@@ -235,9 +235,9 @@ function platform(arg) {
   const info = await page.evaluate(() =>
     window.__sr.session.chunks.map((c) => ({ load: c.load, text: c.text.slice(0, 26), kind: c.kind })),
   );
-  const med = C.median(info.map((c) => c.load));
+  const med = core.median(info.map((c) => c.load));
   if (probe) console.log(info.map((c, i) => i + ' ' + c.text).join('\n'));
-  const rng = C.mulberry32(11);
+  const rng = core.mulberry32(11);
   const gauss = () => Math.sqrt(-2 * Math.log(rng() || 1e-9)) * Math.cos(2 * Math.PI * rng());
   const normal = (i) => 350 + 1000 * Math.exp(mu + Math.log(info[i].load) + 0.14 * gauss());
   const rushed = () => 350 + 1000 * Math.exp(mu + Math.log(med) + Math.log(0.5) + 0.15 * gauss());

@@ -2,7 +2,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const { test } = require('../helpers/core-test.js');
-const C = require('../helpers/core.js');
+const core = require('../helpers/core.js');
 const Sample = require('../helpers/sample.js');
 
 module.exports = () => {
@@ -11,19 +11,19 @@ module.exports = () => {
   test('paragraphs: blank lines split, hard wraps join', () => {
     const t =
       'This is a line that was wrapped by an old mail client at about\nseventy characters and so continues on the next line here.\n\nSecond paragraph.';
-    const p = C.splitParagraphs(t);
+    const p = core.splitParagraphs(t);
     assert.equal(p.length, 2);
     assert.ok(p[0].startsWith('This is a line') && p[0].endsWith('line here.'));
     assert.equal(p[1], 'Second paragraph.');
   });
 
   test('paragraphs: single newlines between full sentences stay separate', () => {
-    const p = C.splitParagraphs('First paragraph ends here.\nSecond paragraph ends here.');
+    const p = core.splitParagraphs('First paragraph ends here.\nSecond paragraph ends here.');
     assert.deepEqual(p, ['First paragraph ends here.', 'Second paragraph ends here.']);
   });
 
   test('sentences: abbreviations, initials, decimals and quotes', () => {
-    const s = C.splitSentences(
+    const s = core.splitSentences(
       'Dr. Smith paid 3.5 million to J. K. Rowling in the U.S. last year. "Did it work?" she asked. It did, e.g. on Monday! Yes.',
     );
     assert.deepEqual(s, [
@@ -37,7 +37,7 @@ module.exports = () => {
   test('segment: short sentences merge, long ones split at a semicolon', () => {
     const long =
       'The first half of this sentence goes on for quite a while with many words in it so that the total passes the limit easily and then some; the second half likewise keeps going and going with plenty of extra words to make sure that we exceed the threshold comfortably.';
-    const ch = C.segment('No. Wait a moment before you go there again tomorrow. ' + long, {
+    const ch = core.segment('No. Wait a moment before you go there again tomorrow. ' + long, {
       minWords: 6,
       maxWords: 45,
     });
@@ -52,8 +52,8 @@ module.exports = () => {
   });
 
   test('measure: load is about one per average word and grows with long words', () => {
-    const a = C.measure('The cat sat on the mat with a hat.');
-    const b = C.measure('Psychologists characterise comprehension differently.');
+    const a = core.measure('The cat sat on the mat with a hat.');
+    const b = core.measure('Psychologists characterise comprehension differently.');
     assert.equal(a.words, 9);
     assert.equal(b.words, 4);
     assert.ok(Math.abs(a.load / a.words - 0.9) < 0.15, 'short words cost a bit under 1 each: ' + a.load / a.words);
@@ -61,7 +61,7 @@ module.exports = () => {
   });
 
   test('sample text: segments into a sensible number of steps', () => {
-    const ch = C.segment(Sample.text);
+    const ch = core.segment(Sample.text);
     const words = ch.reduce((s, c) => s + c.words, 0);
     console.log(
       `        sample: ${ch.length} steps, ${words} words, load ${Math.min(...ch.map((c) => c.load)).toFixed(1)}–${Math.max(...ch.map((c) => c.load)).toFixed(1)}`,
@@ -89,7 +89,7 @@ module.exports = () => {
       '',
       '- One loose bullet here.',
     ].join('\n');
-    const { blocks, chunks } = C.parse(md);
+    const { blocks, chunks } = core.parse(md);
     assert.deepEqual(
       blocks.map((b) => b.type),
       ['h', 'p', 'li', 'li', 'code', 'li'],
@@ -110,7 +110,7 @@ module.exports = () => {
   });
 
   test('sentences: emphasis marks around a full stop do not hide the boundary', () => {
-    assert.deepEqual(C.splitSentences('**First point.** Second point follows. *Third.* Done.'), [
+    assert.deepEqual(core.splitSentences('**First point.** Second point follows. *Third.* Done.'), [
       '**First point.**',
       'Second point follows.',
       '*Third.*',
