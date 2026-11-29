@@ -6,7 +6,7 @@
  * Nothing is built with innerHTML, so text from a post can never run as markup. */
 // The whole bundle runs in strict mode, as the single closure did.
 'use strict';
-import C from '../core/index.js';
+import core from '../core/index.js';
 import { site } from './sites.js';
 import { loadSaved, save, saved } from './storage.js';
 import {
@@ -151,7 +151,7 @@ function start() {
 }
 
 // Start-up: once, and only on a site the reader knows.
-if (C && site && !window.__srFeedLoaded) {
+if (core && site && !window.__srFeedLoaded) {
   window.__srFeedLoaded = true;
   buildView();
   start();

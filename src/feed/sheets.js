@@ -1,6 +1,6 @@
 /* Sheets: the card that slides up from the bottom, the "Still reading?" question,
  * the end-of-visit summary and moving to a post. */
-import C from '../core/index.js';
+import core from '../core/index.js';
 import { el, scroller, sheetEl } from './view.js';
 import { setShowing } from './harvest.js';
 import { tick } from './track.js';
@@ -89,7 +89,7 @@ function openStop() {
   const secs = (now() - feed.started) / 1000;
   openSheet(
     'This visit',
-    `${C.fmtClock(secs)} here. ${judged.length} posts went by, and ${read} of them stayed on screen long enough to be read. Closing the tab is up to you.`,
+    `${core.fmtClock(secs)} here. ${judged.length} posts went by, and ${read} of them stayed on screen long enough to be read. Closing the tab is up to you.`,
     [
       { id: 'resume', label: 'Keep reading', run: closeSheet },
       {

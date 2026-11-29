@@ -1,5 +1,5 @@
 /* The full text of a post the site has cut short: open it on the site, read the rest, come back. */
-import C from '../core/index.js';
+import core from '../core/index.js';
 import { A } from './sites.js';
 import { MU, OVERHEAD, renderText, stepTo } from './posts.js';
 import { closeMini, showAlt } from './rework.js';
@@ -22,7 +22,7 @@ function setText(p, text) {
   p.alts = {};
   if (feed.mini && feed.mini.p === p) closeMini();
   showAlt(p, null);
-  const m = C.measure(text);
+  const m = core.measure(text);
   p.words = m.words;
   p.expected = OVERHEAD + Math.exp(MU) * m.load;
   renderText(p);

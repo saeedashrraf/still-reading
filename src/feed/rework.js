@@ -1,6 +1,6 @@
 /* A post summarized, simplified or rewritten by Claude: the small window that shows Claude's version,
  * pasting an answer back from Claude, and swapping it into the post. */
-import C from '../core/index.js';
+import core from '../core/index.js';
 import { saved } from './storage.js';
 import { KINDS, claude, claudeError, setKey } from './claude.js';
 import { el, miniEl } from './view.js';
@@ -63,7 +63,7 @@ export function paintMini(state, text) {
       .filter(Boolean)) {
       const pe = el('p');
       pe.style.margin = '0 0 .5em';
-      for (const sent of C.splitSentences(par)) {
+      for (const sent of core.splitSentences(par)) {
         const sp = el('span', 's', sent);
         const k = feed.mini.steps.length;
         sp.addEventListener('click', () => miniStep(k, 'next'));

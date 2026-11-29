@@ -1,5 +1,5 @@
 /* Kept posts: keeping a post, the list of kept posts and downloading them as notes. */
-import C from '../core/index.js';
+import core from '../core/index.js';
 import { A } from './sites.js';
 import { save, saved } from './storage.js';
 import { el, shadow } from './view.js';
@@ -65,7 +65,7 @@ export function openKept() {
         run: () => {
           const a = el('a');
           a.href = URL.createObjectURL(new Blob([keptMarkdown()], { type: 'text/markdown' }));
-          a.download = 'kept-posts-' + C.dayStamp(new Date()) + '.md';
+          a.download = 'kept-posts-' + core.dayStamp(new Date()) + '.md';
           shadow.appendChild(a);
           a.click();
           a.remove();
