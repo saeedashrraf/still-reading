@@ -1,5 +1,6 @@
-/* A reading session: starting one on a text, moving to the next or previous sentence, jumping, marking, the
- * timing of each sentence, and cutting the text again when the step size changes.
+/* The reading session: starting one on a text, moving to the next or previous chunk, jumping, marking, the
+ * timing of each chunk, and cutting the text again when the chunk size changes. The session lives in
+ * app.session (its shape is the ReadingSession typedef in state.js).
  * Used by the start page, the reader's buttons and keys, swiping, Help, the voice and the PDF reader. */
 import { app } from './state.js';
 import { $, core, DEFAULTS, clamp, clock, plural } from './util.js';
@@ -22,14 +23,24 @@ const MIN_PASTED_CHUNKS = 12;
 // many chunks (instead of the core's longer warm-up)
 const KNOWN_PACE_WEIGHT = 3;
 const KNOWN_PACE_WARMUP = 3;
-// chunks between one question and the next at the start; probes.js doubles it after a wrong suspicion
+// chunks a suspicion waits after the question an earlier suspicion raised; probes.js doubles it after a wrong one
 const FIRST_COOLDOWN = 6;
-// the first question at random moments comes this many chunks after the warm-up, plus up to CONTROL_SPREAD more
+// the first question at a random moment comes this many chunks after the warm-up, plus 0 to CONTROL_SPREAD - 1 more
 const CONTROL_AFTER_WARMUP = 2;
 const CONTROL_SPREAD = 6;
 
-// source: 'sample' | 'paste' | 'ask'
-// extra: { full, before } when this text is Claude's shortened version of `full`
+/**
+ * Start reading a text: cut it into chunks, set up the tracker (with the reader's stored pace, if any), draw it
+ * and show the reader.
+ * @param {string} text the text, in Markdown
+ * @param {string} title its title, or ''
+ * @param {boolean} ask whether to ask questions about attention
+ * @param {'sample'|'paste'|'ask'|'chat'|'paper'} source where it came from
+ * @param {string} [note] a line shown under the title
+ * @param {{ full: string, before: number }} [extra] when this text is Claude's shortened version of `full`, which
+ *   had `before` sentences
+ * @returns {{ ok: true } | { error: number }} error: the number of chunks, when there are too few to read
+ */
 export function startSession(text, title, ask, source, note, extra) {
   // an answer that opens with its own title as a heading would show the title twice
   if (title) text = text.replace(/^\s*#{1,3}[ \t]*([^\n]+)\n/, (m, t) => (t.trim() === title.trim() ? '' : m));
@@ -96,9 +107,12 @@ export function startSession(text, title, ask, source, note, extra) {
   setCurrent(0);
   return { ok: true };
 }
-/** A change of step size (or of layout, which also sets it) takes effect at once: the text is cut again and you stay at
- *  the same words. Sentences already passed are not timed again, so their dots are plain grey from here.
- *  While a voice is reading, or a sheet is open, it waits for the next text. Returns whether it re-cut. */
+/**
+ * Make a change of chunk size (or of layout, which also sets it) take effect at once: the text is cut again and
+ * the reader stays at the same words. Chunks already passed are not timed again, so their dots are plain grey
+ * from here. While a voice is reading, or a sheet is open, the change waits for the next text.
+ * @returns {boolean} whether the text was cut again
+ */
 export function recutIfNeeded() {
   if (!app.session || app.session.done || app.session.cutKey === JSON.stringify(cutOptions())) return false;
   if (app.session.sheet || VOICE.on) {
@@ -132,6 +146,11 @@ export function recutIfNeeded() {
   $('aa').setAttribute('aria-expanded', 'true'); // renderText closes the panels; this one is in use
   return true;
 }
+/**
+ * Move the reader to chunk i: mark it as current, repaint the highlight, the thread and the progress bar, scroll
+ * it into view and start timing it.
+ * @param {number} i the chunk's number (0 also stands for the title while app.session.onTitle is set)
+ */
 export function setCurrent(i) {
   const n = app.session.chunks.length;
   app.session.cur = i;
@@ -169,7 +188,10 @@ export function setCurrent(i) {
   app.session.enter = clock();
 }
 
-// Mark or unmark a sentence for the notes.
+/**
+ * Mark a chunk for the notes, or unmark it.
+ * @param {number} j the chunk's number
+ */
 export function toggleNote(j) {
   if (!app.session || app.session.done || app.session.sheet || j < 0 || j >= app.session.chunks.length) return;
   if (app.session.notes.has(j)) {
@@ -185,6 +207,7 @@ export function toggleNote(j) {
   $('noted-chip').textContent = `${k} ${plural(k, 'note', 'notes')}`;
 }
 
+/** Next: time the chunk just read, then ask a question, finish, or move on, whichever is due. */
 export function onNext() {
   if (!app.session || app.session.done || app.session.sheet) return;
   if (app.session.onTitle) {
@@ -230,6 +253,7 @@ export function onNext() {
   if (VOICE.on) speakFrom(app.session.cur);
 }
 
+/** Back: to the chunk before, or from the first chunk to the title. */
 export function onBack() {
   if (!app.session || app.session.done || app.session.sheet) return;
   if (app.session.cur === 0 && app.session.title && !app.session.onTitle) {
@@ -246,7 +270,10 @@ export function onBack() {
   if (VOICE.on) speakFrom(app.session.cur);
 }
 
-// Tap a sentence to go there. Sentences jumped over get no time and carry no evidence.
+/**
+ * Go to a chunk the reader tapped. Chunks jumped over get no time and carry no evidence about attention.
+ * @param {number} j the chunk's number
+ */
 export function jumpTo(j) {
   if (!app.session || app.session.done || app.session.sheet || j < 0 || j >= app.session.chunks.length) return;
   if (app.session.onTitle && j === app.session.cur) {

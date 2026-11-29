@@ -1,5 +1,6 @@
-/* The highlight: the sentence you are on in a new colour each step, and the sweep laid down a word at a time
- * at reading pace or following the voice. Used by the session, the voice and the settings panel. */
+/* The highlight: the current chunk in a new colour each step, and the sweep laid down a word at a time at
+ * reading pace or following the voice. The sweep wraps each word of the chunk in a span.w and puts the chunk's
+ * markup back when the reader moves on. Both are settings. Used by the session, the voice and the settings panel. */
 import { app } from './state.js';
 import { $, reduceMotion } from './util.js';
 import { loadStore } from './store.js';
@@ -7,7 +8,6 @@ import { VOICE, rateNow } from './voice.js';
 import { hlSpeedFrom, saidWords, sweepTimings, voiceMsPerWord } from '../reader/highlight.js';
 import { measuredWpm } from '../reader/thread.js';
 
-/* the highlight: laid down a word at a time at reading pace, and in a new colour each step. Both are settings. */
 // one hue per step, as RGB triples; pink and strong blue are left out because they mean other things here
 const HUES = ['255, 225, 77', '155, 232, 180', '154, 212, 255', '255, 192, 138', '214, 184, 255'];
 // words per minute assumed until the tracker has measured the reader's own pace
@@ -15,9 +15,18 @@ const FALLBACK_WPM = 230;
 let sweepHTML = '',
   hueAt = -1,
   hueFor = '';
+/**
+ * The sweep's speed setting, as a share of reading pace.
+ * @returns {number} from 0.3 to 1.5
+ */
 export const hlSpeed = () => hlSpeedFrom(loadStore().hlSpeed);
 const paceMs = () => (VOICE.on ? voiceMsPerWord(rateNow()) : 60000 / measuredWpm(app.session.tracker, FALLBACK_WPM));
 
+/**
+ * Highlight chunk i (or the title) and start the sweep over it when one is on.
+ * @param {number} i the current chunk
+ * @param {boolean} onTitle the reader is on the title
+ */
 export function paintSweep(i, onTitle) {
   const store = loadStore();
   const key = app.session.title + '|' + i + '|' + onTitle;
@@ -80,7 +89,10 @@ export function paintSweep(i, onTitle) {
   });
   chunk.classList.add('sweep');
 }
-/** The voice has reached this share of the sentence: fill the words up to there. */
+/**
+ * Fill the words the voice has said so far.
+ * @param {number} share how much of the chunk's text has been said, from 0 to 1
+ */
 export function markSaid(share) {
   if (!app.sweepEl || !app.sweepEl.classList.contains('voiced')) return;
   const ws = [...app.sweepEl.querySelectorAll('.w')];

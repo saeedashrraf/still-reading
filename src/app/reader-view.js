@@ -1,5 +1,6 @@
-/* The reader's page: the text drawn as headings, paragraphs and sentences, where you are among the headings
- * (top bar and Contents), and scrolling the sentence you are on into view.
+/* The reader's page: the text drawn as headings, paragraphs and chunks, where the reader is among the headings
+ * (top bar and Contents), and scrolling the current chunk into view. Every chunk is a .chunk element with its
+ * number in data-i; app.chunkEls holds them in order, and the highlight, thread and voice all work on those.
  * Used by the session, the settings panel, the thread layout and swiping. */
 import { app } from './state.js';
 import { $, core, esc, inlineHTML, plural, reduceMotion } from './util.js';
@@ -10,6 +11,7 @@ import { TH, cardEl, isThread, paintThread, timeLeft } from './thread.js';
 import { scrollTarget } from '../reader/thread.js';
 import { closePanels, paintHl, togglePanel } from './settings-panel.js';
 
+/** The scrolling element the text sits in. */
 export const page = $('page');
 
 const SOURCE_NAME = {
@@ -27,9 +29,14 @@ const OPENING_MIN_CHARS = 170;
 // outside the thread the current chunk is scrolled to this share of the page's height from the top
 // (the article reader uses 0.28)
 const SCROLL_LEAD = 0.26;
-// Sentence text as markup, with the gap an equation left shown as a small tag.
+// chunk text as markup, with the gap an equation left shown as a small tag
 const sentHTML = (t) => inlineHTML(t).replace(/\[equation\]/g, '<span class="eq">equation</span>');
 
+/**
+ * Draw the session's text: the title, the headings, the paragraphs as chunks, and the Contents list.
+ * Closes the panels and scrolls to the top.
+ * @param {'thread'|'flowing'|'stacked'} layout
+ */
 export function renderText(layout) {
   let h =
     '<header class="head">' +
@@ -43,7 +50,7 @@ export function renderText(layout) {
   const majors = app.session.blocks.filter((x) => x.type === 'h' && (x.level || 2) < 3).length;
   let major = 0;
   let paraNo = 0;
-  app.session.where = []; // per sentence: [paragraph number, place in the paragraph, sentences in the paragraph]
+  app.session.where = []; // per chunk: [paragraph number, place in the paragraph, chunks in the paragraph]
   app.session.wordsFrom = null;
   app.session.blocks.forEach((b, bi) => {
     if (b.type === 'h') {
@@ -111,7 +118,11 @@ export function renderText(layout) {
   applyLayout(layout);
   page.scrollTop = 0;
 }
-// Where you are among the headings: shown in the top bar and in Contents.
+/**
+ * Show where the reader is among the headings, in the top bar and in Contents (in the thread the top bar shows
+ * the time left instead).
+ * @param {number} i the current chunk
+ */
 export function paintWhere(i) {
   let here = -1;
   app.toc.forEach((e, k) => {
@@ -141,6 +152,7 @@ export function paintWhere(i) {
     });
 }
 
+/** Scroll the current chunk (in the thread, the card) into view, unless it already is where it should be. */
 export function scrollToCurrent() {
   const current = isThread() ? cardEl() : app.chunkEls[app.session.cur];
   if (!current) return;
@@ -164,7 +176,7 @@ export function scrollToCurrent() {
   if (typeof page.scrollTo === 'function') page.scrollTo({ top: topPos, behavior: reduceMotion() ? 'auto' : 'smooth' });
   else page.scrollTop = topPos;
 }
-/** After a setting changes how the text is drawn: repaint where you are in the layout now showing. */
+/** Repaint where the reader is, after a setting has changed how the text is drawn. */
 export function repaintHere() {
   if (!app.session) return;
   const onTitle = !!app.session.onTitle && app.session.cur === 0;
@@ -175,6 +187,7 @@ export function repaintHere() {
   scrollToCurrent();
 }
 
+/** Make the Contents button and list work; a tap on the text closes the panels. */
 export function initContents() {
   $('toc-btn').addEventListener('click', () => togglePanel('toc-btn', 'toc'));
   $('toc-list').addEventListener('click', (e) => {

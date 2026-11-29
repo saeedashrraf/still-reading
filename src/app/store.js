@@ -6,10 +6,14 @@ import { renderNotes } from './notes.js';
 import { renderInbox } from './chat-bridge.js';
 import { renderProfile } from './profile.js';
 
-/* ---------- memory: this browser, plus the reader's own private space in the page's database when there is one ---------- */
 const KEY = 'still-reading:v1';
-export const MIN_NOTES = 8; // notes needed before Claude is asked what the reader pays attention to
+/** Notes needed before Claude is asked what the reader pays attention to: fewer show no pattern. */
+export const MIN_NOTES = 8;
 
+/**
+ * Read the memory kept in this browser, then, when the page has a database and a signed-in reader, load the
+ * newer of the two copies and listen for answers sent from a chat. The second part runs in the background.
+ */
 export function initStore() {
   try {
     app.mem = JSON.parse(localStorage.getItem(KEY)) || {};
@@ -67,6 +71,10 @@ export function initStore() {
 }
 let remoteBusy = false;
 let remoteDirty = false;
+/**
+ * The memory: settings, pace, notes, history and profile. Change it in place, then call saveStore.
+ * @returns {object}
+ */
 export const loadStore = () => app.mem;
 function saveLocal() {
   try {
@@ -80,7 +88,7 @@ async function pushRemote() {
   if (remoteBusy) {
     remoteDirty = true;
     return;
-  } // one write at a time; the latest state goes out next
+  } // one write at a time: the latest state goes out when this one is done
   remoteBusy = true;
   try {
     const copy = JSON.parse(JSON.stringify(app.mem));
@@ -102,15 +110,21 @@ async function pushRemote() {
     pushRemote();
   }
 }
+/** Keep the memory: stamp it with the time, write it to this browser, and send it to the database if there is one. */
 export function saveStore() {
   app.mem.rev = Date.now();
   saveLocal();
   pushRemote();
 }
+/**
+ * The sentence telling the reader where their notes and profile are kept.
+ * @returns {string}
+ */
 export const storageLine = () =>
   app.syncState === 'account'
     ? 'Your notes and profile are kept with your account for this page.'
     : 'Your notes and profile are kept in this browser only.';
+// redraw what shows the memory, after it has come from the database or the database was lost
 function onStoreChanged() {
   if (app.current === 'home') {
     renderProfile();

@@ -1,7 +1,7 @@
-/* Still Reading? — page behaviour. Sentences about a reading session are fixed templates filled with recorded or modelled values.
- * This file is the Claude version's start-up: it starts each part in the order the page always has (memory, voices,
- * swiping, the Aa panel, Claude, the chat bridge, results, PDFs), wires the page's buttons and keys, draws the
- * start page and sets the test hook window.__sr. The build bundles the app from this file. */
+/* Still Reading?, the Claude version: start-up. It starts each part in the order the page always has (memory,
+ * voices, swiping, the Aa panel, Claude, the chat bridge, results, PDFs), wires the page's buttons and keys, draws
+ * the start page and sets the test hook window.__sr. The build bundles the page from this file.
+ * Every sentence the page says about a session is a fixed template filled with recorded or modelled values. */
 'use strict';
 import { app } from './state.js';
 import { $, Sample, plural } from './util.js';
@@ -34,7 +34,7 @@ initAskClaude();
 initChatBridge();
 initResults();
 
-/* ---------- wiring ---------- */
+// the "I have ..." choices beside each question to Claude: how long the answer may take to read
 document.addEventListener('click', (e) => {
   const b = e.target.closest ? e.target.closest('.time-row .seg') : null;
   if (!b) return;
@@ -139,6 +139,7 @@ renderProfile();
 renderInbox();
 buildSwatches();
 applyTheme();
+// read by the browser tests
 window.__sr = {
   get session() {
     return app.session;

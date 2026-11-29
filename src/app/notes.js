@@ -6,13 +6,22 @@ import { loadStore, saveStore, storageLine } from './store.js';
 import { claudeError, sampleFn } from './help/ask-claude.js';
 import { pushLast } from './chat-bridge.js';
 
-/* ---------- notes: what you marked, as notes you can keep ---------- */
 let notesBusy = false;
 
+/**
+ * Show a short message in an element, if it is on the page.
+ * @param {string} id the element's id
+ * @param {string} text
+ */
 export function say(id, text) {
   const el = $(id);
   if (el) el.textContent = text;
 }
+/**
+ * Copy text to the clipboard and say whether it worked.
+ * @param {string} text
+ * @param {string} msgId the id of the element that shows the outcome
+ */
 export function copyText(text, msgId) {
   const fail = () => say(msgId, 'Copying is blocked here. Select the text and copy it by hand.');
   try {
@@ -22,6 +31,12 @@ export function copyText(text, msgId) {
     fail();
   }
 }
+/**
+ * Save text as a file through the page's downloads, when it has them, and say whether it worked.
+ * @param {string} filename
+ * @param {string} data the file's contents
+ * @param {string} msgId the id of the element that shows the outcome
+ */
 export function saveFile(filename, data, msgId) {
   if (!app.downloads) return;
   app.downloads.save({ filename, data }).then(
@@ -38,6 +53,7 @@ export function saveFile(filename, data, msgId) {
   );
 }
 
+/** Draw the notes on the results screen, with the buttons to have Claude write them, copy them or save them. */
 export function renderNotes() {
   const { notes, title, stamp } = app.resultData;
   const box = $('res-notes');
@@ -65,7 +81,10 @@ export function renderNotes() {
   );
 }
 
-// One call: every marked sentence becomes a note that stands on its own.
+/**
+ * Ask Claude, in one call, to turn every marked sentence into a note that makes sense on its own, and keep them.
+ * @returns {Promise<void>}
+ */
 export async function writeNotes() {
   if (notesBusy || !app.resultData || !app.resultData.notes.length) return;
   const mine = app.resultData;

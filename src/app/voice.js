@@ -1,6 +1,7 @@
-/* Reading aloud, with Claude's voice or the device's own: the Listen button, the voice and speed choices,
- * and speaking from a sentence on while the highlight follows. Sentences listened to are not timed.
- * Used by the session, the views, the questions and the settings panel; its inits are called by main.js. */
+/* Reading aloud, with Claude's voice (not offered in the mobile apps or Safari) or the device's own: the Listen
+ * button, the voice and speed choices, and speaking from a chunk on while the highlight follows. Chunks listened
+ * to are not timed: listening says nothing about reading pace.
+ * Used by the session, the views, the probe and the settings panel; its inits are called by main.js. */
 import { app } from './state.js';
 import { $, clamp, clock, esc } from './util.js';
 import { loadStore, saveStore } from './store.js';
@@ -10,11 +11,11 @@ import { closePanels } from './settings-panel.js';
 import { finish } from './results/finish.js';
 import { spokenShare } from '../reader/voice.js';
 
-/* ---------- reading aloud ----------
- * Two voices, whichever this view offers: Claude's (not offered in the mobile apps or Safari) and the device's own.
- * The highlight follows the voice. Sentences you listen to are not timed: listening says nothing about reading pace. */
+/** The voice's state: Claude's voice if offered (tts), whether it is reading (on), and a token that changes
+ *  whenever reading stops or starts again, so callbacks from an earlier start do nothing. */
 export const VOICE = { tts: null, on: false, token: 0, lined: false };
 const CLAUDE_VOICES = ['buttery', 'airy', 'glassy', 'rounded'];
+/** The slowest and fastest voice speeds offered, as a rate (1 is the voice's usual speed). */
 export const RATE_MIN = 0.7;
 export const RATE_MAX = 1.5;
 // characters sent to Claude's voice in one line; longer text is cut there
@@ -43,6 +44,7 @@ const speakable = (t) =>
     .replace(/[*_`#|]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+/** @returns {number} the voice speed chosen, as a rate */
 export const rateNow = () => {
   const rate = Number(loadStore().rate);
   return Number.isFinite(rate) ? clamp(rate, RATE_MIN, RATE_MAX) : 1;
@@ -54,6 +56,7 @@ function voiceNow() {
   if (v.startsWith('d:') && synthOf()) return v;
   return VOICE.tts ? 'c:' + CLAUDE_VOICES[0] : synthOf() ? 'd:' : '';
 }
+/** Show or hide the Listen button and the voice choices for what this view offers, and fill in the voices. */
 export function paintListen() {
   const any = !!(VOICE.tts || synthOf());
   $('listen').hidden = !any;
@@ -80,14 +83,14 @@ export function paintListen() {
   $('rate-down').disabled = rateNow() <= RATE_MIN;
   $('rate-up').disabled = rateNow() >= RATE_MAX;
 }
-// Everything before sentence k has been heard; the highlight moves to k.
+// Everything before chunk k has been heard; the highlight moves to k.
 function heardUpTo(k) {
   for (let j = app.session.maxSeen + 1; j < k; j++) app.session.tracker.record(j, 0, 'aside');
   app.session.maxSeen = Math.max(app.session.maxSeen, k - 1);
   if (k !== app.session.cur) setCurrent(k);
 }
 function listenEnd() {
-  // the voice has read the last sentence
+  // the voice has read the last chunk
   const last = app.session.chunks.length - 1;
   heardUpTo(last);
   if (app.session.maxSeen < last) {
@@ -97,34 +100,38 @@ function listenEnd() {
   listenStop();
   finish();
 }
+/**
+ * Stop reading aloud. Timing starts again from now.
+ * @param {string} [note] a message for the top bar, such as why the voice stopped
+ */
 export function listenStop(note) {
   const was = VOICE.on;
   VOICE.on = false;
   VOICE.token++;
   try {
     if (VOICE.tts) VOICE.tts.stop();
-  } catch (e) {
-    /* nothing was playing */
-  }
+  } catch (e) {} // nothing was playing
   try {
     const synth = synthOf();
     if (synth) synth.cancel();
-  } catch (e) {
-    /* nothing was playing */
-  }
+  } catch (e) {} // nothing was playing
   paintListen();
   if (app.session && was) app.session.enter = clock();
   if (note && app.session && !app.session.sheet) {
     $('where-sec').textContent = note;
   }
 }
-// What is said before sentence i: the title at the very start, and a heading when a section begins there.
+// What is said before chunk i: the title at the very start, and a heading when a section begins there.
 function spokenBefore(i) {
   const out = [];
   if (app.session.onTitle && i === 0 && app.session.title) out.push(app.session.title);
   for (const e of app.toc) if (e.first === i && !(out.length && e.text === app.session.title)) out.push(e.text);
   return out.map(speakable).filter(Boolean);
 }
+/**
+ * Read aloud from chunk i on: Claude's voice a paragraph at a time, the device's voice a chunk at a time.
+ * @param {number} i the chunk to start at; code and tables are skipped
+ */
 export function speakFrom(i) {
   if (!app.session || app.session.done) return;
   const my = ++VOICE.token;
@@ -142,7 +149,7 @@ export function speakFrom(i) {
   } // whether a voice reports its words is learned per voice
   if (which.startsWith('c:') && VOICE.tts) {
     VOICE.words = false;
-    // Claude's voice: a paragraph at a time, one line per sentence, so the highlight can follow
+    // Claude's voice: a paragraph at a time, one line per chunk, so the highlight can follow
     const idx = [];
     const chunks = app.session.chunks;
     for (let k = i; k < n && chunks[k].para === chunks[i].para && chunks[k].kind !== 'block'; k++) idx.push(k);
@@ -156,16 +163,12 @@ export function speakFrom(i) {
             heardUpTo(Number(ev.id));
           }
         });
-      } catch (e) {
-        /* the highlight then moves a paragraph at a time */
-      }
+      } catch (e) {} // the highlight then moves a paragraph at a time
     }
     try {
       const synth = synthOf();
       if (synth) synth.cancel();
-    } catch (e) {
-      /* the device voice was not speaking */
-    }
+    } catch (e) {} // the device voice was not speaking
     const lines = lead
       .map((t, k) => ({ text: t.slice(0, MAX_LINE_CHARS), id: 'lead' + k, voice: which.slice(2) }))
       .concat(
@@ -247,9 +250,7 @@ export function speakFrom(i) {
   };
   try {
     synth.cancel();
-  } catch (e) {
-    /* nothing was playing */
-  }
+  } catch (e) {} // nothing was playing
   sayNext(0);
 }
 function listenToggle() {
@@ -262,6 +263,7 @@ function listenToggle() {
   speakFrom(app.session.cur);
 }
 
+/** Ask the page for Claude's voice; the Listen button shows once it is known what this view offers. */
 export function initVoice() {
   try {
     if (window.claude && typeof window.claude.use === 'function')
@@ -272,11 +274,10 @@ export function initVoice() {
         },
         () => {},
       );
-  } catch (e) {
-    /* no Claude voice here */
-  }
+  } catch (e) {} // no Claude voice here
 }
 
+/** Make the Listen button and the voice choice work. */
 export function initVoiceControls() {
   $('listen').addEventListener('click', listenToggle);
   $('voice').addEventListener('change', () => {
@@ -287,8 +288,6 @@ export function initVoiceControls() {
   try {
     const synth = synthOf();
     if (synth && 'onvoiceschanged' in synth) synth.onvoiceschanged = () => paintListen();
-  } catch (e) {
-    /* the list stays as it is */
-  }
+  } catch (e) {} // the list stays as it is
   paintListen();
 }

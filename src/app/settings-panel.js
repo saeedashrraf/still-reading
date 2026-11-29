@@ -1,5 +1,6 @@
-/* The Aa panel: its clicks (theme, sound, highlight, aids, step size, voice speed, text size, layout), the
- * state of its buttons, and opening or closing it and the Contents panel.
+/* The Aa panel: its clicks (theme, sound, highlight, aids, chunk size, voice speed, text size, layout), the
+ * state of its buttons, and opening or closing it and the Contents panel. Every click saves the setting and
+ * applies it at once, to the chunk being read.
  * initSettingsPanel is called by main.js; closePanels and togglePanel are used by the reader view and voice. */
 import { app } from './state.js';
 import { $, clamp } from './util.js';
@@ -14,11 +15,13 @@ import { hlSpeed, paintSweep } from './highlight.js';
 import { isThread, placeDot } from './thread.js';
 import { RATE_MAX, RATE_MIN, VOICE, paintListen, rateNow, speakFrom } from './voice.js';
 
-// the highlight speed's range (the same as reader/highlight.js accepts) and the voice speed's step, both per tap
+// the highlight speed's range (the same as reader/highlight.js accepts), and the step one tap changes the
+// highlight speed or the voice speed by
 const HL_SPEED_MIN = 0.3;
 const HL_SPEED_MAX = 1.5;
 const SPEED_STEP = 0.1;
 
+/** Close the Aa and Contents panels. */
 export function closePanels() {
   for (const [btn, id] of [
     ['aa', 'settings'],
@@ -28,6 +31,11 @@ export function closePanels() {
     $(btn).setAttribute('aria-expanded', 'false');
   }
 }
+/**
+ * Open a panel, closing the other, or close it if it is open.
+ * @param {string} btn the id of the button that opens it
+ * @param {string} id the panel's id
+ */
 export function togglePanel(btn, id) {
   const open = $(id).hidden;
   closePanels();
@@ -37,6 +45,7 @@ export function togglePanel(btn, id) {
   }
 }
 
+/** Make the Aa button and every choice in its panel work. */
 export function initSettingsPanel() {
   $('settings').addEventListener('click', (e) => {
     const swatch = e.target.closest('.swt');
@@ -130,6 +139,7 @@ const paintSound = () => {
   $('sound-toggle').setAttribute('aria-pressed', String(soundOn()));
   $('sound-toggle').textContent = soundOn() ? 'Sound on' : 'Sound off';
 };
+/** Show the state of the chunk size, highlight and aid buttons, and which of them apply to the layout showing. */
 export const paintHl = () => {
   const store = loadStore();
   $('parts-set').hidden = !isThread();

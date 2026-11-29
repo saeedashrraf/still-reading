@@ -1,5 +1,5 @@
-/* Swiping and the wheel: any swipe or wheel gesture moves exactly one sentence; a tap marks or jumps.
- * initSwipe is called by main.js. */
+/* Swiping and the wheel: any swipe or wheel gesture moves exactly one chunk, however far or long it runs; a tap
+ * marks a chunk or jumps to it. The page never scrolls freely while reading. initSwipe is called by main.js. */
 import { app } from './state.js';
 import { jumpTo, onBack, onNext, toggleNote } from './session.js';
 import { page, scrollToCurrent } from './reader-view.js';
@@ -20,6 +20,7 @@ let wheelAcc = 0;
 let wheelLock = false;
 let wheelTimer = 0;
 
+/** Listen for pointer, touch and wheel gestures on the page. */
 export function initSwipe() {
   page.addEventListener('pointerdown', (e) => {
     if (!app.session || app.session.done || app.session.sheet) return;
@@ -44,7 +45,8 @@ export function initSwipe() {
   });
   page.addEventListener('pointerup', (e) => endDrag(e, false));
   page.addEventListener('pointercancel', (e) => endDrag(e, true));
-  // Claim the drag, so the browser starts no scroll or fling of its own. A fling left running would swallow the next tap.
+  // Claim the drag, so the browser starts no scroll or fling of its own. A fling left running would swallow the
+  // next tap.
   page.addEventListener(
     'touchmove',
     (e) => {
@@ -75,6 +77,7 @@ export function initSwipe() {
     { passive: false },
   );
 }
+// a drag or tap has ended: move, mark, jump, or put the page back where it was
 function endDrag(e, cancelled) {
   if (!drag || e.pointerId !== drag.id) return;
   const start = drag;
@@ -89,7 +92,7 @@ function endDrag(e, cancelled) {
     return scrollToCurrent();
   }
   if (!start.moved) {
-    // a tap: mark the sentence you are on or one you have read; a sentence further down is a jump
+    // a tap: mark the chunk you are on or one you have read; a chunk further down is a jump
     const chunk = start.target && start.target.closest ? start.target.closest('.chunk') : null;
     if (!chunk) return;
     const j = Number(chunk.dataset.i);

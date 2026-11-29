@@ -11,6 +11,7 @@ const devicePrefersDark = () => !!(window.matchMedia && window.matchMedia('(pref
 /** The theme in use: the one chosen, or Paper or Graphite after the device's light or dark setting. */
 const themeNow = () => (chosenTheme() || [devicePrefersDark() ? 'graphite' : 'paper'])[0];
 const accentNow = () => accentName(loadStore().accent);
+/** Fill the Aa panel with one button per theme and per accent. */
 export function buildSwatches() {
   $('theme-swatches').innerHTML = THEMES.map(
     ([k, name, bg, ink]) =>
@@ -21,6 +22,7 @@ export function buildSwatches() {
       `<button class="swt c" type="button" data-acc="${k}" aria-pressed="false" style="--sw:${c}"><i aria-hidden="true"></i><span>${name}</span></button>`,
   ).join('');
 }
+/** Put the chosen theme and accent on the page, and mark their buttons as pressed. */
 export function applyTheme() {
   const root = document.documentElement,
     t = chosenTheme();

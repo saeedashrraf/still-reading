@@ -5,7 +5,6 @@ import { $, core, DEFAULTS, esc } from './util.js';
 import { loadStore, saveStore } from './store.js';
 import { startSession } from './session.js';
 
-/* ---------- the bridge to a chat with Claude: answers come in, the last reading goes out ---------- */
 // characters of each sentence sent to the chat: enough to recognise it
 const SENTENCE_CHARS = 300;
 // rushed sentences sent at most
@@ -13,6 +12,7 @@ const MAX_RUSHED = 12;
 // inbox items remembered as read
 const MAX_READ_IDS = 40;
 
+/** Draw the inbox on the start page: the answers sent from a chat, when the reader's account is in use. */
 export function renderInbox() {
   const box = $('inbox');
   if (app.syncState !== 'account') {
@@ -43,6 +43,7 @@ export function renderInbox() {
   box.innerHTML = h;
 }
 
+/** Make the inbox's Read and Remove buttons work. */
 export function initChatBridge() {
   $('inbox').addEventListener('click', (e) => {
     const readButton = e.target.closest('[data-inbox-read]');
@@ -65,7 +66,7 @@ export function initChatBridge() {
   });
 }
 
-// What the last reading showed, where the chat's Claude can read it.
+/** Send what the last reading showed to the database, where Claude in the reader's chat can read it. */
 export function pushLast() {
   if (!app.remote || !app.resultData) return;
   const result = app.resultData;

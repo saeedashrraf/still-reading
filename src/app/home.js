@@ -20,6 +20,7 @@ function buildExample() {
   const summary = tracker.summary();
   exampleData = Object.assign({}, summary, { truth, markers: [] });
 }
+/** Draw the example trace, its legend and the count of lapses it caught on the start page. */
 export function renderExample() {
   if (!exampleData) buildExample();
   const example = exampleData;

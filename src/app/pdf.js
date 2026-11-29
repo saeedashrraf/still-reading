@@ -1,12 +1,12 @@
-/* A PDF: read on this page with the PDF library (loaded only when needed), turned into sections, and opened
- * in the reader a section or the whole paper at a time. initPdf is called by main.js. */
+/* A PDF: read on this page with the PDF library (loaded only when needed, from pdf.min.mjs beside the page),
+ * turned into sections by the core, and opened in the reader a section or the whole paper at a time.
+ * Nothing is sent anywhere. initPdf is called by main.js. */
 import { app } from './state.js';
 import { $, core, DEFAULTS, esc, plural } from './util.js';
 import { loadStore } from './store.js';
 import { show } from './views.js';
 import { startSession } from './session.js';
 
-/* ---------- a PDF: read on this page, turned into sections, opened in the reader ---------- */
 let pdfLib = null;
 // pages read from one PDF: enough for a long paper, while a whole book would take too long on a phone
 const MAX_PAGES = 150;
@@ -23,6 +23,7 @@ async function loadPdfLib() {
   }
   return pdfLib;
 }
+// read every page's text with its place on the page, for the core to find columns, headings and small print in
 async function openPdf(file) {
   const msg = $('paste-msg');
   msg.textContent = 'Opening the PDF.';
@@ -67,12 +68,14 @@ async function openPdf(file) {
         : 'That file could not be read as a PDF.';
   }
 }
+// turn the pages into sections; false when there is no text to read
 function buildPaper() {
   app.paper.data = core.paperFromPages(app.paper.pages, { citations: $('paper-cites').checked });
   if (app.paper.data.stats.chars < MIN_TEXT_CHARS || !app.paper.data.sections.length) return false;
   renderPaper();
   return true;
 }
+// the paper screen: what was left out, and one button per section with its reading time
 function renderPaper() {
   const paper = app.paper.data;
   const stats = paper.stats;
@@ -106,6 +109,7 @@ function renderPaper() {
   $('paper-all').textContent = `Read the whole paper, about ${core.fmtClock(total)}`;
   $('paper-msg').textContent = '';
 }
+// read section k, or the whole paper when k is null
 function startPaper(k) {
   const paper = app.paper.data;
   const text = k === null ? core.paperText(paper.sections) : paper.sections[k].text;
@@ -115,6 +119,7 @@ function startPaper(k) {
   if (started.error !== undefined) $('paper-msg').textContent = 'There is nothing to read in that part.';
 }
 
+/** Make the PDF file choosers and the paper screen's buttons work. */
 export function initPdf() {
   $('pdf-file').addEventListener('change', (e) => {
     const f = e.target.files && e.target.files[0];

@@ -7,8 +7,12 @@ import { renderInbox } from './chat-bridge.js';
 import { renderProfile } from './profile.js';
 import { stopReplay } from './results/replay.js';
 
-/* ---------- views ---------- */
 const VIEWS = ['home', 'paste', 'paper', 'writing', 'reader', 'results'];
+/**
+ * Show one screen and hide the others. Leaving the reader stops the voice, leaving the results stops the replay,
+ * and the start page is drawn afresh.
+ * @param {'home'|'paste'|'paper'|'writing'|'reader'|'results'} name the screen's element id
+ */
 export function show(name) {
   if (name !== 'reader' && VOICE.on) listenStop();
   app.current = name;

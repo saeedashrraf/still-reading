@@ -6,7 +6,6 @@ import { MIN_NOTES, loadStore, saveStore, storageLine } from './store.js';
 import { claudeError, sampleFn } from './help/ask-claude.js';
 import { copyText, saveFile, say } from './notes.js';
 
-/* ---------- profile: how you read and what you mark, for you and for Claude ---------- */
 let profileBusy = false;
 // the latest notes and texts Claude reads to describe the reader: enough for a pattern, short enough for one call
 const PROFILE_NOTES = 60;
@@ -16,6 +15,7 @@ const PROFILE_PASSED = 40;
 // characters of Claude's description kept
 const PROFILE_MAX_CHARS = 1500;
 
+// the profile as the reader would copy it into their Claude preferences, in the first person
 function profileText() {
   const m = loadStore();
   const lines = core.measuredProfile(m.history || [], m.quiz || null);
@@ -39,6 +39,7 @@ function profileText() {
   return t + '\n';
 }
 
+/** Draw the reading profile on the start page, with its buttons and the choice to delete everything. */
 export function renderProfile() {
   const m = loadStore();
   const hist = m.history || [];
@@ -109,6 +110,7 @@ export function renderProfile() {
   });
 }
 
+// ask Claude what the reader marks and what they pass over, from their latest notes
 async function writeProfile() {
   if (profileBusy) return;
   const m = loadStore();

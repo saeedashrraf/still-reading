@@ -1,6 +1,7 @@
-/* Questions about attention: the sheet they open in, when to ask, "where was your mind?", going back to where
- * you lost it, "I drifted" and stopping. openSheet and closeSheet are also used by the Help sheets.
- * Used by the session, main.js (buttons and keys) and the Help modules. */
+/* The probe and what follows it: when to ask, the sheet questions open in, "Just now, where was your mind?",
+ * going back to where the reader lost the text, "I drifted" and stopping. Some questions are asked at random
+ * moments, not on suspicion: they are the control the results compare against.
+ * openSheet and closeSheet are also used by Help. Used by the session, main.js (buttons and keys) and Help. */
 import { app } from './state.js';
 import { $, DEFAULTS, esc, plural } from './util.js';
 import { show } from './views.js';
@@ -12,9 +13,10 @@ import { finish } from './results/finish.js';
 
 // no question in the last chunks of a text: the results come soon enough
 const QUIET_AT_END = 3;
-// chunks a strong suspicion waits after a question at a random moment
+// chunks a suspicion waits after a question asked at a random moment
 const AFTER_CONTROL = 2;
-// chunks between questions at random moments; the next one comes CONTROL_GAP to CONTROL_GAP + CONTROL_SPREAD later
+// chunks between questions at random moments: at least CONTROL_MIN_GAP since any question, and the next one is
+// planned CONTROL_GAP plus 0 to CONTROL_SPREAD - 1 chunks after a question
 const CONTROL_MIN_GAP = 6;
 const CONTROL_GAP = 8;
 const CONTROL_SPREAD = 7;
@@ -27,17 +29,41 @@ const NOTICE_WINDOW = 3;
 // timed chunks needed before stopping shows results for a pasted or sample text
 const MIN_TIMED_FOR_RESULTS = 8;
 
+/**
+ * Whether to ask the probe after chunk i: on a suspicion the tracker raised, or at a random moment as a control.
+ * @param {number} i the chunk just timed
+ * @param {number|null} p the tracker's probability that the reader is off pace now, or null before it knows
+ * @returns {boolean}
+ */
 export function shouldAsk(i, p) {
-  if (!app.session.ask || p === null || VOICE.on) return false; // listening is not reading: there is nothing to ask about
+  // listening is not reading: there is nothing to ask about
+  if (!app.session.ask || p === null || VOICE.on) return false;
   if (i > app.session.chunks.length - QUIET_AT_END) return false;
   const since = i - app.session.lastAsk;
-  // A strong suspicion may follow a random question after two sentences; after its own kind it waits out the cooldown.
+  // a suspicion may follow a question at a random moment after AFTER_CONTROL chunks; after a question it raised
+  // itself it waits out the cooldown
   if (app.session.tracker.flagNow())
     return since >= (app.session.lastAskFlagged ? app.session.cooldown : AFTER_CONTROL);
   return since >= CONTROL_MIN_GAP && i >= app.session.nextControl;
 }
 
-/* ---------- questions about attention ---------- */
+/**
+ * @typedef {object} SheetButton
+ * @property {string} id the button's id
+ * @property {string} label its words (under the big word, for a tile)
+ * @property {() => void} run what a click does
+ * @property {boolean} [primary] drawn as the main choice
+ * @property {string} [big] makes it a tile: one big word, with the label under it
+ * @property {string} [glyph] the tile's picture, as named in the styles
+ * @property {boolean} [wide] takes the whole row
+ */
+
+/**
+ * Open the sheet over the text with a title, a line of text and buttons. Stops the voice.
+ * @param {string} title
+ * @param {string} body the line under the title, or '' for none
+ * @param {SheetButton[]} buttons
+ */
 export function openSheet(title, body, buttons) {
   if (VOICE.on) listenStop();
   $('sheet-title').textContent = title;
@@ -72,12 +98,18 @@ export function openSheet(title, body, buttons) {
   const first = box.querySelector('button');
   if (first) first.focus({ preventScroll: true });
 }
+/** Close the sheet and give the focus back to Next. */
 export function closeSheet() {
   app.session.sheet = null;
   $('sheet').hidden = true;
   $('next').focus({ preventScroll: true });
 }
 
+/**
+ * Ask the probe, and plan the next question at a random moment.
+ * @param {number} i the chunk just timed
+ * @param {number} p the tracker's probability that the reader is off pace now
+ */
 export function openProbe(i, p) {
   app.session.lastAsk = i;
   app.session.lastAskFlagged = app.session.tracker.flagNow();
@@ -107,7 +139,8 @@ export function openProbe(i, p) {
   ]);
 }
 
-// lastRead: the latest sentence with a recorded time. resume: where to carry on if the reader declines.
+// Offer to go back to where the pace stopped following the text. lastRead: the latest chunk with a recorded
+// time. resume: where to carry on if the reader declines.
 function offerRewind(lastRead, resume) {
   const found = lastRead >= 0 && app.session.tracker.ready ? app.session.tracker.rewindTarget(lastRead) : null;
   const target = found !== null ? found : Math.max(0, resume - GUESS_BACK);
@@ -169,6 +202,7 @@ function offerRewind(lastRead, resume) {
   openSheet('Go back to where you lost it?', body, buttons);
 }
 
+/** "I drifted": note whether the tracker had noticed too, then offer to go back. */
 export function onDrifted() {
   if (!app.session || app.session.done || app.session.sheet) return;
   const lastRead = app.session.maxSeen;
@@ -184,6 +218,7 @@ export function onDrifted() {
   offerRewind(lastRead, app.session.cur);
 }
 
+/** Stop reading: show the results when there is enough to show, else go back to the start page. */
 export function onStop() {
   if (!app.session || app.session.done) return show('home');
   if (app.session.sheet) {
