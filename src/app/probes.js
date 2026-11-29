@@ -2,7 +2,7 @@
  * you lost it, "I drifted" and stopping. openSheet and closeSheet are also used by the Help sheets.
  * Used by the session, main.js (buttons and keys) and the Help modules. */
 import { app } from './state.js';
-import { $, D, esc, plural } from './util.js';
+import { $, DEFAULTS, esc, plural } from './util.js';
 import { show } from './views.js';
 import { renderExample } from './home.js';
 import { setCurrent } from './session.js';
@@ -65,7 +65,7 @@ export function openProbe(i, p) {
   app.session.lastAskFlagged = app.session.tracker.flagNow();
   app.session.nextControl = i + 8 + Math.floor(app.session.rng() * 7);
   app.session.sheet = { type: 'probe', at: i };
-  const suspected = p >= D.offAt;
+  const suspected = p >= DEFAULTS.offAt;
   openSheet('Just now, where was your mind?', '', [
     {
       id: 'ans-on',
@@ -156,7 +156,7 @@ export function onDrifted() {
   let noticed = false;
   if (app.session.tracker.ready && lastRead >= 0) {
     const f = app.session.tracker.compute().filtered;
-    for (let j = Math.max(0, lastRead - 3); j <= lastRead; j++) if (f[j] >= D.offAt) noticed = true;
+    for (let j = Math.max(0, lastRead - 3); j <= lastRead; j++) if (f[j] >= DEFAULTS.offAt) noticed = true;
   }
   app.session.events.push({ type: 'self', at: app.session.cur, noticed, ready: app.session.tracker.ready });
   app.session.lastAsk = Math.max(app.session.lastAsk, lastRead);

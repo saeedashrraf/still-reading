@@ -1,7 +1,7 @@
 /* The end of a session: tallies of the answers, what is kept (pace, notes, history) and the result shown.
  * Used by the session, the voice and stopping. */
 import { app } from '../state.js';
-import { core, D, reduceMotion } from '../util.js';
+import { core, DEFAULTS, reduceMotion } from '../util.js';
 import { loadStore, saveStore } from '../store.js';
 import { show } from '../views.js';
 import { timed } from './trace-chart.js';
@@ -74,7 +74,7 @@ export function finish() {
     const st = sum.state[i];
     if (timed(st)) {
       secs += sum.seconds[i];
-      predicted += D.overhead + Math.exp(app.session.predMu + Math.log(c.load));
+      predicted += DEFAULTS.overhead + Math.exp(app.session.predMu + Math.log(c.load));
     }
     if (c.kind === 'block' || st === 'skip' || st === 'unread') continue;
     if (app.session.notes.has(i)) nw += c.words;

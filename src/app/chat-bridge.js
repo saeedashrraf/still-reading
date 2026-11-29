@@ -1,7 +1,7 @@
 /* The bridge to a chat with Claude: answers sent from a chat arrive in the inbox on the start page, and the
  * last reading goes out where the chat's Claude can read it. Used by memory, the views, results, notes and quiz. */
 import { app } from './state.js';
-import { $, core, D, esc } from './util.js';
+import { $, core, DEFAULTS, esc } from './util.js';
 import { loadStore, saveStore } from './store.js';
 import { startSession } from './session.js';
 
@@ -20,7 +20,7 @@ export function renderInbox() {
     return;
   }
   const read = loadStore().inboxRead || [];
-  const mu = loadStore().pace && Number.isFinite(loadStore().pace.mu) ? loadStore().pace.mu : D.priorMu;
+  const mu = loadStore().pace && Number.isFinite(loadStore().pace.mu) ? loadStore().pace.mu : DEFAULTS.priorMu;
   app.inboxItems
     .slice()
     .reverse()

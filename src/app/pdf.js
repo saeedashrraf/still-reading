@@ -1,7 +1,7 @@
 /* A PDF: read on this page with the PDF library (loaded only when needed), turned into sections, and opened
  * in the reader a section or the whole paper at a time. initPdf is called by main.js. */
 import { app } from './state.js';
-import { $, core, D, esc, plural } from './util.js';
+import { $, core, DEFAULTS, esc, plural } from './util.js';
 import { loadStore } from './store.js';
 import { show } from './views.js';
 import { startSession } from './session.js';
@@ -87,7 +87,7 @@ function renderPaper() {
   );
   $('paper-stats').textContent = parts.join(' ');
   const store = loadStore();
-  const mu = store.pace && Number.isFinite(store.pace.mu) ? store.pace.mu : D.priorMu;
+  const mu = store.pace && Number.isFinite(store.pace.mu) ? store.pace.mu : DEFAULTS.priorMu;
   let h = '';
   let total = 0;
   d.sections.forEach((sc, k) => {

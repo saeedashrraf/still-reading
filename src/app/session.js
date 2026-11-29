@@ -2,7 +2,7 @@
  * timing of each sentence, and cutting the text again when the step size changes.
  * Used by the start page, the reader's buttons and keys, swiping, Help, the voice and the PDF reader. */
 import { app } from './state.js';
-import { $, core, D, clamp, clock, plural } from './util.js';
+import { $, core, DEFAULTS, clamp, clock, plural } from './util.js';
 import { loadStore } from './store.js';
 import { SOUND } from './sound.js';
 import { show } from './views.js';
@@ -35,12 +35,12 @@ export function startSession(text, title, ask, source, note, extra) {
     opts.priorMu = store.pace.mu;
     opts.priorN = 3;
     opts.warmup = 3; // it already knows roughly how fast you read
-    if (Number.isFinite(store.pace.sigma)) opts.priorSigma = clamp(store.pace.sigma, D.sigmaMin, D.sigmaMax);
+    if (Number.isFinite(store.pace.sigma)) opts.priorSigma = clamp(store.pace.sigma, DEFAULTS.sigmaMin, DEFAULTS.sigmaMax);
   }
   const seed = (core.hashString(text) ^ ((store.sessions || 0) + 1)) >>> 0;
   const tracker = new core.Tracker(chunks, opts);
   const knownPace = opts.priorMu !== undefined;
-  const predMu = knownPace ? opts.priorMu : D.priorMu;
+  const predMu = knownPace ? opts.priorMu : DEFAULTS.priorMu;
   app.session = {
     title,
     text,
