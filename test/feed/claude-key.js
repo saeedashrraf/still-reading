@@ -1,4 +1,6 @@
-// The API-key way, where the answer comes back into the reader.
+// Claude with the reader's own API key: asked for before anything is sent, a string too short refused, the key kept
+// out of the site's storage, the answer read in the small window and put in the post, versions remembered, a refused
+// key reported, and the switch back to the subscription remembered. Continues from paste.js.
 'use strict';
 const path = require('node:path');
 const { st, sh } = require('../helpers/feed.js');
@@ -6,7 +8,6 @@ const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { page, postText, tap, cur } = shared;
-  // then the API-key way, where the answer comes back into the reader
   await sh(page, (r) => r.querySelectorAll('.post')[1].querySelector('[data-id="claude"]').click());
   await page.waitForTimeout(80);
   await sh(page, (r) => r.querySelector('.sheet [data-id="mode"]').click());
@@ -14,6 +15,7 @@ module.exports = async (env, shared) => {
   await sh(page, (r) => r.querySelector('.sheet [data-id="close"]').click());
   const claudeBtn = (i) =>
     sh(page, (r, i) => r.querySelectorAll('.post')[i].querySelector('[data-id="claude"]').click(), i);
+  // short real waits around each tap: the stand-in API answers at once, but through a few promises
   const sheetBtn = async (id) => {
     await page.waitForTimeout(60);
     await sh(page, (r, id) => r.querySelector('.sheet [data-id="' + id + '"]').click(), id);

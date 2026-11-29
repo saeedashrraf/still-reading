@@ -1,4 +1,6 @@
-// Keep, export, original layout.
+// Keep and export: a kept post is listed and exports as Markdown notes, Original layout uncovers the site, the pill
+// brings the reader back, and after a reload the single-file userscript (dist/still-reading-feed.user.js) still
+// marks the kept post. Last file on the page of x-start.js.
 'use strict';
 const path = require('node:path');
 const { dir, sh } = require('../helpers/feed.js');
@@ -6,7 +8,6 @@ const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { page, errors } = shared;
-  // keep, export, original layout
   await sh(page, (r) => {
     r.querySelectorAll('.post')[1].querySelector('.acts button').click();
   });
@@ -38,7 +39,8 @@ module.exports = async (env, shared) => {
   await page.evaluate(() => {
     window.__srSite = 'x';
   });
-  await page.addScriptTag({ path: path.join(dir, '..', 'dist', 'still-reading-feed.user.js') }); // the single-file phone version this time
+  // the single-file userscript this time, the version a phone installs
+  await page.addScriptTag({ path: path.join(dir, '..', 'dist', 'still-reading-feed.user.js') });
   await page.waitForTimeout(300);
   check(
     await sh(page, (r) => r.querySelectorAll('.post')[1].classList.contains('is-kept')),

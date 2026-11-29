@@ -1,4 +1,6 @@
-// The manifest and the source text of the scripts.
+// The feed reader's extension files read as text: the manifest names files that exist, the scripts build nothing
+// from markup and name no address but Anthropic's, and the extension asks for Anthropic and nothing else.
+// Needs no browser.
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');

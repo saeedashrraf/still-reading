@@ -1,4 +1,5 @@
-// Photos: enlarge, move between them, close.
+// Photos: tapping one opens it large in the reader, Next shows the second, Close puts the feed back.
+// Continues from x-start.js.
 'use strict';
 const path = require('node:path');
 const { st, sh } = require('../helpers/feed.js');
@@ -6,7 +7,6 @@ const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { page } = shared;
-  // photos: enlarge, move between them, close
   await sh(page, (r) => r.querySelectorAll('.post')[5].querySelector('.media button').click());
   let vw = await sh(page, (r) => ({
     open: !r.querySelector('.viewer').hidden,

@@ -1,4 +1,5 @@
-// Videos: streamed, GIF, and a post the site has unloaded.
+// Videos: a streamed one is mirrored from the site's player into the reader, a GIF plays in place, and a video whose
+// post the site has unloaded is reported with its link. Continues from pace.js.
 'use strict';
 const path = require('node:path');
 const { sh } = require('../helpers/feed.js');
@@ -6,7 +7,6 @@ const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { page } = shared;
-  // videos: a streamed one is mirrored from the site's player, a GIF plays in place
   const vids = await sh(page, (r) => {
     const p = r.querySelectorAll('.post');
     return {
@@ -21,7 +21,7 @@ module.exports = async (env, shared) => {
   );
   await page.screenshot({ path: path.join(__dirname, '..', '..', 'shots', '35-feed-video.png') });
   await sh(page, (r) => r.querySelectorAll('.post')[9].querySelector('.vid').click());
-  await page.waitForTimeout(1200);
+  await page.waitForTimeout(1200); // the mirrored stream needs real time to start playing
   let mv = await sh(page, (r) => {
     const v = r.querySelector('.viewer video');
     return v

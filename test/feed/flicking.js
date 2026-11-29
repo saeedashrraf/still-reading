@@ -1,4 +1,5 @@
-// Flicking through: it asks, and can take you back.
+// Flicking through (0.8 s a post on the fake clock): six posts in a row bring the probe, going back lands on the
+// first post of the run, and it does not ask again straight away. Continues from videos.js.
 'use strict';
 const path = require('node:path');
 const { st, sh, step } = require('../helpers/feed.js');
@@ -6,9 +7,9 @@ const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   let { page, s } = shared;
-  // flicking through: it asks, and can take you back
   for (let i = 19; i <= 30; i++) {
     await step(page, i, 0.8);
+    // every third post a longer real wait, so the stand-in site can load more posts as the reader scrolls
     await page.waitForTimeout(i % 3 === 0 ? 500 : 30);
     if (await sh(page, (r) => !r.querySelector('.sheet').hidden)) break;
   }

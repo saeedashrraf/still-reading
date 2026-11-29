@@ -1,12 +1,13 @@
-// To the end: every post once, in order, no advert.
+// To the end of the stand-in feed: all 59 posts arrive once each and in order, with no advert, and a cut-short post
+// the site has since unloaded is reported. Continues from flicking.js.
 'use strict';
 const { st, sh, step } = require('../helpers/feed.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   let { page, s } = shared;
-  // to the end: every post once, in order, no advert
   for (let k = 0; k < 40 && (await st(page)).n < 59; k++) {
+    // to the last post found, then a real wait while the stand-in site loads the next batch
     await step(page, (await st(page)).n - 1, 6);
     await page.waitForTimeout(700);
     if (await sh(page, (r) => !r.querySelector('.sheet').hidden))

@@ -1,4 +1,5 @@
-// Pasting Claude's answer back, and a clipboard that is refused.
+// Pasting Claude's answer back with one tap: read in the small window as plain sentences, shown again without
+// opening Claude, and pasted by hand when the clipboard is refused. Continues from claude-window.js.
 'use strict';
 const path = require('node:path');
 const { st, sh } = require('../helpers/feed.js');
@@ -6,7 +7,7 @@ const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   let { page, m0, mini0, tap } = shared;
-  // you copy Claude's answer and paste it back with one tap: it is read here like anything else
+  // Claude's answer, as if copied from the claude.ai window
   await sh(page, (r) => r.querySelectorAll('.post')[2].querySelector('[data-id="bring"]').click());
   await page.evaluate(() => {
     window.__clip =

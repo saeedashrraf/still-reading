@@ -1,4 +1,6 @@
-// Android: Claude in another app.
+// On Android the Claude sheet offers where Claude opens: a browser tab, the Claude app or Chrome, the last two
+// through intent:// links. A fresh phone page on the X stand-in with window.__srAndroid set, window.open recorded,
+// and intent links caught before they navigate.
 'use strict';
 const path = require('node:path');
 const { dir, fix } = require('../helpers/feed.js');

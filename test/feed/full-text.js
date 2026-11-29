@@ -1,14 +1,15 @@
-// The full text of posts the site cuts short.
+// The full text of posts the site cuts short: one the stand-in X opens in place (after 150 ms), and one it only
+// shows on the post's own page (it goes there after 700 ms), which the reader fetches and comes back from with the
+// feed where it was and no replies mixed in. Continues from sentences.js.
 'use strict';
 const { st, sh } = require('../helpers/feed.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { page } = shared;
-  // the full text of posts the site cuts short: opened in place, and fetched from the post's own page
   const postText = (i) => sh(page, (r, i) => r.querySelectorAll('.post')[i].querySelector('.textbox').textContent, i);
   await sh(page, (r) => r.querySelectorAll('.post')[2].querySelector('[data-id="full"]').click());
-  await page.waitForTimeout(900);
+  await page.waitForTimeout(900); // the stand-in opens this post in place after 150 ms
   check(
     /It only shows once the post has been opened in full\./.test(await postText(2)) &&
       (await sh(
@@ -29,7 +30,7 @@ module.exports = async (env, shared) => {
       ),
     'while the rest is fetched the button should say so',
   );
-  await page.waitForTimeout(2500);
+  await page.waitForTimeout(2500); // the stand-in goes to the post's own page after 700 ms; then back again
   let ex = await st(page);
   check(
     /It only shows once the post has been opened in full\./.test(await postText(6)) &&
@@ -44,6 +45,7 @@ module.exports = async (env, shared) => {
     (await sh(page, (r) => !r.querySelector('.root').hidden && r.querySelectorAll('.post').length)) === ex.n,
     'the reader should stay up throughout',
   );
+  // back to the first post before the Claude checks
   await page.evaluate(() => {
     window.__srFeed.goTo(0);
   });

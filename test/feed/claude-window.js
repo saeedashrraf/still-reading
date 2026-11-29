@@ -1,4 +1,8 @@
-// Claude: a key first, and the subscription way through a claude.ai window.
+// Claude through the subscription: a claude.ai window opened with the request and the post filled in and nothing
+// sent from here, a link to tap when the window is blocked, and the small window that waits for the answer.
+// Continues from full-text.js. Puts in the page the stand-ins the next files use too: window.__srClaude for the
+// API (records window.__calls; claude-haiku-4-5 is "not found", window.__mode = 'badkey' refuses the key), and
+// window.open and navigator.clipboard (records window.__opened and window.__wrote; window.__clipDenied refuses).
 'use strict';
 const path = require('node:path');
 const { sh } = require('../helpers/feed.js');
@@ -6,7 +10,7 @@ const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { page, postText } = shared;
-  // Claude: needs a key first, then summarizes, simplifies or rewrites a post in place
+  // the stand-in API, for the key way in claude-key.js; nothing reaches it in this file
   await page.evaluate(() => {
     window.__calls = [];
     window.__mode = 'ok';
@@ -30,7 +34,7 @@ module.exports = async (env, shared) => {
       return { status: 200, text: JSON.stringify({ content: [{ type: 'text', text: kind }] }) };
     };
   });
-  // first, the subscription way: a claude.ai window with the request filled in, and nothing sent from here
+  // the subscription way: window.open and the clipboard are recorded instead of opening or copying anything
   await page.evaluate(() => {
     window.__opened = [];
     window.open = (u, n, f) => {

@@ -1,4 +1,6 @@
-// The Facebook stand-in on a desktop.
+// The feed reader on the Facebook stand-in (test/fixtures/fb.html) on a desktop: three posts and no comment,
+// author, text, picture and a link without tracking, a cut-short post opened, a post without the usual marker.
+// Opens the page android.js and no-posts.js continue on.
 'use strict';
 const path = require('node:path');
 const { open, sh } = require('../helpers/feed.js');
@@ -7,7 +9,7 @@ const { check } = require('../helpers/checks.js');
 module.exports = async ({ browser }, shared) => {
   console.log('Facebook stand-in, desktop');
   const { page, errors } = await open(browser, 'fb.html', 'facebook', { width: 1200, height: 800 });
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(500); // the reader finds the posts and opens the cut-short one
   const fb = await sh(page, (r) =>
     Array.from(r.querySelectorAll('.post')).map((p) => ({
       who: p.querySelector('.who').textContent,

@@ -1,4 +1,7 @@
-// The X stand-in on a phone: posts found, the reader over the site.
+// The feed reader on the X stand-in (test/fixtures/x.html) on a phone: the first posts found with the advert left
+// out, the reader over the site, author, text, link and repost line, markup shown as text, nothing overflowing.
+// Opens the page (open in test/helpers/feed.js: window.__srSite = 'x' and the fake clock) that photos.js to
+// keep-export.js continue on.
 'use strict';
 const path = require('node:path');
 const { open, st, sh } = require('../helpers/feed.js');

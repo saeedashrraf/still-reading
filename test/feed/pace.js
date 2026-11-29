@@ -1,13 +1,14 @@
-// Reading at a believable pace: no question.
+// Reading at a believable pace (nine seconds a post on the fake clock): posts count as read, nothing is asked, and
+// scrolling on makes the stand-in site load more posts. Continues from claude-key.js.
 'use strict';
 const { st, sh, step } = require('../helpers/feed.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   let { page, s } = shared;
-  // reading at a believable pace: no question
   for (let i = 1; i <= 18; i++) {
     await step(page, i, 9);
+    // every fourth post a longer real wait, so the stand-in site can load more posts as the reader scrolls
     await page.waitForTimeout(i % 4 === 0 ? 700 : 30);
   }
   await page.waitForTimeout(1500);

@@ -1,4 +1,5 @@
-// Sentence by sentence, with a click each time.
+// Sentence by sentence: Next lights each sentence of a post with a click and crosses into the next post with a
+// double click, Back, tapping a sentence, and the sound switch. Continues from photos.js.
 'use strict';
 const path = require('node:path');
 const { st, sh } = require('../helpers/feed.js');
@@ -6,7 +7,6 @@ const { check } = require('../helpers/checks.js');
 
 module.exports = async (env, shared) => {
   const { page } = shared;
-  // sentence by sentence, with a click each time
   const cur = () =>
     sh(page, (r) => {
       const c = r.querySelectorAll('.s.cur');
@@ -41,6 +41,7 @@ module.exports = async (env, shared) => {
     'Next should move to the second sentence and grey the first',
   );
   await page.screenshot({ path: path.join(__dirname, '..', '..', 'shots', '37-feed-sentence.png') });
+  // a believable time on this post before crossing into the next one
   await page.evaluate(() => {
     window.__t += 9000;
   });
