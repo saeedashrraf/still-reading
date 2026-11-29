@@ -57,9 +57,9 @@ export function initSettingsPanel() {
       applyTheme();
       return;
     }
-    const b = e.target.closest('.seg');
-    if (!b || !app.session) return;
-    if (b.id === 'sound-toggle') {
+    const button = e.target.closest('.seg');
+    if (!button || !app.session) return;
+    if (button.id === 'sound-toggle') {
       loadStore().sound = !soundOn();
       saveStore();
       paintSound();
@@ -67,16 +67,16 @@ export function initSettingsPanel() {
       return;
     }
     const store = loadStore();
-    if (b.id === 'hl-slower' || b.id === 'hl-faster') {
-      const step = b.id === 'hl-faster' ? SPEED_STEP : -SPEED_STEP;
+    if (button.id === 'hl-slower' || button.id === 'hl-faster') {
+      const step = button.id === 'hl-faster' ? SPEED_STEP : -SPEED_STEP;
       store.hlSpeed = Math.round(clamp(hlSpeed() + step, HL_SPEED_MIN, HL_SPEED_MAX) * 10) / 10;
       saveStore(store);
       paintHl();
       paintSweep(app.session.cur, !!app.session.onTitle && app.session.cur === 0);
       return;
     }
-    if (b.id === 'aid-focus' || b.id === 'aid-short' || b.id === 'aid-wide') {
-      const k = b.id.slice(4);
+    if (button.id === 'aid-focus' || button.id === 'aid-short' || button.id === 'aid-wide') {
+      const k = button.id.slice(4);
       store[k] = !aidOn(k);
       saveStore(store);
       applyAids();
@@ -85,47 +85,47 @@ export function initSettingsPanel() {
       scrollToCurrent(); // focus enlarges the card a little
       return;
     }
-    if (b.id === 'words-down' || b.id === 'words-up') {
-      store.fewWords = clamp(fewWords() + (b.id === 'words-up' ? 1 : -1), FEW_WORDS.min, FEW_WORDS.max);
+    if (button.id === 'words-down' || button.id === 'words-up') {
+      store.fewWords = clamp(fewWords() + (button.id === 'words-up' ? 1 : -1), FEW_WORDS.min, FEW_WORDS.max);
       saveStore(store);
       paintHl();
       recutIfNeeded();
       return;
     }
-    if (b.id === 'parts-split' || b.id === 'parts-whole' || b.id === 'parts-fine') {
-      store.parts = b.id === 'parts-fine' ? 'fine' : b.id === 'parts-split';
+    if (button.id === 'parts-split' || button.id === 'parts-whole' || button.id === 'parts-fine') {
+      store.parts = button.id === 'parts-fine' ? 'fine' : button.id === 'parts-split';
       saveStore(store);
       paintHl();
       recutIfNeeded();
       return;
     }
-    if (b.id === 'hl-sweep' || b.id === 'hl-colours' || b.id === 'hl-voice') {
-      const k = b.id === 'hl-sweep' ? 'sweep2' : b.id === 'hl-voice' ? 'follow' : 'colours';
+    if (button.id === 'hl-sweep' || button.id === 'hl-colours' || button.id === 'hl-voice') {
+      const k = button.id === 'hl-sweep' ? 'sweep2' : button.id === 'hl-voice' ? 'follow' : 'colours';
       store[k] = k === 'sweep2' ? store[k] !== true : store[k] === false;
       saveStore(store);
       paintHl();
       paintSweep(app.session.cur, !!app.session.onTitle && app.session.cur === 0);
       return;
     }
-    if (b.id === 'rate-down' || b.id === 'rate-up') {
-      const step = b.id === 'rate-up' ? SPEED_STEP : -SPEED_STEP;
+    if (button.id === 'rate-down' || button.id === 'rate-up') {
+      const step = button.id === 'rate-up' ? SPEED_STEP : -SPEED_STEP;
       store.rate = Math.round(clamp(rateNow() + step, RATE_MIN, RATE_MAX) * 10) / 10;
       saveStore(store);
       paintListen();
       if (VOICE.on) speakFrom(app.session.cur); // say the sentence again at the new speed
       return;
     }
-    if (b.id === 'size-down' || b.id === 'size-up') {
-      store.size2 = clamp(applySize() + (b.id === 'size-up' ? 1 : -1), 0, SIZES.length - 1);
+    if (button.id === 'size-down' || button.id === 'size-up') {
+      store.size2 = clamp(applySize() + (button.id === 'size-up' ? 1 : -1), 0, SIZES.length - 1);
       saveStore(store);
       applySize();
       placeDot();
       scrollToCurrent();
       return;
     }
-    store.layout = b.dataset.layout;
+    store.layout = button.dataset.layout;
     saveStore(store);
-    applyLayout(b.dataset.layout);
+    applyLayout(button.dataset.layout);
     if (!recutIfNeeded()) repaintHere();
   });
   $('aa').addEventListener('click', () => {

@@ -15,29 +15,29 @@ const ERROR_CHARS = 200;
 const figNum = (v) =>
   Math.abs(v) >= 100 || Number.isInteger(v) ? String(Math.round(v * 10) / 10) : String(Math.round(v * 100) / 100);
 // the figure as HTML, for each kind core.parseFigure can return (a diagram arrives already drawn as SVG)
-function figureHTML(f, scope) {
+function figureHTML(figure, scope) {
   const item = (x) => `<li><b>${esc(x.label)}</b>${x.note ? `<span>${esc(x.note)}</span>` : ''}</li>`;
   let h = '<figure class="fig">';
-  if (f.kind === 'flow') h += `<ol class="fig-flow">${f.items.map(item).join('')}</ol>`;
-  else if (f.kind === 'parts')
-    h += `<div class="fig-whole">${esc(f.whole)}</div><ul class="fig-parts">${f.items.map(item).join('')}</ul>`;
-  else if (f.kind === 'table') {
-    const head = f.columns.map((c) => `<th scope="col">${esc(c)}</th>`).join('');
-    const body = f.rows.map((row) => `<tr>${row.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+  if (figure.kind === 'flow') h += `<ol class="fig-flow">${figure.items.map(item).join('')}</ol>`;
+  else if (figure.kind === 'parts')
+    h += `<div class="fig-whole">${esc(figure.whole)}</div><ul class="fig-parts">${figure.items.map(item).join('')}</ul>`;
+  else if (figure.kind === 'table') {
+    const head = figure.columns.map((c) => `<th scope="col">${esc(c)}</th>`).join('');
+    const body = figure.rows.map((row) => `<tr>${row.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('');
     h += `<div class="fig-table"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
-  } else if (f.kind === 'bars') {
-    const max = Math.max(...f.items.map((x) => x.value));
-    const unit = f.unit ? (/^[%°]/.test(f.unit) ? '' : ' ') + esc(f.unit) : '';
+  } else if (figure.kind === 'bars') {
+    const max = Math.max(...figure.items.map((x) => x.value));
+    const unit = figure.unit ? (/^[%°]/.test(figure.unit) ? '' : ' ') + esc(figure.unit) : '';
     const bar = (x) =>
       `<span>${esc(x.label)}</span>` +
       `<span class="track"><span class="bar" style="display:block;width:${((100 * x.value) / max).toFixed(1)}%">` +
       `</span></span><span class="val">${esc(figNum(x.value))}${unit}</span>`;
-    h += `<div class="fig-bars">${f.items.map(bar).join('')}</div>`;
-  } else if (f.kind === 'diagram') h += `<div class="fig-diagram">${f.svg}</div>`;
+    h += `<div class="fig-bars">${figure.items.map(bar).join('')}</div>`;
+  } else if (figure.kind === 'diagram') h += `<div class="fig-diagram">${figure.svg}</div>`;
   else {
     const points = (side) => side.points.map((p) => `<li>${esc(p)}</li>`).join('');
     const side = (sd) => `<div class="fig-side"><h3>${esc(sd.title)}</h3><ul>${points(sd)}</ul></div>`;
-    h += `<div class="fig-compare">${f.sides.map(side).join('')}</div>`;
+    h += `<div class="fig-compare">${figure.sides.map(side).join('')}</div>`;
   }
   return h + '</figure>';
 }
@@ -53,23 +53,23 @@ async function figureSpec(prompt, signal, retry, tier) {
     : prompt;
   const res = await sample(text, { modelTier: tier || 'default', signal });
   app.claudeUsed = true;
-  const f = core.parseFigure(res && typeof res.text === 'string' ? res.text : '');
-  if (f) f.model = modelOf(res);
-  return f;
+  const figure = core.parseFigure(res && typeof res.text === 'string' ? res.text : '');
+  if (figure) figure.model = modelOf(res);
+  return figure;
 }
 // A figure ready to show. A diagram that will not draw is asked for once more, with the reason.
 async function figureReady(prompt, signal, tier) {
-  let f = await figureSpec(prompt, signal, null, tier);
-  for (let tries = 0; f && f.kind === 'diagram'; tries++) {
+  let figure = await figureSpec(prompt, signal, null, tier);
+  for (let tries = 0; figure && figure.kind === 'diagram'; tries++) {
     try {
-      f.svg = await drawDiagram(f.code);
-      return f;
+      figure.svg = await drawDiagram(figure.code);
+      return figure;
     } catch (err) {
       if (tries >= 1 || signal.aborted) throw { message: 'the diagram Claude described could not be drawn' };
-      f = await figureSpec(prompt, signal, (err && err.message) || 'syntax error', tier);
+      figure = await figureSpec(prompt, signal, (err && err.message) || 'syntax error', tier);
     }
   }
-  return f;
+  return figure;
 }
 
 /**
@@ -138,25 +138,25 @@ export function openFigure(at, para, after) {
   const fresh = () => {
     sheet.prompt = figurePrompt(app.session.chunks, idxNow(), kindNow());
   };
-  const showFig = (f) => {
+  const showFig = (figure) => {
     const k = kindNow();
-    if (!f)
+    if (!figure)
       return compose(
         'Claude did not send back something that could be drawn. Change the kind or the prompt and send again.',
       );
-    if (f.kind === 'none')
+    if (figure.kind === 'none')
       return compose(
         (sheet.kind === 'auto'
           ? 'Claude found nothing here that a figure would make clearer.'
-          : 'Claude could not show this as: ' + k.label + '.') + (f.why ? ' ' + f.why : ''),
+          : 'Claude could not show this as: ' + k.label + '.') + (figure.why ? ' ' + figure.why : ''),
       );
     $('sheet-prompt').hidden = true;
     $('sheet-body').hidden = true;
-    $('sheet-title').textContent = f.title || 'This ' + sheet.scope + ' as a figure';
+    $('sheet-title').textContent = figure.title || 'This ' + sheet.scope + ' as a figure';
     $('sheet-fig').innerHTML =
-      `<div class="zoombox" id="fig-zoombox"><div class="zoominner" id="fig-zoominner">${figureHTML(f, sheet.scope)}</div></div>` +
+      `<div class="zoombox" id="fig-zoombox"><div class="zoominner" id="fig-zoominner">${figureHTML(figure, sheet.scope)}</div></div>` +
       '<div class="zoombar"><button type="button" id="z-out" aria-label="Zoom out">−</button><button type="button" id="z-in" aria-label="Zoom in">+</button><button type="button" id="z-reset">Reset</button><button type="button" id="fig-edit">Edit the prompt</button><span>Pinch to zoom, drag to move.</span></div>' +
-      `<p class="by" style="color:var(--muted);font-size:0.84rem;margin:8px 0 0">Claude's reading of this ${sheet.scope}, drawn here. It can leave things out.${f.model ? ' Answered by ' + esc(f.model) + '.' : ''}</p>`;
+      `<p class="by" style="color:var(--muted);font-size:0.84rem;margin:8px 0 0">Claude's reading of this ${sheet.scope}, drawn here. It can leave things out.${figure.model ? ' Answered by ' + esc(figure.model) + '.' : ''}</p>`;
     $('sheet-fig').hidden = false;
     sheet.zoom = attachZoom($('fig-zoombox'), $('fig-zoominner'));
   };
@@ -180,19 +180,19 @@ export function openFigure(at, para, after) {
         ? 'Claude is working out the best way to show it.'
         : 'Claude is drawing it as: ' + kindNow().label + '.';
     figureReady(text, ctl.signal, tier)
-      .then((f) => {
+      .then((figure) => {
         if (!live()) return;
-        if (f && f.kind !== 'none') {
+        if (figure && figure.kind !== 'none') {
           app.session.figured.add(at);
           app.session.events.push({
             type: 'figure',
             at,
             n: idxNow().length,
-            kind: f.kind === 'diagram' ? f.type : f.kind,
+            kind: figure.kind === 'diagram' ? figure.type : figure.kind,
           });
-          sheet.done.set(key, f);
+          sheet.done.set(key, figure);
         }
-        if (mine === sheet.run) showFig(f);
+        if (mine === sheet.run) showFig(figure);
       })
       .catch((err) => {
         if (live() && mine === sheet.run) compose(claudeError(err) + ' Change the kind or the prompt and send again.');

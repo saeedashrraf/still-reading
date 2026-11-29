@@ -17,8 +17,8 @@ const PROFILE_MAX_CHARS = 1500;
 
 // the profile as the reader would copy it into their Claude preferences, in the first person
 function profileText() {
-  const m = loadStore();
-  const lines = core.measuredProfile(m.history || [], m.quiz || null);
+  const memory = loadStore();
+  const lines = core.measuredProfile(memory.history || [], memory.quiz || null);
   let t =
     'How I read, measured by Still Reading?:\n' +
     lines
@@ -34,16 +34,20 @@ function profileText() {
             .replace(/you followed/g, 'I followed'),
       )
       .join('\n');
-  if (m.profile && m.profile.text)
-    t += '\n\nWhat I pay attention to, written from ' + m.profile.count + ' of my reading notes:\n' + m.profile.text;
+  if (memory.profile && memory.profile.text)
+    t +=
+      '\n\nWhat I pay attention to, written from ' +
+      memory.profile.count +
+      ' of my reading notes:\n' +
+      memory.profile.text;
   return t + '\n';
 }
 
 /** Draw the reading profile on the start page, with its buttons and the choice to delete everything. */
 export function renderProfile() {
-  const m = loadStore();
-  const hist = m.history || [];
-  const notes = m.notes || [];
+  const memory = loadStore();
+  const hist = memory.history || [];
+  const notes = memory.notes || [];
   const box = $('profile');
   let h = '<h2>Your reading profile</h2>';
   if (!hist.length) {
@@ -55,24 +59,24 @@ export function renderProfile() {
   h +=
     '<ul>' +
     core
-      .measuredProfile(hist, m.quiz || null)
+      .measuredProfile(hist, memory.quiz || null)
       .map((l) => `<li>${esc(l)} <span class="tag">recorded</span></li>`)
       .join('') +
     '</ul>';
-  if (m.profile && m.profile.text) {
-    h += `<p class="profile-text">${esc(m.profile.text)}</p><p class="note">Written by Claude from ${m.profile.count} of your notes. <span class="tag off">inferred</span></p>`;
+  if (memory.profile && memory.profile.text) {
+    h += `<p class="profile-text">${esc(memory.profile.text)}</p><p class="note">Written by Claude from ${memory.profile.count} of your notes. <span class="tag off">inferred</span></p>`;
   } else if (notes.length < MIN_NOTES) {
     h += `<p class="note">You have ${notes.length} ${plural(notes.length, 'note', 'notes')}. From ${MIN_NOTES} on, Claude can describe what you pay attention to.</p>`;
   }
   h += `<p class="msg" id="profile-msg" role="status">${profileBusy ? 'Claude is reading your notes.' : ''}</p><div class="actions">`;
   if (notes.length >= MIN_NOTES)
-    h += `<button class="btn ghost needs-claude" id="profile-write" type="button"${profileBusy ? ' disabled' : ''}>${m.profile ? 'Update from my notes' : 'Describe what I pay attention to'}</button>`;
+    h += `<button class="btn ghost needs-claude" id="profile-write" type="button"${profileBusy ? ' disabled' : ''}>${memory.profile ? 'Update from my notes' : 'Describe what I pay attention to'}</button>`;
   h += '<button class="btn ghost" id="profile-copy" type="button">Copy profile</button>';
   if (notes.length)
     h +=
       '<button class="btn ghost" id="notes-all-copy" type="button">Copy all notes</button><button class="btn ghost needs-downloads" id="notes-all-save" type="button">Save all notes</button>';
   h += '</div>';
-  h += `<label class="check" for="use-profile"><input type="checkbox" id="use-profile"${m.useProfile === false ? '' : ' checked'}> <span>Use this profile when I ask Claude here</span></label>`;
+  h += `<label class="check" for="use-profile"><input type="checkbox" id="use-profile"${memory.useProfile === false ? '' : ' checked'}> <span>Use this profile when I ask Claude here</span></label>`;
   h += `<p class="note">${storageLine()} Copy the profile into your Claude preferences and the normal chat can write to fit it too.</p>`;
   h += '<div id="wipe"><button class="link" id="wipe-ask" type="button">Delete my notes and profile</button></div>';
   box.innerHTML = h;
@@ -113,8 +117,8 @@ export function renderProfile() {
 // ask Claude what the reader marks and what they pass over, from their latest notes
 async function writeProfile() {
   if (profileBusy) return;
-  const m = loadStore();
-  const notes = (m.notes || []).slice(-PROFILE_NOTES);
+  const memory = loadStore();
+  const notes = (memory.notes || []).slice(-PROFILE_NOTES);
   if (notes.length < MIN_NOTES) return;
   profileBusy = true;
   renderProfile();
@@ -128,7 +132,7 @@ async function writeProfile() {
   const sample = await sampleFn();
   if (!sample) return done(claudeError({ code: 'unavailable' }));
   const passed = [];
-  for (const h of (m.history || []).slice(-PROFILE_TEXTS)) for (const p of h.passed || []) passed.push(p);
+  for (const h of (memory.history || []).slice(-PROFILE_TEXTS)) for (const p of h.passed || []) passed.push(p);
   const prompt = [
     'Below are sentences one reader chose to mark while reading (MARKED), and a sample of sentences from the same texts that they read without marking (PASSED).',
     'Write a short profile that a writer could follow to write for this reader.',
