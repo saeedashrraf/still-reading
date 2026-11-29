@@ -13,6 +13,8 @@ import { paint, panel, sheetEl } from './view.js';
 const synth = () => window.__srSpeech || window.speechSynthesis || null;
 const Utter = () => window.__srUtterance || window.SpeechSynthesisUtterance || null;
 export const canSpeak = !!(synth() && Utter());
+// words of the current sentence read out as a sample of a newly chosen voice
+const SAMPLE_WORDS = 14;
 let voiceJob = 0;
 const pageLang = () => (document.documentElement.lang || navigator.language || 'en').toLowerCase();
 // Phones ship several grades of voice. The names give them away: the natural-sounding ones say so, and the ones
@@ -58,7 +60,7 @@ export const sample = () => {
     const u = new U(
       state.session.cur < 0
         ? state.session.a.title
-        : state.session.chunks[state.session.cur].text.split(/\s+/).slice(0, 14).join(' '),
+        : state.session.chunks[state.session.cur].text.split(/\s+/).slice(0, SAMPLE_WORDS).join(' '),
     );
     dress(u);
     synth().speak(u);

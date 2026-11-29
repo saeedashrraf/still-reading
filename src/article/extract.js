@@ -9,6 +9,29 @@ const clean = (s) =>
     .replace(/[ ​﻿]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+// Sizes in characters, font sizes as a share of the article's usual size (base), shares of a block's text.
+// Tuned on news sites, magazines and archive copies; change them with the article tests open.
+const LONG_PARAGRAPH = 80; // characters: a block this long is likely part of the article
+const MAX_LINK_SHARE = 0.6; // more of a block's text in links than this: a list of links, not prose
+const ARTICLE_SHARE = 0.7; // the article's box holds at least this share of the long paragraphs' text
+const TITLE_MIN = 8; // characters in a heading tag that can be the title
+const TITLE_MAX = 250;
+const HEADLINE_MIN = 12; // characters in a large line that can stand in for a missing title
+const HEADLINE_MAX = 220;
+const HEADLINE_SIZE = 1.25; // at least this much larger than the text
+const HEADLINE_LINK_SHARE = 0.8;
+const MEDIA_LEAD = 6; // pictures and videos up to this many blocks above the text still belong to it
+const MIN_VIDEO_PX = 160; // narrower than this, a video is an icon or an advert
+const MIN_LOOP_PX = 240; // a silent looping video narrower than this is decoration
+const MIN_IMAGE_PX = 200; // narrower pictures are icons, avatars and logos
+const HEADING_MAX = 140; // characters: longer lines are not headings
+const HEADING_SIZE = 1.12; // larger than the text by this much, and bold, makes a heading
+const MAJOR_HEADING_SIZE = 1.3; // this much larger makes a heading without bold, and a section (h2) at that
+const SHORT_LINE = 25; // characters: shorter lines without an ending stop are labels, not sentences
+const SMALL_PRINT = 0.8; // smaller text: captions, credits, sign-up boxes, the writer's note
+const MIN_PARAGRAPHS = 4; // an article is offered for reading with at least this many paragraphs
+const MIN_WORDS = 220; // and this many words: about a minute's reading
+
 const words = (s) => (s.match(/\S+/g) || []).length;
 /* ---------- finding the article in the page ---------- */
 const JUNK =
@@ -24,9 +47,9 @@ const junkEl = (e) => {
   return false;
 };
 const linkShare = (e, text) => {
-  let l = 0;
-  for (const a of e.querySelectorAll('a')) l += clean(a.textContent).length;
-  return text.length ? l / text.length : 0;
+  let linked = 0;
+  for (const a of e.querySelectorAll('a')) linked += clean(a.textContent).length;
+  return text.length ? linked / text.length : 0;
 };
 const FURNITURE =
   /^(advertisement|skip advertisement|supported by|share full article|share this article|continue reading.*|sign up.*|subscribe.*|listen to this article.*|listen · .*|read \d+ comments?|\d+ min(ute)? read|credit\W.*|image|video|related|more on .{0,40}|see more on.*|site index|site information navigation)$/i;
@@ -107,65 +130,67 @@ const NOT_A_TITLE =
   /(\bis blocked|access denied|page not found|enable javascript|are you a robot|just a moment\W*|error \d{3})$/i;
 export function extract() {
   if (!document.body) return null;
-  const all = leaves(document.body).filter((l) => !junkEl(l.el));
-  const long = all.filter((l) => !l.img && l.text.length >= 80 && linkShare(l.el, l.text) <= 0.6);
+  const all = leaves(document.body).filter((leaf) => !junkEl(leaf.el));
+  const long = all.filter(
+    (leaf) => !leaf.img && leaf.text.length >= LONG_PARAGRAPH && linkShare(leaf.el, leaf.text) <= MAX_LINK_SHARE,
+  );
   if (!long.length) return null;
   // the article is the smallest box that still holds most of the long paragraphs
   const sum = new Map();
   let total = 0;
-  for (const l of long) {
-    total += l.text.length;
-    for (let n = l.el.parentElement; n; n = n.parentElement) sum.set(n, (sum.get(n) || 0) + l.text.length);
+  for (const leaf of long) {
+    total += leaf.text.length;
+    for (let n = leaf.el.parentElement; n; n = n.parentElement) sum.set(n, (sum.get(n) || 0) + leaf.text.length);
   }
   let root = document.body;
   for (;;) {
     let next = null;
-    for (const c of root.children) if ((sum.get(c) || 0) >= total * 0.7) next = c;
+    for (const c of root.children) if ((sum.get(c) || 0) >= total * ARTICLE_SHARE) next = c;
     if (!next) break;
     root = next;
   }
   const sizes = long
-    .filter((l) => root.contains(l.el))
-    .map((l) => l.size)
+    .filter((leaf) => root.contains(leaf.el))
+    .map((leaf) => leaf.size)
     .sort((x, y) => x - y);
   const base = sizes[sizes.length >> 1] || 16;
-  const inRoot = all.filter((l) => root.contains(l.el));
-  const firstLong = inRoot.findIndex((l) => !l.img && l.text.length >= 80);
+  const inRoot = all.filter((leaf) => root.contains(leaf.el));
+  const firstLong = inRoot.findIndex((leaf) => !leaf.img && leaf.text.length >= LONG_PARAGRAPH);
   const blocks = [];
   const seen = new Set();
   let title = '';
   for (const h of [root.querySelector('h1'), ...document.querySelectorAll('article h1, main h1, h1')]) {
     const t = h ? clean(h.textContent) : '';
-    if (t.length >= 8 && t.length <= 250 && !NOT_A_TITLE.test(t)) {
+    if (t.length >= TITLE_MIN && t.length <= TITLE_MAX && !NOT_A_TITLE.test(t)) {
       title = t;
       break;
     }
   }
   if (!title) {
     // no usable heading tag: the headline is the largest short line standing at or above the start of the text
-    const third = long.filter((l) => root.contains(l.el))[2] || long[long.length - 1];
+    const third = long.filter((leaf) => root.contains(leaf.el))[2] || long[long.length - 1];
     const stop = all.indexOf(third);
     let best = null;
     for (let k = 0; k <= stop; k++) {
-      const l = all[k];
+      const leaf = all[k];
       if (
-        l.img ||
-        l.text.length < 12 ||
-        l.text.length > 220 ||
-        l.size < base * 1.25 ||
-        FURNITURE.test(l.text) ||
-        linkShare(l.el, l.text) > 0.8
+        leaf.img ||
+        leaf.text.length < HEADLINE_MIN ||
+        leaf.text.length > HEADLINE_MAX ||
+        leaf.size < base * HEADLINE_SIZE ||
+        FURNITURE.test(leaf.text) ||
+        linkShare(leaf.el, leaf.text) > HEADLINE_LINK_SHARE
       )
         continue;
-      if (!best || l.size > best.size) best = l;
+      if (!best || leaf.size > best.size) best = leaf;
     }
     if (best) title = best.text;
   }
-  inRoot.forEach((l, k) => {
-    if (l.img && l.el.tagName !== 'IMG') {
+  inRoot.forEach((leaf, k) => {
+    if (leaf.img && leaf.el.tagName !== 'IMG') {
       // a video: the file itself when the page names one, the player's frame, or a way back to it on the page
-      const e = l.el;
-      if (k < firstLong - 6) return;
+      const e = leaf.el;
+      if (k < firstLong - MEDIA_LEAD) return;
       const fig = e.closest('figure');
       const cap = fig && fig.querySelector('figcaption');
       const text = clean(cap ? cap.textContent : '');
@@ -186,8 +211,8 @@ export function extract() {
         return;
       }
       if (
-        (e.clientWidth && e.clientWidth < 160) ||
-        (e.muted && e.autoplay && e.loop && !e.controls && !e.poster && e.clientWidth < 240)
+        (e.clientWidth && e.clientWidth < MIN_VIDEO_PX) ||
+        (e.muted && e.autoplay && e.loop && !e.controls && !e.poster && e.clientWidth < MIN_LOOP_PX)
       )
         return; // a decoration, not a video to watch
       const first = e.querySelector('source[src]');
@@ -198,8 +223,8 @@ export function extract() {
       blocks.push({ type: 'video', src, poster: e.poster ? abs(e.poster) : '', text, from: e });
       return;
     }
-    if (l.img) {
-      const e = l.el;
+    if (leaf.img) {
+      const e = leaf.el;
       const src = e.currentSrc || e.getAttribute('src') || e.getAttribute('data-src') || '';
       let url;
       try {
@@ -208,35 +233,38 @@ export function extract() {
         return;
       }
       const w = e.naturalWidth || Number(e.getAttribute('width')) || e.clientWidth;
-      if (!/^https?:/.test(url) || (w && w < 200) || seen.has(url) || k < firstLong - 6) return;
+      if (!/^https?:/.test(url) || (w && w < MIN_IMAGE_PX) || seen.has(url) || k < firstLong - MEDIA_LEAD) return;
       seen.add(url);
       const fig = e.closest('figure');
       const cap = fig && fig.querySelector('figcaption');
       blocks.push({ type: 'img', src: url, alt: clean(e.alt), text: clean(cap ? cap.textContent : '') });
       return;
     }
-    const t = l.text;
+    const t = leaf.text;
     if (!t || seen.has(t) || FURNITURE.test(t) || t === title) return;
-    const tag = l.el.tagName;
+    const tag = leaf.el.tagName;
     const head =
       /^H[1-6]$/.test(tag) ||
-      (t.length <= 140 && l.size >= base * 1.12 && (l.bold || l.size >= base * 1.3) && !/[.!?…]$/.test(t));
+      (t.length <= HEADING_MAX &&
+        leaf.size >= base * HEADING_SIZE &&
+        (leaf.bold || leaf.size >= base * MAJOR_HEADING_SIZE) &&
+        !/[.!?…]$/.test(t));
     if (head) {
       if (tag === 'H1' || t === title) return;
       if (k < firstLong) return; // what stands above the text: the headline at most
-      if (t.length > 140) return;
+      if (t.length > HEADING_MAX) return;
       seen.add(t);
-      blocks.push({ type: 'h', level: tag === 'H2' || l.size >= base * 1.3 ? 2 : 3, text: t });
+      blocks.push({ type: 'h', level: tag === 'H2' || leaf.size >= base * MAJOR_HEADING_SIZE ? 2 : 3, text: t });
       return;
     }
-    if (!l.pre) {
-      if (t.length < 25 && !/[.!?…"”]$/.test(t)) return;
-      if (k < firstLong && t.length < 80) return;
-      if (l.size < base * 0.8) return; // small print: captions, credits, sign-up boxes, the writer's note
-      if (linkShare(l.el, t) > 0.6) return;
+    if (!leaf.pre) {
+      if (t.length < SHORT_LINE && !/[.!?…"”]$/.test(t)) return;
+      if (k < firstLong && t.length < LONG_PARAGRAPH) return;
+      if (leaf.size < base * SMALL_PRINT) return;
+      if (linkShare(leaf.el, t) > MAX_LINK_SHARE) return;
     }
     seen.add(t);
-    blocks.push({ type: l.quote ? 'quote' : l.li ? 'li' : l.pre ? 'pre' : 'p', level: 0, text: t });
+    blocks.push({ type: leaf.quote ? 'quote' : leaf.li ? 'li' : leaf.pre ? 'pre' : 'p', level: 0, text: t });
   });
   while (blocks.length && blocks[blocks.length - 1].type === 'h') blocks.pop();
   title =
@@ -255,4 +283,4 @@ export function extract() {
     words: total2,
   };
 }
-export const longEnough = (a) => !!a && a.paras >= 4 && a.words >= 220;
+export const longEnough = (a) => !!a && a.paras >= MIN_PARAGRAPHS && a.words >= MIN_WORDS;

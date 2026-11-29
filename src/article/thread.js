@@ -10,7 +10,7 @@ import {
   timeLeftText,
   wordsFromEach,
 } from '../reader/thread.js';
-import { state } from './state.js';
+import { ASSUMED_WPM, state } from './state.js';
 import { col, root } from './view.js';
 
 /* ---------- the thread layout ----------
@@ -80,7 +80,7 @@ export function timeLeft() {
   if (!state.session.wordsFrom) state.session.wordsFrom = wordsFromEach(state.session.chunks);
   return timeLeftText(
     state.session.wordsFrom[Math.max(0, state.session.cur)],
-    measuredWpm(state.session.tracker, 230),
+    measuredWpm(state.session.tracker, ASSUMED_WPM),
     state.session.cur < 0,
   );
 }

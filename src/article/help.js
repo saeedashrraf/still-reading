@@ -34,8 +34,16 @@ const ASK = {
     'Shorten the article below to about a quarter of its length. Keep the main claims, the numbers and who said what. Plain paragraphs, no lists.',
   ],
 };
-const MAXQ = 6000;
-const FIGFORM =
+// characters of prompt put in a claude.ai link: longer links are refused by some browsers and servers
+const MAX_LINK_CHARS = 6000;
+// characters of prompt sent with the reader's key, well inside what the model takes in one request
+const MAX_SENT_CHARS = 60000;
+// tokens Claude may answer with: the shortened article needs more room than an answer about one passage
+const SHORTER_TOKENS = 2500;
+const ANSWER_TOKENS = 1200;
+// a pasted key shorter than this is a slip, not an Anthropic key
+const MIN_KEY_LENGTH = 20;
+const FIGURE_FORM =
   'Reply with one JSON object and nothing else, in one of these forms: {"kind":"flow","title":"...","items":[{"label":"...","note":"..."}]} for two to six steps in order; {"kind":"parts","title":"...","whole":"...","items":[{"label":"...","note":"..."}]} for a whole and its parts; {"kind":"compare","title":"...","sides":[{"title":"...","points":["..."]},{"title":"...","points":["..."]}]} for two things side by side; {"kind":"none","why":"..."} if a figure would not make it clearer. A label is at most six words.';
 function promptFor(kind, scope) {
   let text;
@@ -53,7 +61,7 @@ function promptFor(kind, scope) {
     ' (' +
     state.session.a.site +
     ')\n\n';
-  const room = MAXQ - head.length;
+  const room = MAX_LINK_CHARS - head.length;
   return { prompt: head + (text.length > room ? text.slice(0, room) : text), cut: text.length > room };
 }
 export function openHelp() {
@@ -109,7 +117,7 @@ function openAsk(kind, scope) {
   go.target = '_blank';
   go.rel = 'noopener';
   const link = () => {
-    go.href = 'https://claude.ai/new?q=' + encodeURIComponent(ta.value.slice(0, MAXQ));
+    go.href = 'https://claude.ai/new?q=' + encodeURIComponent(ta.value.slice(0, MAX_LINK_CHARS));
   };
   link();
   ta.addEventListener('input', link);
@@ -135,7 +143,7 @@ function openKey(then) {
   input.setAttribute('aria-label', 'Anthropic API key');
   const save = btn('btn cta', 'Save key', () => {
     const v = input.value.trim();
-    if (v.length < 20) {
+    if (v.length < MIN_KEY_LENGTH) {
       input.value = '';
       input.placeholder = 'That does not look like a key';
       return;
@@ -196,9 +204,9 @@ async function answerHere(kind, scope, prompt) {
       }),
     ),
   ]);
-  const content = kind === 'draw' ? prompt.replace(' Make it as an artifact.', '') + '\n\n' + FIGFORM : prompt;
+  const content = kind === 'draw' ? prompt.replace(' Make it as an artifact.', '') + '\n\n' + FIGURE_FORM : prompt;
   try {
-    const r = await claude(content.slice(0, 60000), kind === 'shorter' ? 2500 : 1200);
+    const r = await claude(content.slice(0, MAX_SENT_CHARS), kind === 'shorter' ? SHORTER_TOKENS : ANSWER_TOKENS);
     if (job !== state.askJob || !state.session) return;
     state.session.answered = (state.session.answered || 0) + 1;
     const parts = [];

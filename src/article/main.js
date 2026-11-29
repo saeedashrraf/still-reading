@@ -12,11 +12,19 @@ import { jump, step } from './session.js';
 import { applySettings, loadSettings, voice } from './settings.js';
 import { togglePanel } from './settings-panel.js';
 import { closeSheet } from './sheets.js';
-import { state } from './state.js';
+import { ASSUMED_WPM, state } from './state.js';
 import { build, el, hostEl, launch, makePage, page, paint, panel, root, shadow, sheetEl } from './view.js';
 import { listenStop, listenToggle, watchVoices } from './voice.js';
 
-/* ---------- opening and closing ---------- */
+// ms after start-up to look for the article once more: some pages fill in their text a moment after loading
+const SECOND_LOOK_MS = 1500;
+// ms between checks of the address: some sites change it without loading a new page
+const ADDRESS_CHECK_MS = 1000;
+// the Read button grows by at most this factor on a desk-width page shown small on a phone
+const MAX_BUTTON_SCALE = 4;
+// px: the narrowest screen the button size is worked out against
+const MIN_SCREEN_PX = 320;
+
 let held = null;
 function hold() {
   // put the page behind away, so the reader gets a phone-width screen even on a page laid out for a desk
@@ -85,9 +93,15 @@ function offer() {
   launch.hidden = !ok;
   if (ok) {
     launch.textContent = 'Read';
-    launch.appendChild(el('small', '', Math.max(1, Math.round(a.words / 230)) + ' min'));
+    launch.appendChild(el('small', '', Math.max(1, Math.round(a.words / ASSUMED_WPM)) + ' min'));
     // a desk-width page on a phone is shown small: grow the button to match
-    const k = Math.max(1, Math.min(4, window.innerWidth / Math.max(320, Math.min(screen.width, window.innerWidth))));
+    const k = Math.max(
+      1,
+      Math.min(
+        MAX_BUTTON_SCALE,
+        window.innerWidth / Math.max(MIN_SCREEN_PX, Math.min(screen.width, window.innerWidth)),
+      ),
+    );
     launch.style.transform = k > 1.05 ? 'scale(' + k.toFixed(2) + ')' : '';
     launch.style.transformOrigin = '100% 100%';
   }
@@ -131,8 +145,8 @@ function start() {
     if (state.session && document.hidden) state.session.away = true;
   });
   mount();
-  setTimeout(offer, 1500); // pages that fill in their text a moment after loading
-  setInterval(mount, 1000); // sites that change the address without loading a new page
+  setTimeout(offer, SECOND_LOOK_MS);
+  setInterval(mount, ADDRESS_CHECK_MS);
   window.__srArticle = {
     shadow,
     open,

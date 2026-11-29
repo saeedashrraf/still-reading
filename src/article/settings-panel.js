@@ -9,6 +9,15 @@ import { isThread } from './thread.js';
 import { aaTab, btn, el, panel, root, scrollToCur } from './view.js';
 import { bestVoice, canSpeak, listenStop, quality, sample, voices } from './voice.js';
 
+// a phone can offer hundreds of voices; past this many the list is too long to choose from
+const MAX_VOICES_LISTED = 150;
+// the voice's rate and the highlight's speed, as a share of normal: their limits, and the change per tap
+const RATE_MIN = 0.7;
+const RATE_MAX = 1.5;
+const HL_SPEED_MIN = 0.3;
+const HL_SPEED_MAX = 1.5;
+const SPEED_STEP = 0.1;
+
 export function paintPanel() {
   panel.textContent = '';
   const row = (label, ...kids) => {
@@ -125,7 +134,7 @@ export function paintPanel() {
     };
     const bv = bestVoice();
     opt('', bv ? 'Best on this phone: ' + bv.name : "The phone's default voice");
-    for (const v of voices().slice(0, 150))
+    for (const v of voices().slice(0, MAX_VOICES_LISTED))
       opt(v.name, v.name + (v.lang ? ' · ' + v.lang : '') + (quality(v) >= 3 ? ' · natural' : ''));
     sel.addEventListener('change', () => {
       if (state.speaking) listenStop();
@@ -136,14 +145,14 @@ export function paintPanel() {
     });
     const r = voice.rate || 1;
     const slow = seg('rate-down', 'Slower', () => {
-      voice.rate = Math.round(Math.max(0.7, r - 0.1) * 10) / 10;
+      voice.rate = Math.round(Math.max(RATE_MIN, r - SPEED_STEP) * 10) / 10;
     });
-    slow.disabled = r <= 0.7;
+    slow.disabled = r <= RATE_MIN;
     slow.setAttribute('aria-label', 'Read more slowly');
     const fast = seg('rate-up', 'Faster', () => {
-      voice.rate = Math.round(Math.min(1.5, r + 0.1) * 10) / 10;
+      voice.rate = Math.round(Math.min(RATE_MAX, r + SPEED_STEP) * 10) / 10;
     });
-    fast.disabled = r >= 1.5;
+    fast.disabled = r >= RATE_MAX;
     fast.setAttribute('aria-label', 'Read faster');
     const now = el('span', 'rate', Math.round(r * 10) / 10 + '×');
     now.id = 'rate-now';
@@ -230,14 +239,14 @@ export function paintPanel() {
   {
     const v = hlSpeed();
     const sl = seg('hl-slower', 'Slower', () => {
-      voice.hlSpeed = Math.round(Math.max(0.3, v - 0.1) * 10) / 10;
+      voice.hlSpeed = Math.round(Math.max(HL_SPEED_MIN, v - SPEED_STEP) * 10) / 10;
     });
-    sl.disabled = v <= 0.3 || voice.sweep !== true;
+    sl.disabled = v <= HL_SPEED_MIN || voice.sweep !== true;
     sl.setAttribute('aria-label', 'Slower highlight');
     const fa = seg('hl-faster', 'Faster', () => {
-      voice.hlSpeed = Math.round(Math.min(1.5, v + 0.1) * 10) / 10;
+      voice.hlSpeed = Math.round(Math.min(HL_SPEED_MAX, v + SPEED_STEP) * 10) / 10;
     });
-    fa.disabled = v >= 1.5 || voice.sweep !== true;
+    fa.disabled = v >= HL_SPEED_MAX || voice.sweep !== true;
     fa.setAttribute('aria-label', 'Faster highlight');
     const nw = el('span', 'rate', v + '×');
     nw.id = 'hl-speed';

@@ -9,6 +9,14 @@ import { now, state } from './state.js';
 import { build, paint, panel, scrollToCur, sheetEl } from './view.js';
 import { listenStop } from './voice.js';
 
+// Hz of the click for each kind of move, so the ear can tell them apart
+const TONE_NEXT = 880;
+const TONE_BACK = 660;
+const TONE_JUMP = 760;
+const TONE_FINISH = 520;
+// chunks to read after one probe before the next may be asked, so the question does not nag
+const PROBE_GAP = 8;
+
 export function setCur(i) {
   state.session.cur = i;
   state.session.t0 = now();
@@ -20,35 +28,35 @@ function record(kind) {
   const i = state.session.cur;
   if (i < 0 || state.session.timed.has(i)) return;
   state.session.timed.add(i);
-  const c = state.session.chunks[i];
+  const chunk = state.session.chunks[i];
   state.session.tracker.record(
     i,
     (now() - state.session.t0) / 1000,
-    kind || (state.session.away ? 'away' : c.kind === 'block' ? 'aside' : 'read'),
+    kind || (state.session.away ? 'away' : chunk.kind === 'block' ? 'aside' : 'read'),
   );
 }
-export function step(d) {
+export function step(direction) {
   if (!state.session || !sheetEl.hidden) return;
   if (!panel.hidden) togglePanel(false);
   if (state.speaking) listenStop();
-  if (d > 0) {
+  if (direction > 0) {
     const first = !state.session.timed.has(state.session.cur);
     record();
     if (state.session.cur >= state.session.chunks.length - 1) {
-      click(520);
+      click(TONE_FINISH);
       return finish();
     }
-    click(880);
+    click(TONE_NEXT);
     setCur(state.session.cur + 1);
     if (
       first &&
       state.session.tracker.ready &&
       state.session.tracker.flagNow() &&
-      state.session.cur - state.session.lastAsk > 8
+      state.session.cur - state.session.lastAsk > PROBE_GAP
     )
       ask();
   } else if (state.session.cur >= 0) {
-    click(660);
+    click(TONE_BACK);
     setCur(state.session.cur - 1);
   }
 }
@@ -63,7 +71,7 @@ export function jump(i) {
         state.session.tracker.record(k, 0, 'skip');
       }
   }
-  click(760);
+  click(TONE_JUMP);
   setCur(i);
 }
 export function jumpTo(i) {
@@ -76,7 +84,7 @@ export function jumpTo(i) {
         state.session.tracker.record(k, 0, 'skip');
       }
   }
-  click(760);
+  click(TONE_JUMP);
   setCur(i);
 }
 /** A change of step size (or of layout, which also sets it) takes effect at once: the article is cut again and you stay

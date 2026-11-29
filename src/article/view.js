@@ -16,6 +16,10 @@ import { CSS } from './styles.js';
 import { cardEl, isThread, paintThread, timeLeft } from './thread.js';
 import { canSpeak, listenToggle } from './voice.js';
 
+// Outside the thread the current sentence is scrolled to this share of the screen from the top, a little over a
+// quarter, so the lines just read stay in view above it (the Claude version uses 0.26).
+const SENTENCE_LEAD = 0.28;
+
 export const el = (tag, cls, text) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -179,19 +183,21 @@ export function scrollToCur() {
     page.scrollTop = 0;
     return;
   }
-  const r = (isThread() ? cardEl() : state.session.chunks[state.session.cur].el).getBoundingClientRect(),
-    pr = page.getBoundingClientRect();
+  const box = (isThread() ? cardEl() : state.session.chunks[state.session.cur].el).getBoundingClientRect(),
+    pageBox = page.getBoundingClientRect();
   const thread = isThread(),
-    g = state.session.th.group;
+    group = state.session.th.group;
   // in the thread the card moves down the line, and the page only follows when the card nears the bottom (or has
   // left the top)
   const top = scrollTarget({
     thread,
     scrollTop: page.scrollTop,
-    top: r.top - pr.top,
-    bottom: thread ? (g.length ? g[g.length - 1].getBoundingClientRect().bottom : r.bottom) - pr.top : 0,
+    top: box.top - pageBox.top,
+    bottom: thread
+      ? (group.length ? group[group.length - 1].getBoundingClientRect().bottom : box.bottom) - pageBox.top
+      : 0,
     height: page.clientHeight,
-    lead: 0.28, // outside the thread the sentence goes a little over a quarter down (the Claude version: 0.26)
+    lead: SENTENCE_LEAD,
   });
   if (top === null) return;
   const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -3,7 +3,7 @@
 import { hlSpeedFrom, saidWords, sweepTimings, voiceMsPerWord } from '../reader/highlight.js';
 import { measuredWpm } from '../reader/thread.js';
 import { voice } from './settings.js';
-import { state } from './state.js';
+import { ASSUMED_WPM, state } from './state.js';
 import { el } from './view.js';
 
 export const hlSpeed = () => hlSpeedFrom(voice.hlSpeed);
@@ -28,40 +28,40 @@ export function paintWords() {
   if (key !== state.session.paintKey) {
     if (state.session.cur !== state.session.painted) state.session.hue = (state.session.hue + 1) % HUES.length;
     for (const k of new Set([state.session.painted, state.session.cur])) {
-      const o = state.session.chunks[k];
-      if (o) {
-        if (o.el.firstElementChild) o.el.textContent = o.text;
-        o.el.classList.remove('sweep', 'voiced');
+      const old = state.session.chunks[k];
+      if (old) {
+        if (old.el.firstElementChild) old.el.textContent = old.text;
+        old.el.classList.remove('sweep', 'voiced');
       }
     }
-    const c = state.session.cur >= 0 ? state.session.chunks[state.session.cur] : null;
+    const lit = state.session.cur >= 0 ? state.session.chunks[state.session.cur] : null;
     const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (c && c.kind === 'text' && mode && !(mode !== 'voice' && calm)) {
-      const ws = c.text.split(' ');
-      c.el.textContent = '';
+    if (lit && lit.kind === 'text' && mode && !(mode !== 'voice' && calm)) {
+      const words = lit.text.split(' ');
+      lit.el.textContent = '';
       // at reading pace: your own measured pace once there is one, the voice's pace while listening; longer words take
       // longer
-      const wpm = measuredWpm(state.session.tracker, 230);
+      const wpm = measuredWpm(state.session.tracker, ASSUMED_WPM);
       const gap = follow ? voiceMsPerWord(voice.rate || 1) : 60000 / (wpm * hlSpeed()),
-        total = c.text.length + 1;
+        total = lit.text.length + 1;
       const slots =
         mode !== 'voice'
           ? sweepTimings(
-              ws.map((w) => w.length + 1),
+              words.map((w) => w.length + 1),
               total,
               gap,
               follow,
             )
           : [];
-      ws.forEach((w, k) => {
-        const sp = el('span', 'w', k < ws.length - 1 ? w + ' ' : w);
+      words.forEach((w, k) => {
+        const span = el('span', 'w', k < words.length - 1 ? w + ' ' : w);
         if (mode !== 'voice') {
-          sp.style.animationDelay = slots[k].delay + 'ms';
-          sp.style.animationDuration = slots[k].duration + 'ms';
+          span.style.animationDelay = slots[k].delay + 'ms';
+          span.style.animationDuration = slots[k].duration + 'ms';
         } /* the rest of the slot is the pause before the next word */
-        c.el.appendChild(sp);
+        lit.el.appendChild(span);
       });
-      c.el.classList.add(mode === 'voice' ? 'voiced' : 'sweep');
+      lit.el.classList.add(mode === 'voice' ? 'voiced' : 'sweep');
     }
     state.session.painted = state.session.cur;
     state.session.paintKey = key;
@@ -69,11 +69,11 @@ export function paintWords() {
 }
 /** While listening: the words of step i the voice has said so far (share: how far through its text it is). */
 export function voiceFill(i, share) {
-  const ws = [...state.session.chunks[i].el.querySelectorAll('.w')];
+  const spans = [...state.session.chunks[i].el.querySelectorAll('.w')];
   const said = saidWords(
-    ws.map((w) => w.textContent.length),
+    spans.map((w) => w.textContent.length),
     share,
     state.session.chunks[i].text.length,
   );
-  ws.forEach((w, k) => w.classList.toggle('said', said[k]));
+  spans.forEach((w, k) => w.classList.toggle('said', said[k]));
 }

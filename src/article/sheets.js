@@ -6,7 +6,9 @@ import { now, state } from './state.js';
 import { btn, el, page, sheetEl } from './view.js';
 import { listenStop } from './voice.js';
 
-/* ---------- sheets ---------- */
+// sentences to go back when the tracker cannot say where the pace went off
+const FALLBACK_REWIND = 3;
+
 export function openSheet(title, body, parts) {
   const card = el('div', 'card');
   card.setAttribute('role', 'dialog');
@@ -34,7 +36,7 @@ export const acts = (...b) => {
 };
 function goBack(resume) {
   const t = state.session.tracker.rewindTarget(resume - 1);
-  const target = t === null ? Math.max(0, resume - 3) : t;
+  const target = t === null ? Math.max(0, resume - FALLBACK_REWIND) : t;
   openSheet(
     'Go back to where you lost it?',
     resume - target > 0
@@ -110,10 +112,10 @@ export function ask() {
 }
 export function finish() {
   state.session.done = true;
-  const s = state.session.tracker.summary ? state.session.tracker.summary() : null;
-  const st = s && s.state ? s.state : [];
-  const on = st.filter((x) => x === 'on').length,
-    off = st.filter((x) => x === 'off').length;
+  const summary = state.session.tracker.summary ? state.session.tracker.summary() : null;
+  const verdicts = summary && summary.state ? summary.state : [];
+  const on = verdicts.filter((x) => x === 'on').length,
+    off = verdicts.filter((x) => x === 'off').length;
   const secs = Math.round((now() - state.session.began) / 1000);
   const line =
     on + off
@@ -134,10 +136,10 @@ export function finish() {
       ' This is a guess from timing alone.',
     (() => {
       const parts = [];
-      if (st.length) {
+      if (verdicts.length) {
         const strip = el('div', 'strip');
         strip.setAttribute('aria-label', 'Sentence by sentence: white on pace, pink off pace, grey not timed');
-        st.forEach((x) => strip.appendChild(el('i', x === 'on' ? 'on' : x === 'off' ? 'off' : '')));
+        verdicts.forEach((x) => strip.appendChild(el('i', x === 'on' ? 'on' : x === 'off' ? 'off' : '')));
         parts.push(
           strip,
           el(
