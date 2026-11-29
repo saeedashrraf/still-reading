@@ -17,10 +17,7 @@ import {
   LONE_RUN_SURE,
 } from './tracker-defaults.js';
 
-/**
- * The model for one session's chunks. Record each chunk's time as it is read; the questions (flagNow,
- * rewindTarget, summary) are answered from everything recorded so far.
- */
+/** The model for one session's chunks: record each time as it is read, then ask flagNow, rewindTarget, summary. */
 class Tracker {
   /**
    * @param {Array<import('./text/steps.js').Chunk>} chunks
@@ -105,7 +102,6 @@ class Tracker {
     // A pace measured over `count` chunks, weighed against the pace assumed before any was measured.
     const weigh = (measured, count) =>
       (settings.priorN * settings.priorMu + count * measured) / (settings.priorN + count);
-    // the pace and spread over the whole text
     const middle = timed ? median(xs) : settings.priorMu;
     const muAll = weigh(middle, timed);
     let sigma = settings.priorSigma;
@@ -190,14 +186,20 @@ class Tracker {
     return this._cache;
   }
 
-  /** Filtered probability of "off" at the latest step, or null while still learning the pace. */
+  /**
+   * The filtered probability of "off" at the latest chunk, or null while still learning the pace.
+   * @returns {number | null}
+   */
   pOffNow() {
     if (!this.ready || this.last < 0) return null;
     return this.compute().filtered[this.last];
   }
 
-  /** Whether to ask now. One odd sentence never asks: the model must be fairly sure at the latest timed
-   *  sentence, and the timed sentence before it must also fit autopilot better than reading. */
+  /**
+   * Whether to put the probe now. One odd sentence never asks: the model must be fairly sure at the latest timed
+   * sentence, and the timed sentence before it must also fit autopilot better than reading.
+   * @returns {boolean}
+   */
   flagNow() {
     if (!this.ready || this.last < 1) return false;
     const latest = this.last;
@@ -209,7 +211,11 @@ class Tracker {
     return before >= 0 && model.eOff[before] > model.eOn[before];
   }
 
-  /** Where the current off-rhythm stretch began, looking back from step i. Null if there is none. */
+  /**
+   * Where to rewind to: a little before the start of the current off-pace stretch, looking back from chunk i.
+   * @param {number} i
+   * @returns {number | null} a chunk number, or null if there is no stretch
+   */
   rewindTarget(i) {
     const model = this.compute();
     const settings = this.o;

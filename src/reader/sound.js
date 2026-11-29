@@ -18,6 +18,7 @@ const TAIL = 0.02;
  *   isOn: whether sound is on (checked first, nothing happens when off);
  *   onTry: called for each tone asked for while sound is on, before any audio is made;
  *   onPlayed: called after a tone has been started
+ * @returns {(freq: number, len: number, gain: number, when?: number) => void}
  */
 export function makeBlip({ isOn, onTry, onPlayed }) {
   let audio = null;

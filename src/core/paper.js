@@ -21,7 +21,7 @@ const SENT_END = /[.!?:]["'”’)\]]*$/;
 // Layout thresholds. Sizes are type sizes in points; "x body" is a multiple of the body type size; widths are
 // shares of a full line; heights on the page are shares of the page's height, from the bottom.
 const BODY_SIZE_SLACK = 0.6; // points either side of the body size that still count as body type
-const FULL_LINE_MIN_CHARS = 30; // a line this long or longer is used to measure the full width
+const FULL_LINE_MIN_CHARS = 30; // a body line longer than this is used to measure the full width
 const DEFAULT_FULL_WIDTH = 200; // points, when no full line is found
 const EDGE_TOP = 0.86; // above this or below EDGE_BOTTOM: a running head or foot, if it repeats
 const EDGE_BOTTOM = 0.13;
