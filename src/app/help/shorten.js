@@ -1,11 +1,12 @@
-/* The whole text at about half the length: asking Claude for it and opening the shorter version.
- * Used by the Help menu. */
+/* Shorten: the whole text at about half the length, asked of Claude and opened as a new session. The shorter
+ * session keeps the full text, so Help can bring it back. Used by the Help menu. */
 import { app } from '../state.js';
 import { $, core } from '../util.js';
 import { startSession } from '../session.js';
 import { openSheet } from '../probes.js';
 import { claudeError, sampleFn } from './ask-claude.js';
 
+// ask Claude for the shorter text; onText receives it as it grows
 async function shorten(text, onText, signal) {
   const sample = await sampleFn();
   if (!sample) throw { code: 'unavailable' };
@@ -32,6 +33,10 @@ async function shorten(text, onText, signal) {
   return res && typeof res.text === 'string' ? res.text.trim() : '';
 }
 
+/**
+ * Open the sheet that waits for the shorter version, and start reading it when it comes.
+ * @param {() => void} after what to do when the reader keeps the full text
+ */
 export function openShorten(after) {
   const ctl = new AbortController();
   const old = app.session;

@@ -1,5 +1,6 @@
-/* A figure of a sentence or a paragraph, described by Claude and drawn here: asking for it, drawing it, and
- * the Draw sheet with its kinds, prompt and zoom. Used by the Help menu. */
+/* Draw: a figure of a sentence or a paragraph, described by Claude as JSON (or Mermaid code) and drawn here.
+ * Asking for it, drawing it, and the Draw sheet with its kinds, prompt and zoom. Nothing is sent until the
+ * reader presses Send, and the reader may edit the request first. Used by the Help menu. */
 import { app } from '../state.js';
 import { $, core, esc } from '../util.js';
 import { openSheet } from '../probes.js';
@@ -13,6 +14,7 @@ const ERROR_CHARS = 200;
 // a value in a bar chart for showing: tenths for whole or large numbers, hundredths otherwise
 const figNum = (v) =>
   Math.abs(v) >= 100 || Number.isInteger(v) ? String(Math.round(v * 10) / 10) : String(Math.round(v * 100) / 100);
+// the figure as HTML, for each kind core.parseFigure can return (a diagram arrives already drawn as SVG)
 function figureHTML(f, scope) {
   const item = (x) => `<li><b>${esc(x.label)}</b>${x.note ? `<span>${esc(x.note)}</span>` : ''}</li>`;
   let h = '<figure class="fig">';
@@ -39,6 +41,7 @@ function figureHTML(f, scope) {
   }
   return h + '</figure>';
 }
+// ask for a figure; retry: why the last diagram could not be drawn, which is sent back with the request
 async function figureSpec(prompt, signal, retry, tier) {
   const sample = await sampleFn();
   if (!sample) throw { code: 'unavailable' };
@@ -69,11 +72,16 @@ async function figureReady(prompt, signal, tier) {
   return f;
 }
 
-// Draw: choose what to draw and in which form, see the request and change it if you like, then send it.
-// It starts on the whole paragraph (the sentence, when it stands alone) and on "Best fit". Nothing is sent until
-// you press Send.
+/**
+ * Open the Draw sheet: choose what to draw and in which form, see the request and change it if you like, then
+ * send it. It starts on the whole paragraph (the sentence, when it stands alone) and on "Best fit".
+ * @param {number} at the current chunk
+ * @param {number[]} para the chunks of its paragraph
+ * @param {() => void} after what Back to the text does
+ */
 export function openFigure(at, para, after) {
   const ctl = new AbortController();
+  // the sheet's choices, the request, the answers so far (by tier and request) and which send is the latest
   const sheet = {
     scope: para.length > 1 ? 'paragraph' : 'sentence',
     kind: 'auto',

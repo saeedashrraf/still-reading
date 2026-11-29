@@ -1,8 +1,7 @@
 /* The kinds of figure a reader can ask for, the JSON forms Claude answers in, and the request for a figure as
- * plain text. Used by the Draw sheet (help/figure.js). */
+ * plain text. The forms must match what core.parseFigure accepts. Used by the Draw sheet (help/figure.js). */
 
-// The kinds of figure a reader can ask for. "Best fit" leaves the choice to Claude.
-// m: the word a Mermaid diagram of this kind starts with. eg: a small example of its syntax, shown to Claude.
+// the JSON form of each kind the page draws itself, with its limits, as written in the request
 const FORM = {
   table:
     '{"kind":"table","title":"...","columns":["..."],"rows":[["..."]]} Two to four columns, at most eight rows, short cells.',
@@ -13,6 +12,13 @@ const FORM = {
   compare:
     '{"kind":"compare","title":"...","sides":[{"title":"...","points":["..."]},{"title":"...","points":["..."]}]} Exactly two sides, one to four points each.',
 };
+/**
+ * The kinds of figure offered in the Draw sheet, "Best fit" first (it leaves the choice to Claude). Those with
+ * `top` show before "More kinds".
+ * @type {Array<{ id: string, label: string, top?: boolean, m?: string, use?: string, eg?: string }>}
+ *   m: the word a Mermaid diagram of this kind starts with (none for the kinds the page draws itself);
+ *   use: what the kind is for, as told to Claude; eg: a small example of its syntax, shown to Claude
+ */
 export const FIG_KINDS = [
   { id: 'auto', label: 'Best fit', top: true },
   {
@@ -176,7 +182,13 @@ export const FIG_KINDS = [
 // chunks before the passage sent with it, so Claude knows what it refers to
 const CONTEXT_CHUNKS = 3;
 
-// The whole request for a figure, as plain text. This is what the reader sees, can edit, and what is sent.
+/**
+ * The whole request for a figure, as plain text: what the reader sees, can edit, and what is sent.
+ * @param {object[]} chunks the session's chunks
+ * @param {number[]} idx the chunks to draw, in order
+ * @param {object} kind one of FIG_KINDS
+ * @returns {string}
+ */
 export function figurePrompt(chunks, idx, kind) {
   const from = idx[0];
   const to = idx[idx.length - 1];

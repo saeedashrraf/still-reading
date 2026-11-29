@@ -1,4 +1,5 @@
 /* Pinch to zoom and drag to move inside the box that holds a figure, with buttons for a mouse or a keyboard.
+ * A double tap puts the figure back. The box's data-scale, data-x and data-y show the view, for the tests.
  * Used by the Draw sheet (help/figure.js). */
 import { clamp } from '../util.js';
 
@@ -15,9 +16,15 @@ const BUTTON_ZOOM = 1.4;
 const MIN_BOX_PX = 120;
 const MAX_BOX_SHARE = 0.44;
 
-// Pinch to zoom, drag to move, inside the box that holds a figure. Buttons do the same for a mouse or a keyboard.
+/**
+ * Make a figure zoomable and movable inside its box, and size the box to the figure.
+ * @param {HTMLElement} box the box, which clips the figure
+ * @param {HTMLElement} inner the figure, which is moved and scaled
+ * @returns {{ in: () => void, out: () => void, reset: () => void, fit: () => void }} the buttons' actions, and
+ *   fit to size the box again
+ */
 export function attachZoom(box, inner) {
-  const view = { s: 1, x: 0, y: 0 };
+  const view = { s: 1, x: 0, y: 0 }; // scale, and the figure's offset in px
   const pointers = new Map();
   let start = null;
   let lastTap = 0;

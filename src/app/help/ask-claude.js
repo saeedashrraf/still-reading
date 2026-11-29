@@ -1,5 +1,6 @@
 /* Asking Claude from inside the page: the brief, the conversation, the time budget, whether this view reaches
  * Claude, the model tiers, errors, and asking a question whose answer is then read in the reader.
+ * Claude is reached through window.claude.use('sample'), which only some views of the page offer.
  * Used by every part that talks to Claude, and by main.js for the ask and follow-up forms. */
 import { app } from '../state.js';
 import { $, core } from '../util.js';
@@ -18,6 +19,7 @@ const MAX_EACH = 4;
 // characters of a model's name shown
 const MODEL_NAME_CHARS = 60;
 
+// how Claude is asked to write, so the answer reads well one sentence at a time
 const BRIEF = [
   'You are answering inside a reading app on a phone. The app shows your answer one sentence at a time, so write for that.',
   '- Put the answer in the first sentence.',
@@ -31,6 +33,7 @@ const BRIEF = [
 ].join('\n');
 let asking = null; // { ctl, from, msg }
 
+// the reader's pace in words per minute, from the stored pace
 const paceWpm = () => {
   const pace = loadStore().pace;
   return pace && Number.isFinite(pace.mu) ? Math.round(60 / Math.exp(pace.mu)) : FALLBACK_WPM;
@@ -85,16 +88,21 @@ function focusBlock() {
   return '\n\n(Reading your last answer, the reader:\n' + parts.join('\n') + '\n' + todo + 'Do not mention this note.)';
 }
 
+/**
+ * The page's way to ask Claude, when this view has one.
+ * @returns {Promise<Function|null>} sample(prompt or messages, options), or null
+ */
 export function sampleFn() {
   try {
     if (window.claude && typeof window.claude.use === 'function')
       return Promise.resolve(window.claude.use('sample')).catch(() => null);
   } catch (e) {
-    /* fall through */
+    /* no Claude here */
   }
   return Promise.resolve(null);
 }
 
+/** Find out whether this view reaches Claude, and mark the page with has-claude if it does. */
 export function initAskClaude() {
   sampleFn().then((sample) => {
     app.claudeOK = !!sample;
@@ -102,6 +110,11 @@ export function initAskClaude() {
   });
 }
 
+/**
+ * What to tell the reader when asking Claude failed.
+ * @param {*} err the error, with a code from the page when it has one
+ * @returns {string}
+ */
 export function claudeError(err) {
   const code = err && err.code;
   if (code === 'unavailable') return 'This view cannot reach Claude.';
@@ -110,8 +123,10 @@ export function claudeError(err) {
   return 'Could not get an answer' + (err && err.message ? ': ' + err.message : '.');
 }
 
-// Ask Claude to say sentences idx[0]..idx[last] of `chunks` another way. onText receives the text as it grows.
-// The ways a passage can be reworked. tier: which class of model the page asks for when you have not chosen one.
+/**
+ * The ways Help can rework a passage, with the words of their sheet. tier: which class of model is asked when the
+ * reader has not chosen one.
+ */
 export const ASK = {
   simpler: { label: 'Simpler', title: 'Another way to say it', wait: 'Claude is rewording it.', tier: 'quick' },
   explain: { label: 'Explain', title: 'What this is saying', wait: 'Claude is explaining it.', tier: 'default' },
@@ -122,27 +137,49 @@ const TIERS = [
   ['default', 'Standard'],
   ['complex', 'Deep'],
 ];
+/**
+ * The class of model the reader chose for one kind of request.
+ * @param {string} what the kind of request: a key of ASK, or 'draw'
+ * @param {string} fallback the tier when none is chosen
+ * @returns {'quick'|'default'|'complex'|string}
+ */
 export const tierFor = (what, fallback) => {
   const tier = (loadStore().tiers || {})[what];
   return TIERS.some((x) => x[0] === tier) ? tier : fallback;
 };
+/**
+ * Keep the class of model chosen for one kind of request.
+ * @param {string} what the kind of request: a key of ASK, or 'draw'
+ * @param {'quick'|'default'|'complex'} tier
+ */
 export const setTier = (what, tier) => {
   const store = loadStore();
   store.tiers = Object.assign({}, store.tiers, { [what]: tier });
   saveStore(store);
 };
+/** How each class of model is named to the reader. */
 export const TIER_WORD = { quick: 'fast', default: 'standard', complex: 'most capable' };
 const TIER_NEXT = { quick: 'default', default: 'complex', complex: 'quick' };
-// One plain line says where the request goes. "Change" steps through the three, for the rare time it matters.
+/**
+ * One plain line saying which model the request goes to. "Change" steps through the three, for the rare time it
+ * matters.
+ * @param {'quick'|'default'|'complex'} now the tier in use
+ * @returns {string} HTML
+ */
 export const tierRowHTML = (now) =>
   `<p class="opt-note" id="model-line">Goes to Claude's <b>${TIER_WORD[now]}</b> model. <button class="seg small" type="button" data-tier="${TIER_NEXT[now]}" aria-label="Change the model: now ${TIER_WORD[now]}">Change</button></p>`;
-// The name of the model that answered, when the platform reports it.
+/**
+ * The name of the model that answered, when the page reports it.
+ * @param {object} res Claude's answer
+ * @returns {string} the name, or ''
+ */
 export const modelOf = (res) => {
   const m = res && res.modelApplied;
   const name = typeof m === 'string' ? m : m && typeof m === 'object' ? m.model || m.name || m.id : '';
   return typeof name === 'string' ? name.slice(0, MODEL_NAME_CHARS) : '';
 };
 
+// back to where the question was asked, with why there is no answer
 function askFailed(job, text) {
   asking = null;
   show(job.from);
@@ -150,6 +187,15 @@ function askFailed(job, text) {
   job.msg.textContent = text;
 }
 
+/**
+ * Ask Claude a question from the start page or the results, show the answer being written, then read it in the
+ * reader. A follow-up carries the conversation so far and what the last reading showed.
+ * @param {string} question
+ * @param {'home'|'results'} from the screen it was asked from, which failures go back to
+ * @param {HTMLElement} msgEl where to say what went wrong
+ * @param {boolean} fresh start a new conversation instead of following up
+ * @returns {Promise<void>}
+ */
 export async function askClaude(question, from, msgEl, fresh) {
   question = question.trim();
   if (!question) {
@@ -209,6 +255,7 @@ export async function askClaude(question, from, msgEl, fresh) {
   }
 }
 
+/** Stop waiting for an answer and go back to where the question was asked. */
 export function cancelAsk() {
   if (!asking) return show('home');
   const job = asking;

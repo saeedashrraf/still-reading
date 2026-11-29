@@ -1,5 +1,6 @@
 /* Another wording from Claude: the prompts for Simpler, Explain and Rewrite, sending them, and the sheets that
- * show the request and the answer. Used by the Help menu, the drift question and the results' stretches. */
+ * show the request and the answer. From Help the reader sees and may edit the request before it is sent; from
+ * the probe and the results it is sent at once. Used by Help, the probe and the results' stretches. */
 import { app } from '../state.js';
 import { $, clamp, esc } from '../util.js';
 import { loadStore, saveStore } from '../store.js';
@@ -12,6 +13,12 @@ const CONTEXT_CHUNKS = 3;
 const SIMPLER_MIN_SENTENCES = 2;
 const SIMPLER_MAX_SENTENCES = 6;
 
+/**
+ * Open a sheet that sends a request at once and shows the answer as it arrives.
+ * @param {number[]} idx the chunks to rework, in order
+ * @param {string} scope 'explain' to explain them, anything else ('stretch', say) to say them more simply
+ * @param {() => void} after what Back to the text does
+ */
 export function openExplain(idx, scope, after) {
   const ctl = new AbortController();
   app.session.sheet = { type: 'explain' };
@@ -46,11 +53,18 @@ export function openExplain(idx, scope, after) {
     });
 }
 
-// Simpler, Explain, Rewrite: choose the paragraph or the one sentence, see the request and the model it goes to,
-// change either if you like, then send. Nothing is sent until you press Send.
+/**
+ * Open the Simpler, Explain or Rewrite sheet: choose the paragraph or the one sentence, see the request and the
+ * model it goes to, change either if you like, then send. Nothing is sent until the reader presses Send.
+ * @param {number} at the current chunk
+ * @param {number[]} para the chunks of its paragraph
+ * @param {'simpler'|'explain'|'rewrite'} kind0 the choice the sheet opens on
+ * @param {() => void} after what Back to the text does
+ */
 export function openAsk(at, para, kind0, after) {
   const ctl = new AbortController();
   const many = para.length > 1;
+  // the sheet's choices, the request, the answers so far (by tier and request) and which send is the latest
   const sheet = {
     scope: many && loadStore().helpScope !== 'sentence' ? 'paragraph' : 'sentence',
     kind: kind0,
@@ -238,7 +252,7 @@ function helpPrompt(kind, chunks, idx, scope) {
     ])
     .join('\n');
 }
-// Send a request for text. Resolves to { text, model }.
+// Send a request for text. Resolves to { text, model }; onText receives the text as it grows.
 async function askText(prompt, tier, onText, signal) {
   const sample = await sampleFn();
   if (!sample) throw { code: 'unavailable' };
@@ -252,7 +266,15 @@ async function askText(prompt, tier, onText, signal) {
   app.claudeUsed = true;
   return { text: res && typeof res.text === 'string' ? res.text.trim() : '', model: modelOf(res) };
 }
-// Used where there is no prompt to show: the stretch you drifted through, reworded in one go.
+/**
+ * Rework chunks with no request shown first, as for the stretch the reader drifted through.
+ * @param {object[]} chunks the session's chunks
+ * @param {number[]} idx the chunks to rework, in order
+ * @param {string} scope 'explain' to explain them; anything else asks for Simpler
+ * @param {(text: string) => void} onText receives the answer as it grows
+ * @param {AbortSignal} signal stops the request
+ * @returns {Promise<string>} the answer
+ */
 export async function rephrase(chunks, idx, scope, onText, signal) {
   const kind = scope === 'explain' ? 'explain' : 'simpler';
   return (await askText(helpPrompt(kind, chunks, idx, scope), ASK[kind].tier, onText, signal)).text;

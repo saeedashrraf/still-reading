@@ -1,5 +1,6 @@
 /* Help: the "What would help here?" sheet that offers Simpler, Explain, Rewrite, Draw and Shorten (or the
- * full text back). Opened by the Help button, wired in main.js. */
+ * full text back, when the text being read is the shortened one). Help is only offered where the page reaches
+ * Claude. Opened by the Help button, wired in main.js. */
 import { app } from '../state.js';
 import { $ } from '../util.js';
 import { setCurrent, startSession } from '../session.js';
@@ -8,13 +9,14 @@ import { openFigure } from './figure.js';
 import { openShorten } from './shorten.js';
 import { openAsk } from './rephrase.js';
 
-/* ---------- another wording, from Claude ---------- */
+/** Open Help for the current chunk and its paragraph. */
 export function onHelp() {
   if (!app.session || app.session.done || app.session.sheet || !app.claudeOK) return;
+  // Help is about the text, so step off the title first
   if (app.session.onTitle) {
     app.session.onTitle = false;
     setCurrent(0);
-  } // Help is about the text, so step off the title first
+  }
   const i = app.session.cur;
   app.session.untimed.add(i); // time spent in this menu is not reading time
   app.session.sheet = { type: 'help' };
