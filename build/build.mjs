@@ -139,7 +139,8 @@ const plainAscii = (out, name) => {
 }
 
 // The article reader does not open PDFs, so the part of the core that reads papers is left out: src/core/paper.js
-// (and citations.js, which only it imports) is swapped for src/core/paper-stub.js, which has the same names, empty.
+// (and citations.js and paper-lines.js, which only it imports) is swapped for src/core/paper-stub.js, which has the
+// same names, empty.
 let paperSwapped = false;
 const noPaperPlugin = {
   name: 'core-without-paper',
