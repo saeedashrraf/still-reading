@@ -11,8 +11,8 @@ const script = path.join(root, 'dist', 'still-reading-article.user.js');
 const version = JSON.parse(fs.readFileSync(path.join(root, 'extension', 'manifest.json'), 'utf8')).version;
 // The article checks that read the source text for addresses and storage cannot pass on minified code.
 const EXPECTED = [
-  'the only addresses in the script should be claude.ai and api.anthropic.com',
-  "the script should send only to Anthropic, and keep nothing in the page's own storage",
+  "the only addresses in the script should be claude.ai, api.anthropic.com and the translator's two hosts",
+  "the script should send only to Anthropic, download only the translator's files, and use no localStorage or cookies",
 ];
 const failures = [];
 const fail = (m) => {

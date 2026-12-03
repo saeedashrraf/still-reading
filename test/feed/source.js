@@ -20,14 +20,19 @@ module.exports = async () => {
   check(
     !/innerHTML|eval\(/.test(src.replace(/\/\*[\s\S]*?\*\//g, '')) &&
       (src.match(/https?:\/\/[a-z0-9.-]+/g) || []).every(
-        (u) => u === 'https://api.anthropic.com' || u === 'https://claude.ai',
+        (u) =>
+          u === 'https://api.anthropic.com' ||
+          u === 'https://claude.ai' ||
+          u === 'https://cdn.jsdelivr.net' ||
+          u === 'https://storage.googleapis.com',
       ),
-    'the scripts should build nothing from markup and name no address but Anthropic: ' +
+    'the scripts should build nothing from markup and name no address but Anthropic and the two hosts of the translator: ' +
       (src.match(/https?:\/\/[a-z0-9.-]+/g) || []).join(' '),
   );
   check(
-    manifest.host_permissions.join() === 'https://api.anthropic.com/*' &&
+    manifest.host_permissions.join() ===
+      'https://api.anthropic.com/*,https://cdn.jsdelivr.net/*,https://storage.googleapis.com/*' &&
       fs.existsSync(path.join(dir, manifest.background.service_worker)),
-    'the extension should ask for Anthropic and nothing else',
+    "the extension should ask for Anthropic and the translator's two hosts, and nothing else",
   );
 };

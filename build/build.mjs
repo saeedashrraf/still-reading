@@ -51,10 +51,31 @@ async function bundle(entry, plugins = []) {
 // The page's stylesheet: these files in src/app/styles/, joined in this order. Order matters: later rules override
 // earlier ones for the same elements, so a file's place in this list is part of how the page looks.
 const APP_STYLES = [
-  'tokens.css', 'themes.css', 'base.css', 'ask.css', 'trace.css', 'reader-controls.css', 'reader-progress.css',
-  'page.css', 'page-blocks.css', 'highlight.css', 'thread.css', 'thread-rows.css', 'reader-extras.css',
-  'sheets.css', 'figure-sheet.css', 'figure.css', 'notes-profile.css', 'replay-quiz.css', 'paste.css',
-  'results.css', 'sheet-cards.css', 'sheet-choices.css', 'panels.css', 'screens.css', 'swatches.css',
+  'tokens.css',
+  'themes.css',
+  'base.css',
+  'ask.css',
+  'trace.css',
+  'reader-controls.css',
+  'reader-progress.css',
+  'page.css',
+  'page-blocks.css',
+  'highlight.css',
+  'thread.css',
+  'thread-rows.css',
+  'reader-extras.css',
+  'sheets.css',
+  'figure-sheet.css',
+  'figure.css',
+  'notes-profile.css',
+  'replay-quiz.css',
+  'paste.css',
+  'results.css',
+  'sheet-cards.css',
+  'sheet-choices.css',
+  'panels.css',
+  'screens.css',
+  'swatches.css',
 ];
 {
   let html = read('src/app/index.template.html');
@@ -97,7 +118,7 @@ const header = (lines) =>
     '\n',
   ) + '\n';
 // What both userscripts ask of the manager: its request and storage functions (in both the GM. and the older GM_
-// spelling), the one address they talk to, and to run in the page's content once it has loaded, not in frames.
+// spelling), the addresses they talk to, and to run in the page's content once it has loaded, not in frames.
 const COMMON = [
   ['grant', 'GM.xmlHttpRequest'],
   ['grant', 'GM.getValue'],
@@ -105,6 +126,8 @@ const COMMON = [
   ['grant', 'GM.deleteValue'],
   ['grant', 'GM_xmlhttpRequest'],
   ['connect', 'api.anthropic.com'],
+  ['connect', 'cdn.jsdelivr.net'], // the on-device translator's engine
+  ['connect', 'storage.googleapis.com'], // and its language packs
   ['inject-into', 'content'],
   ['run-at', 'document-idle'],
   ['noframes', ''],

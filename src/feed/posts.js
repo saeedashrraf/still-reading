@@ -4,6 +4,7 @@
 import core from '../core/index.js';
 import { A } from './sites.js';
 import { saved } from './storage.js';
+import { openTranslate } from './translate.js';
 import { col, el, endNote, scroller, sheetEl, viewer } from './view.js';
 import { SOUND } from './sound.js';
 import { miniStep } from './rework.js';
@@ -137,6 +138,11 @@ export function addPost(p) {
     cb.dataset.id = 'claude';
     cb.addEventListener('click', () => openClaude(p));
     acts.appendChild(cb);
+    const tb = el('button', '', 'Translate');
+    tb.type = 'button';
+    tb.dataset.id = 'translate';
+    tb.addEventListener('click', () => openTranslate(p));
+    acts.appendChild(tb);
   }
   if (p.url) {
     const l = el('a', '', 'Open on ' + A.name);

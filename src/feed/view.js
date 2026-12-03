@@ -93,6 +93,15 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
 .card .row { display:grid; gap:10px; grid-template-columns:1fr 1fr; }
 .card .row.one { grid-template-columns:1fr; }
 .card .btn { border-radius:12px; min-height:48px; white-space:normal; }
+.tr { display:flex; flex-direction:column; gap:12px; margin:0 0 14px; }
+.tr-langs { display:flex; gap:10px; }
+.tr-langs label { flex:1; display:flex; flex-direction:column; gap:6px; font-size:.8rem; font-weight:600; color:var(--muted); }
+.tr-langs select { font:inherit; padding:11px 8px; border:1px solid var(--rule); border-radius:10px; background:var(--paper); color:var(--ink); min-width:0; }
+.card .tr-note { margin:0; }
+.tr-bar { height:6px; border-radius:3px; background:var(--rule); overflow:hidden; }
+.tr-bar div { height:100%; width:0; background:var(--note); transition:width .2s; }
+.card .tr-out { margin:0; padding:12px 14px; border-left:3px solid var(--note); color:var(--ink); font:400 1.05rem/1.55 var(--read); white-space:pre-wrap; overflow-wrap:anywhere; }
+.tr .btn:disabled { opacity:.55; }
 .card ul { list-style:none; margin:0 0 14px; padding:0; }
 .card li { border-left:3px solid var(--note); padding:6px 0 6px 12px; margin:0 0 10px; font:400 1rem/1.5 var(--read); overflow-wrap:anywhere; }
 .card li small { display:block; font:400 .84rem/1.4 var(--ui); color:var(--muted); }

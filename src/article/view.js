@@ -15,6 +15,7 @@ import { drifted, openToc } from './sheets.js';
 import { now, state } from './state.js';
 import { CSS } from './styles.js';
 import { cardEl, isThread, paintThread, timeLeft } from './thread.js';
+import { openTranslate } from './translate.js';
 import { canSpeak, listenToggle } from './voice.js';
 
 // Outside the thread the current sentence is scrolled to this share of the screen from the top, a little over a
@@ -282,6 +283,7 @@ export function makePage() {
     listenTab,
     btn('tab pink', 'I drifted', () => drifted()),
     btn('tab ink', 'Help', () => openHelp()),
+    btn('tab ink', 'Translate', () => openTranslate()),
   );
   const nav = el('div', 'nav');
   backBtn = btn('nb', 'Back', () => step(-1));
