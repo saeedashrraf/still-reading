@@ -26,6 +26,8 @@ The words used in the code and the docs, in alphabetical order, with the file wh
   `src/feed/harvest.js`.
 - **Help**: the sheet with simpler wording, explain, rewrite, draw, shorten. `src/app/help/`,
   `src/article/help.js`.
+- **language pack**: the files that translate from one language to one other on the device (a
+  model, a shortlist and one or two vocabularies, about 16 MB to download). `src/reader/translate.js`.
 - **kept posts**: posts kept in the feed reader, stored in the browser and downloadable as notes.
   `src/feed/kept.js`.
 - **lapse**: a run of chunks where the pace was off. `src/core/tracker.js`.

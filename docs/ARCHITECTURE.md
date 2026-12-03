@@ -154,6 +154,31 @@ in `src/reader/claude-client.js` (made in `src/article/claude-client.js` and
 - Both readers can also open `claude.ai/new?q=...` with the request filled in, cut to 6,000
   characters, for a reader who uses their own Claude subscription.
 
+## Translation on the device
+
+The article and feed readers can translate a paragraph or a post without sending it anywhere. The
+Translate tab (article) or button (feed) opens a sheet with two languages; the first use of a pair
+downloads its language pack, and after that the translation runs on the device.
+
+- `src/reader/translate.js` reckons: the 17 languages, the 29 packs, which packs a pair needs (one,
+  or two through English), a pack's files and sizes, the lines shown to the reader. No DOM, no
+  network.
+- `src/reader/translate-files.js` downloads a file and keeps it. As the extension, the background
+  script downloads and keeps one copy for every site. As a userscript, the files are kept in the
+  site's own IndexedDB, so each site downloads its own copy.
+- `src/reader/translate-engine.js` starts the engine and translates. The engine is Bergamot, the
+  one behind Firefox's offline translation: its script and WebAssembly come from the npm package
+  `@browsermt/bergamot-translator` on cdn.jsdelivr.net, and the packs from Mozilla's bucket on
+  storage.googleapis.com. It runs in a worker made from the downloaded script, or on the page's
+  own thread where a site allows no such worker.
+- `src/reader/translate-panel.js` is the inside of the sheet, shared by both readers;
+  `src/article/translate.js` and `src/feed/translate.js` put it in each reader's own sheet.
+
+The tests cannot download the real engine. `test/helpers/translate-stand-in.js` answers for the
+two hosts with a stand-in that keeps the engine's contract, so downloading, keeping, the worker,
+the page fallback and the failure path all run for real; the translating itself does not. The
+Claude version has no Translate button: a page inside Claude may not download the packs.
+
 ## The build
 
 `npm run build` runs `build/build.mjs`. It bundles each program from its `main.js` with esbuild as
@@ -191,11 +216,11 @@ before them in their group). `npm test` builds and runs every suite through `scr
 | Suite | What it runs | The total it prints |
 | --- | --- | --- |
 | `test/core` | the core under Node, then simulated readers | `19 fixture tests passed` |
-| `test/reader` | `src/reader` under Node | `29 fixture tests passed` |
+| `test/reader` | `src/reader` under Node | `37 fixture tests passed` |
 | `test/app` | the built page in headless Chrome | `301 checks, 0 problem(s)` |
 | `test/app/pdf` | layout rules on stand-in papers, then the page | `50 checks, 0 problem(s)` |
-| `test/article` | the article script on stand-in pages | `140 checks, 0 problems` |
-| `test/feed` | the feed script on stand-in X and Facebook pages | `92 checks, 0 problem(s)` |
+| `test/article` | the article script on stand-in pages | `163 checks, 0 problems` |
+| `test/feed` | the feed script on stand-in X and Facebook pages | `100 checks, 0 problem(s)` |
 | `test/bundle` | the article userscript's form, then the article checks | `bundle: 0 problem(s)` |
 
 The simulated readers (`test/helpers/sim.js`, `test/core/simulate.js`) assume the lab finding:

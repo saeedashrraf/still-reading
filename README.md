@@ -60,6 +60,15 @@ The article and feed readers can answer with Claude using your own Anthropic API
 kept in the extension's or the userscript manager's storage, never in the page's, and is sent only
 to api.anthropic.com.
 
+## Translating on the device
+
+The article and feed readers have a Translate button. You choose two languages; the first time, it
+downloads that pair's language pack (about 16 MB, or two packs when the pair goes through English)
+and from then on translates on the device, sending nothing anywhere. There are 17 languages. As a
+userscript the pack is kept per site, so a new site downloads it again; the extension keeps one
+copy for all sites. This has been tested with a stand-in for the engine only: the real engine has
+not been run yet, on any device.
+
 ## Read next
 
 - `docs/ARCHITECTURE.md`: the layers, where each part lives, and the path of one reading.
