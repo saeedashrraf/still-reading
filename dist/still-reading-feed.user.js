@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Still Reading? for X and Facebook
 // @namespace    still-reading
-// @version      0.26.0
+// @version      0.27.0
 // @description  Shows the X and Facebook feeds as a plain reading column, and asks when posts go by faster than they can be read.
 // @match        https://x.com/*
 // @match        https://twitter.com/*
@@ -15,6 +15,8 @@
 // @grant        GM.deleteValue
 // @grant        GM_xmlhttpRequest
 // @connect      api.anthropic.com
+// @connect      cdn.jsdelivr.net
+// @connect      storage.googleapis.com
 // @inject-into  content
 // @run-at       document-idle
 // @noframes
@@ -1539,6 +1541,15 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
 .card .row { display:grid; gap:10px; grid-template-columns:1fr 1fr; }
 .card .row.one { grid-template-columns:1fr; }
 .card .btn { border-radius:12px; min-height:48px; white-space:normal; }
+.tr { display:flex; flex-direction:column; gap:12px; margin:0 0 14px; }
+.tr-langs { display:flex; gap:10px; }
+.tr-langs label { flex:1; display:flex; flex-direction:column; gap:6px; font-size:.8rem; font-weight:600; color:var(--muted); }
+.tr-langs select { font:inherit; padding:11px 8px; border:1px solid var(--rule); border-radius:10px; background:var(--paper); color:var(--ink); min-width:0; }
+.card .tr-note { margin:0; }
+.tr-bar { height:6px; border-radius:3px; background:var(--rule); overflow:hidden; }
+.tr-bar div { height:100%; width:0; background:var(--note); transition:width .2s; }
+.card .tr-out { margin:0; padding:12px 14px; border-left:3px solid var(--note); color:var(--ink); font:400 1.05rem/1.55 var(--read); white-space:pre-wrap; overflow-wrap:anywhere; }
+.tr .btn:disabled { opacity:.55; }
 .card ul { list-style:none; margin:0 0 14px; padding:0; }
 .card li { border-left:3px solid var(--note); padding:6px 0 6px 12px; margin:0 0 10px; font:400 1rem/1.5 var(--read); overflow-wrap:anywhere; }
 .card li small { display:block; font:400 .84rem/1.4 var(--ui); color:var(--muted); }
@@ -1680,13 +1691,529 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
     // a second, higher click when you cross into a new post
   };
 
-  // src/reader/claude-client.js
+  // src/reader/translate.js
+  var ENGINE_BASE = "https://cdn.jsdelivr.net/npm/@browsermt/bergamot-translator@0.4.9/worker/";
+  var ENGINE_FILES = ["bergamot-translator-worker.js", "bergamot-translator-worker.wasm"];
+  var PACKS_BASE = "https://storage.googleapis.com/bergamot-models-sandbox/0.3.3/";
+  var PIVOT = "en";
+  var LANGUAGES = {
+    bg: "Bulgarian",
+    cs: "Czech",
+    nl: "Dutch",
+    en: "English",
+    et: "Estonian",
+    fr: "French",
+    de: "German",
+    is: "Icelandic",
+    it: "Italian",
+    nb: "Norwegian (Bokm\u00E5l)",
+    nn: "Norwegian (Nynorsk)",
+    fa: "Persian",
+    pl: "Polish",
+    pt: "Portuguese",
+    ru: "Russian",
+    es: "Spanish",
+    uk: "Ukrainian"
+  };
+  var PACKS = "bgen csen deen enbg encs ende enes enet enfr enit enpl enpt esen eten fren iten nben plen pten enfa ennl enru enuk faen isen nlen nnen ruen uken".split(" ");
+  var TYPICAL_PACK_MB = { wire: 16, kept: 23 };
+  var BYTES_PER_MB = 1048576;
+  var byName = (a, b) => LANGUAGES[a].localeCompare(LANGUAGES[b]);
+  var sources = () => Object.keys(LANGUAGES).filter((code) => targetsFor(code).length > 0).sort(byName);
+  function routeFor(from, to) {
+    if (!LANGUAGES[from] || !LANGUAGES[to]) return null;
+    if (from === to) return [];
+    if (PACKS.includes(from + to)) return [from + to];
+    if (PACKS.includes(from + PIVOT) && PACKS.includes(PIVOT + to)) return [from + PIVOT, PIVOT + to];
+    return null;
+  }
+  function targetsFor(from) {
+    return Object.keys(LANGUAGES).filter((to) => to !== from && routeFor(from, to)).sort(byName);
+  }
+  function languageOf(tag) {
+    const code = String(tag || "").toLowerCase().split(/[-_]/)[0];
+    if (code === "no") return "nb";
+    return LANGUAGES[code] ? code : "";
+  }
+  function firstPair(pageTag, deviceTag, saved2) {
+    const ok = saved2 && routeFor(saved2.from, saved2.to) && saved2.from !== saved2.to;
+    if (ok) return { from: saved2.from, to: saved2.to };
+    const from = languageOf(pageTag) || PIVOT;
+    const wanted = languageOf(deviceTag);
+    const reachable = targetsFor(from);
+    const to = reachable.includes(wanted) ? wanted : reachable.includes(PIVOT) ? PIVOT : reachable[0];
+    return { from, to };
+  }
+  function packFiles(pack, registry) {
+    const entry = registry && registry[pack];
+    if (!entry || !entry.model || !entry.lex) return [];
+    const vocabs = entry.vocab ? [entry.vocab] : [entry.srcvocab, entry.trgvocab].filter(Boolean);
+    const file = (role, f) => ({
+      role,
+      name: f.name,
+      url: PACKS_BASE + pack + "/" + f.name,
+      size: Number(f.size) || 0,
+      wire: Number(f.estimatedCompressedSize) || Number(f.size) || 0
+    });
+    return [file("model", entry.model), file("lex", entry.lex), ...vocabs.map((v) => file("vocab", v))];
+  }
+  function modelConfig(modelName) {
+    const precision = /intgemm8\.bin$/.test(modelName) ? "int8shiftAll" : "int8shiftAlphaAll";
+    return [
+      "beam-size: 1",
+      "normalize: 1.0",
+      "word-penalty: 0",
+      "cpu-threads: 0",
+      "gemm-precision: " + precision,
+      "skip-cost: true",
+      "alignment: soft",
+      "quiet: true",
+      "quiet-translation: true",
+      "max-length-break: 128",
+      "mini-batch-words: 1024",
+      "workspace: 128",
+      "max-length-factor: 2.0",
+      ""
+    ].join("\n");
+  }
+  function routeSize(route, registry) {
+    let wire = 0;
+    let kept2 = 0;
+    for (const pack of route) {
+      const files = packFiles(pack, registry);
+      if (!files.length) {
+        wire += TYPICAL_PACK_MB.wire;
+        kept2 += TYPICAL_PACK_MB.kept;
+        continue;
+      }
+      wire += files.reduce((sum, f) => sum + f.wire, 0) / BYTES_PER_MB;
+      kept2 += files.reduce((sum, f) => sum + f.size, 0) / BYTES_PER_MB;
+    }
+    return { wire: Math.round(wire), kept: Math.round(kept2) };
+  }
+  function packNote(from, to, ready, registry) {
+    const route = routeFor(from, to);
+    if (!route) return "There is no language pack from " + LANGUAGES[from] + " to " + LANGUAGES[to] + ".";
+    if (!route.length) return "Choose two different languages.";
+    if (ready) return "The language pack is on this device. Nothing is sent anywhere.";
+    const size = routeSize(route, registry);
+    const packs = route.length > 1 ? "two language packs (it goes through English)" : "one language pack";
+    return "The first time, this downloads " + packs + ", about " + size.wire + " MB. After that it translates on this device and sends nothing anywhere.";
+  }
+  function translateError(error) {
+    const code = error && error.code;
+    if (code === "net") return "The download did not finish. Check the connection and try again.";
+    if (code === "pack") return "That language pack is not there any more.";
+    if (code === "engine") return "The translator could not start on this page. Some sites do not allow it.";
+    return "The translation did not work.";
+  }
+
+  // src/reader/translate-files.js
   var ext2 = typeof chrome !== "undefined" && chrome.storage && chrome.storage.local ? chrome.storage.local : null;
   var GMX = typeof GM !== "undefined" && GM ? GM : null;
   var gmXhr = GMX && GMX.xmlHttpRequest || (typeof GM_xmlhttpRequest !== "undefined" ? GM_xmlhttpRequest : null);
+  var DB_NAME = "still-reading-translate";
+  var STORE = "files";
+  var READY_KEY = "still-reading:packs";
+  var DOWNLOAD_TIMEOUT_MS = 18e4;
+  var fail = (code, detail) => Object.assign(new Error(detail || code), { code });
+  var memory = /* @__PURE__ */ new Map();
+  var dbPromise = null;
+  var openDb = () => dbPromise || (dbPromise = new Promise((done) => {
+    try {
+      const request = indexedDB.open(DB_NAME, 1);
+      request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+      request.onsuccess = () => done(request.result);
+      request.onerror = () => done(null);
+    } catch (e) {
+      done(null);
+    }
+  }));
+  var inStore = async (mode, run) => {
+    const db = await openDb();
+    if (!db) return void 0;
+    return new Promise((done) => {
+      try {
+        const request = run(db.transaction(STORE, mode).objectStore(STORE));
+        request.onsuccess = () => done(request.result);
+        request.onerror = () => done(void 0);
+      } catch (e) {
+        done(void 0);
+      }
+    });
+  };
+  var kept = async (key) => memory.get(key) || await inStore("readonly", (store) => store.get(key));
+  var keep = async (key, value) => {
+    if (await openDb()) await inStore("readwrite", (store) => store.put(value, key));
+    else memory.set(key, value);
+  };
+  var fromBase64 = (text) => {
+    const binary = atob(text);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes.buffer;
+  };
+  async function fileBytes(url, onBytes) {
+    if (ext2 && chrome.runtime && chrome.runtime.sendMessage) {
+      const reply = await new Promise((done) => {
+        try {
+          chrome.runtime.sendMessage({ type: "sr-file", url }, (r) => done(r || null));
+        } catch (e) {
+          done(null);
+        }
+      });
+      if (!reply || !reply.ok) throw fail("net", url);
+      return fromBase64(reply.base64);
+    }
+    const had = await kept(url);
+    if (had) return had.slice(0);
+    let bytes;
+    if (gmXhr) {
+      bytes = await new Promise((done, failed) => {
+        gmXhr({
+          method: "GET",
+          url,
+          responseType: "arraybuffer",
+          timeout: DOWNLOAD_TIMEOUT_MS,
+          onprogress: (e) => onBytes && e && onBytes(e.loaded || 0),
+          onload: (r) => r.status === 200 && r.response ? done(r.response) : failed(fail("net", url)),
+          onerror: () => failed(fail("net", url)),
+          ontimeout: () => failed(fail("net", url))
+        });
+      });
+    } else {
+      bytes = await fetch(url, { credentials: "omit" }).then((r) => r.ok ? r.arrayBuffer() : Promise.reject(fail("net", url))).catch(() => Promise.reject(fail("net", url)));
+    }
+    await keep(url, bytes);
+    return bytes.slice(0);
+  }
+  var readyList = async () => {
+    if (ext2) return new Promise((done) => ext2.get(READY_KEY, (o) => done(o && o[READY_KEY] || [])));
+    return await kept(READY_KEY) || [];
+  };
+  var addReady = async (packs) => {
+    const list = [.../* @__PURE__ */ new Set([...await readyList(), ...packs])];
+    if (ext2) ext2.set({ [READY_KEY]: list });
+    else await keep(READY_KEY, list);
+  };
+
+  // src/reader/translate-engine.js
+  var ENGINE_START_MS = 3e4;
+  var ENGINE_WIRE_BYTES = 55e5;
+  var ENGINE_SOURCE = `
+function srModule(wasm, ok, bad) {
+  var names = { int8_prepare_a: 'int8PrepareAFallback', int8_prepare_b: 'int8PrepareBFallback',
+    int8_prepare_b_from_transposed: 'int8PrepareBFromTransposedFallback',
+    int8_prepare_b_from_quantized_transposed: 'int8PrepareBFromQuantizedTransposedFallback',
+    int8_prepare_bias: 'int8PrepareBiasFallback', int8_multiply_and_add_bias: 'int8MultiplyAndAddBiasFallback',
+    int8_select_columns_of_b: 'int8SelectColumnsOfBFallback' };
+  var config = {
+    instantiateWasm: function (info, accept) {
+      var gemm = {};
+      Object.keys(names).forEach(function (name) {
+        gemm[name] = function () { return config.asm[names[name]].apply(null, arguments); };
+      });
+      info.wasm_gemm = gemm;
+      wasm.then(function (bytes) { return WebAssembly.instantiate(bytes, info); })
+        .then(function (made) { accept(made.instance); }).catch(bad);
+      return {};
+    },
+    onRuntimeInitialized: function () { ok(); },
+    onAbort: function (why) { bad(why); },
+    print: function () {},
+    printErr: function () {}
+  };
+  return config;
+}
+function srApi(Module) {
+  var service = new Module.BlockingService({ cacheSize: 0 });
+  var models = {};
+  function aligned(buffer, alignment) {
+    var bytes = new Int8Array(buffer);
+    var memory = new Module.AlignedMemory(bytes.byteLength, alignment);
+    memory.getByteArrayView().set(bytes);
+    return memory;
+  }
+  return {
+    load: function (pack, files) {
+      if (models[pack]) return true;
+      var vocabs = new Module.AlignedMemoryList();
+      files.vocabs.forEach(function (vocab) { vocabs.push_back(aligned(vocab, 64)); });
+      models[pack] = new Module.TranslationModel(
+        files.config, aligned(files.model, 256), aligned(files.lex, 64), vocabs, null);
+      return true;
+    },
+    translate: function (route, texts) {
+      var input = new Module.VectorString();
+      var options = new Module.VectorResponseOptions();
+      texts.forEach(function (text) {
+        input.push_back(text);
+        options.push_back({ alignment: false, html: false, qualityScores: false });
+      });
+      var made = route.length > 1
+        ? service.translateViaPivoting(models[route[0]], models[route[1]], input, options)
+        : service.translate(models[route[0]], input, options);
+      input.delete();
+      options.delete();
+      var out = [];
+      for (var i = 0; i < texts.length; i++) out.push(made.get(i).getTranslatedText());
+      made.delete();
+      return out;
+    }
+  };
+}
+`;
+  var WORKER_BEFORE = `
+var srGive, srOk, srBad;
+var srWasm = new Promise(function (give) { srGive = give; });
+var srReady = new Promise(function (ok, bad) { srOk = ok; srBad = bad; });
+var Module = srModule(srWasm, srOk, srBad);
+`;
+  var WORKER_AFTER = `
+var srCalls;
+srReady.then(function () { srCalls = srApi(Module); self.postMessage({ ready: true }); },
+  function (why) { self.postMessage({ failed: String(why) }); });
+self.onmessage = function (event) {
+  var call = event.data;
+  if (call.wasm) { srGive(call.wasm); return; }
+  try { self.postMessage({ id: call.id, result: srCalls[call.name].apply(null, call.args) }); }
+  catch (e) { self.postMessage({ id: call.id, error: String((e && e.message) || e) }); }
+};
+`;
+  var within = (ms, promise) => Promise.race([promise, new Promise((_, bad) => setTimeout(() => bad(fail("engine", "slow")), ms))]);
+  function workerEngine(glue, wasm) {
+    const source = new Blob([ENGINE_SOURCE, WORKER_BEFORE, glue, "\n", WORKER_AFTER], { type: "text/javascript" });
+    const address = URL.createObjectURL(source);
+    const worker = new Worker(address);
+    const waiting = /* @__PURE__ */ new Map();
+    let nextId = 1;
+    const started = new Promise((ok, bad) => {
+      worker.onerror = (e) => bad(fail("engine", e && e.message || "worker"));
+      worker.onmessage = (event) => {
+        const data = event.data;
+        if (data.ready) return ok();
+        if (data.failed) return bad(fail("engine", data.failed));
+        const call2 = waiting.get(data.id);
+        waiting.delete(data.id);
+        if (call2) data.error ? call2.bad(fail("engine", data.error)) : call2.ok(data.result);
+        return void 0;
+      };
+    });
+    worker.postMessage({ wasm });
+    const call = (name, args, transfer) => new Promise((ok, bad) => {
+      const id = nextId++;
+      waiting.set(id, { ok, bad });
+      worker.postMessage({ id, name, args }, transfer || []);
+    });
+    return within(ENGINE_START_MS, started).then(
+      () => {
+        URL.revokeObjectURL(address);
+        return {
+          load: (pack, files, buffers) => call("load", [pack, files], buffers),
+          translate: (r, t) => call("translate", [r, t])
+        };
+      },
+      (e) => {
+        worker.terminate();
+        throw e;
+      }
+    );
+  }
+  async function pageEngine(glue, wasm) {
+    const parts = new Function(ENGINE_SOURCE + "\nreturn { srModule: srModule, srApi: srApi };")();
+    let config;
+    const started = new Promise((ok, bad) => {
+      config = parts.srModule(Promise.resolve(wasm), ok, bad);
+    });
+    const Module = new Function("Module", glue + "\nreturn Module;")(config);
+    await within(ENGINE_START_MS, started);
+    const calls = parts.srApi(Module);
+    const soon = (run) => new Promise((ok) => setTimeout(() => ok(run()), 0));
+    return {
+      load: (pack, files) => soon(() => calls.load(pack, files)),
+      translate: (r, t) => soon(() => calls.translate(r, t))
+    };
+  }
+  function makeTranslator() {
+    const hook = () => typeof window.__srTranslate === "function" ? window.__srTranslate : null;
+    const hooked = /* @__PURE__ */ new Set();
+    const loaded = /* @__PURE__ */ new Set();
+    let registry = null;
+    let engine = null;
+    async function prepare(route, onProgress) {
+      const say = (share) => onProgress && onProgress(Math.max(0, Math.min(1, share)));
+      if (hook()) {
+        route.forEach((pack) => hooked.add(pack));
+        return say(1);
+      }
+      try {
+        if (!registry) registry = JSON.parse(new TextDecoder().decode(await fileBytes(PACKS_BASE + "registry.json")));
+      } catch (e) {
+        throw fail("net", "registry");
+      }
+      const wanted = route.filter((pack) => !loaded.has(pack)).map((pack) => ({ pack, files: packFiles(pack, registry) }));
+      if (wanted.some((w) => !w.files.length)) throw fail("pack");
+      const total = (engine ? 0 : ENGINE_WIRE_BYTES) + wanted.reduce((sum, w) => sum + w.files.reduce((s, f) => s + f.wire, 0), 0);
+      let done = 0;
+      const get = async (url, weight) => {
+        const bytes = await fileBytes(url, (soFar) => say((done + Math.min(soFar, weight)) / total));
+        done += weight;
+        say(done / total);
+        return bytes;
+      };
+      if (!engine) {
+        const glue = new TextDecoder().decode(await get(ENGINE_BASE + ENGINE_FILES[0], ENGINE_WIRE_BYTES * 0.1));
+        const wasm = await get(ENGINE_BASE + ENGINE_FILES[1], ENGINE_WIRE_BYTES * 0.9);
+        const start2 = () => {
+          try {
+            return workerEngine(glue, wasm.slice(0));
+          } catch (e) {
+            return Promise.reject(e);
+          }
+        };
+        engine = start2().catch(() => pageEngine(glue, wasm)).catch((e) => {
+          engine = null;
+          throw fail("engine", String(e && e.message || e));
+        });
+      }
+      const running = await engine;
+      for (const { pack, files } of wanted) {
+        const buffers = [];
+        for (const f of files) buffers.push(await get(f.url, f.wire));
+        const model = buffers[0];
+        const lex = buffers[1];
+        const vocabs = buffers.slice(2);
+        await running.load(pack, { config: modelConfig(files[0].name), model, lex, vocabs }, buffers);
+        loaded.add(pack);
+      }
+      await addReady(route);
+      return say(1);
+    }
+    return {
+      registry: () => registry,
+      isReady: async (route) => {
+        if (hook()) return route.every((pack) => hooked.has(pack));
+        if (route.every((pack) => loaded.has(pack))) return true;
+        const here = await readyList().catch(() => []);
+        return route.every((pack) => here.includes(pack));
+      },
+      prepare,
+      translate: async (route, texts) => {
+        const answer = hook();
+        if (answer) return answer(texts, route[0].slice(0, 2), route[route.length - 1].slice(2));
+        if (!engine || !route.every((pack) => loaded.has(pack))) await prepare(route);
+        return (await engine).translate(route, texts);
+      }
+    };
+  }
+
+  // src/reader/translate-panel.js
+  function translatePanel(o) {
+    const { el: el2, translator: translator2 } = o;
+    const pair = firstPair(o.pageLanguage, navigator.language, o.saved);
+    const box = el2("div", "tr");
+    const select = (id, label) => {
+      const wrap = el2("label", "", label);
+      const s = el2("select");
+      s.id = id;
+      wrap.appendChild(s);
+      return [wrap, s];
+    };
+    const [fromWrap, from] = select("tr-from", "From");
+    const [toWrap, to] = select("tr-to", "To");
+    const langs = el2("div", "tr-langs");
+    langs.append(fromWrap, toWrap);
+    const note = el2("p", "tr-note");
+    note.id = "tr-note";
+    const bar = el2("div", "tr-bar");
+    bar.id = "tr-bar";
+    bar.hidden = true;
+    const fill = el2("div");
+    bar.appendChild(fill);
+    const out = el2("p", "tr-out");
+    out.id = "tr-out";
+    out.hidden = true;
+    const go = el2("button", "btn cta", "Translate");
+    go.type = "button";
+    go.id = "tr-go";
+    go.dataset.id = "tr-go";
+    box.append(langs, note, bar, out, go);
+    const options = (s, codes, chosen) => {
+      s.textContent = "";
+      for (const code of codes) {
+        const option = el2("option", "", LANGUAGES[code]);
+        option.value = code;
+        option.selected = code === chosen;
+        s.appendChild(option);
+      }
+    };
+    let busy = false;
+    const route = () => routeFor(from.value, to.value);
+    const describe = async () => {
+      const r = route();
+      const ready = !!(r && r.length) && await translator2.isReady(r);
+      if (busy) return ready;
+      note.textContent = packNote(from.value, to.value, ready, translator2.registry());
+      go.textContent = ready ? "Translate" : "Download and translate";
+      go.disabled = !(r && r.length);
+      return ready;
+    };
+    const run = async () => {
+      const r = route();
+      if (busy || !r || !r.length) return;
+      busy = true;
+      go.disabled = true;
+      from.disabled = to.disabled = true;
+      try {
+        if (!await translator2.isReady(r)) {
+          bar.hidden = false;
+          go.textContent = "Downloading";
+        }
+        await translator2.prepare(r, (share) => {
+          fill.style.width = Math.round(share * 100) + "%";
+        });
+        bar.hidden = true;
+        go.textContent = "Translating";
+        const [answer] = await translator2.translate(r, [o.text]);
+        out.textContent = answer;
+        out.lang = to.value;
+        out.hidden = false;
+        busy = false;
+        await describe();
+      } catch (e) {
+        busy = false;
+        bar.hidden = true;
+        await describe();
+        note.textContent = translateError(e);
+      }
+      from.disabled = to.disabled = false;
+    };
+    const changed = () => {
+      out.hidden = true;
+      o.onPair({ from: from.value, to: to.value });
+      describe();
+    };
+    from.addEventListener("change", () => {
+      options(to, targetsFor(from.value), to.value);
+      changed();
+    });
+    to.addEventListener("change", changed);
+    go.addEventListener("click", run);
+    options(from, sources(), pair.from);
+    options(to, targetsFor(pair.from), pair.to);
+    describe().then((ready) => {
+      if (ready && o.saved && o.saved.from === from.value && o.saved.to === to.value) run();
+    });
+    return box;
+  }
+
+  // src/reader/claude-client.js
+  var ext3 = typeof chrome !== "undefined" && chrome.storage && chrome.storage.local ? chrome.storage.local : null;
+  var GMX2 = typeof GM !== "undefined" && GM ? GM : null;
+  var gmXhr2 = GMX2 && GMX2.xmlHttpRequest || (typeof GM_xmlhttpRequest !== "undefined" ? GM_xmlhttpRequest : null);
   var API = "https://api.anthropic.com/v1/messages";
   var ERROR_MESSAGE_MAX = 160;
-  var keyWhere = ext2 ? "this extension's storage" : GMX && GMX.setValue ? "your userscript manager's storage" : "memory only, until this page is closed";
+  var keyWhere = ext3 ? "this extension's storage" : GMX2 && GMX2.setValue ? "your userscript manager's storage" : "memory only, until this page is closed";
   function send(body, key, gmTimeout) {
     if (typeof window.__srClaude === "function") return Promise.resolve(window.__srClaude(body, key));
     const headers = {
@@ -1695,7 +2222,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
       "anthropic-version": "2023-06-01",
       "anthropic-dangerous-direct-browser-access": "true"
     };
-    if (ext2 && typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage) {
+    if (ext3 && typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage) {
       return new Promise((done) => {
         try {
           chrome.runtime.sendMessage({ type: "sr-claude", key, body }, (reply) => done(reply || { status: 0, text: "" }));
@@ -1704,9 +2231,9 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
         }
       });
     }
-    if (gmXhr) {
+    if (gmXhr2) {
       return new Promise((done) => {
-        gmXhr({
+        gmXhr2({
           method: "POST",
           url: API,
           headers,
@@ -1754,9 +2281,9 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
     function getKey2() {
       return new Promise((done) => {
         try {
-          if (ext2) return ext2.get(keyName, (stored) => done(stored && stored[keyName] || ""));
-          if (GMX && GMX.getValue)
-            return Promise.resolve(GMX.getValue(keyName, "")).then(
+          if (ext3) return ext3.get(keyName, (stored) => done(stored && stored[keyName] || ""));
+          if (GMX2 && GMX2.getValue)
+            return Promise.resolve(GMX2.getValue(keyName, "")).then(
               (v) => done(v || ""),
               () => done(memKey)
             );
@@ -1768,13 +2295,13 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
     function setKey2(v) {
       memKey = v;
       try {
-        if (ext2) {
-          if (v) ext2.set({ [keyName]: v });
-          else ext2.remove(keyName);
-        } else if (GMX && GMX.setValue) {
-          if (v || !deleteEmpty) GMX.setValue(keyName, v || "");
-          else if (GMX.deleteValue) GMX.deleteValue(keyName);
-          else GMX.setValue(keyName, "");
+        if (ext3) {
+          if (v) ext3.set({ [keyName]: v });
+          else ext3.remove(keyName);
+        } else if (GMX2 && GMX2.setValue) {
+          if (v || !deleteEmpty) GMX2.setValue(keyName, v || "");
+          else if (GMX2.deleteValue) GMX2.deleteValue(keyName);
+          else GMX2.setValue(keyName, "");
         }
       } catch (e) {
       }
@@ -1839,6 +2366,328 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
   var claudeUrl = (kind, p) => "https://claude.ai/new?q=" + encodeURIComponent(promptFor(kind, p).slice(0, MAX_LINK_CHARS));
   async function claude(kind, p) {
     return (await client.ask(() => promptFor(kind, p), ANSWER_TOKENS)).text;
+  }
+
+  // src/feed/ask-claude.js
+  var ANDROID = window.__srAndroid !== void 0 ? !!window.__srAndroid : /Android/i.test(navigator.userAgent);
+  var PLACES = ANDROID ? ["tab", "app", "chrome"] : ["tab"];
+  var PLACE_NAME = { tab: "a browser tab", app: "the Claude app", chrome: "Chrome" };
+  var PLACE_PKG = { app: "com.anthropic.claude", chrome: "com.android.chrome" };
+  var MIN_KEY_LENGTH = 20;
+  var POPUP_FROM_RIGHT_PX = 460;
+  var ASSUMED_SCREEN_PX = 1200;
+  var placeNow = () => PLACES.includes(saved.claudeIn) ? saved.claudeIn : "tab";
+  var intentUrl = (url, pkg) => "intent://" + url.replace(/^https:\/\//, "") + "#Intent;scheme=https;package=" + pkg + ";end";
+  function sendToClaude(p, kind) {
+    const url = claudeUrl(kind, p);
+    const place = placeNow();
+    let ok = false;
+    if (place === "tab") {
+      try {
+        ok = !!window.open(
+          url,
+          CLAUDE_WINDOW,
+          "popup=yes,width=440,height=720,left=" + Math.max(0, (window.screen ? window.screen.availWidth : ASSUMED_SCREEN_PX) - POPUP_FROM_RIGHT_PX) + ",top=60"
+        );
+      } catch (e) {
+        ok = false;
+      }
+    } else {
+      try {
+        const a = el("a");
+        a.href = intentUrl(url, PLACE_PKG[place]);
+        a.dataset.id = "intent";
+        shadow.appendChild(a);
+        a.click();
+        a.remove();
+        ok = true;
+      } catch (e) {
+        ok = false;
+      }
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText)
+        navigator.clipboard.writeText(promptFor(kind, p)).catch(() => {
+        });
+    } catch (e) {
+    }
+    closeSheet();
+    showAlt(
+      p,
+      null,
+      ok ? "Opened in " + (place === "tab" ? "Claude" : PLACE_NAME[place]) + ". Press send there and read the answer there. If the box is empty, the request is on your clipboard." : "The browser did not open Claude by itself. Use the link and press send there."
+    );
+    p.altEl.className = "alt";
+    const l = el("a", "", ok ? "Open it again" : "Open Claude");
+    if (place === "tab") {
+      l.href = url;
+      l.target = CLAUDE_WINDOW;
+    } else l.href = intentUrl(url, PLACE_PKG[place]);
+    l.dataset.id = "claude-link";
+    l.style.cssText = "margin-left:8px;color:inherit";
+    p.altEl.appendChild(l);
+    const bring = el("button", "", "Bring the answer here");
+    bring.type = "button";
+    bring.dataset.id = "bring";
+    bring.addEventListener("click", () => {
+      feed.mini = { p, kind, steps: [], si: -1 };
+      paintMini("paste", "");
+    });
+    p.altEl.appendChild(bring);
+    if (feed.mini && feed.mini.p === p) bring.click();
+  }
+  function openClaude(p) {
+    getKey().then((key) => {
+      const byKey = saved.claudeMode === "key";
+      const b = Object.keys(KINDS).map((k) => ({
+        id: k,
+        label: KINDS[k].label,
+        primary: k === "summary",
+        run: () => runClaude(p, k)
+      }));
+      b.push({
+        id: "mode",
+        label: byKey ? "Use my Claude subscription instead" : "Use an API key instead",
+        run: () => {
+          saved.claudeMode = byKey ? "app" : "key";
+          save();
+          openClaude(p);
+        }
+      });
+      if (!byKey && PLACES.length > 1) {
+        const now2 = placeNow();
+        b.push({
+          id: "place",
+          label: "Opens in: " + PLACE_NAME[now2] + " (change)",
+          run: () => {
+            saved.claudeIn = PLACES[(PLACES.indexOf(now2) + 1) % PLACES.length];
+            save();
+            openClaude(p);
+          }
+        });
+      }
+      if (byKey && key)
+        b.push({
+          id: "forget",
+          label: "Forget my key",
+          run: () => {
+            setKey("");
+            closeSheet();
+          }
+        });
+      b.push({ id: "close", label: "Back to the feed", run: closeSheet });
+      openSheet(
+        "Ask Claude about this post",
+        byKey ? "These send the text of this one post to Anthropic with your own API key, and show Claude's version in a small window over the feed." : "Opens Claude in a small window, or on a phone in " + PLACE_NAME[placeNow()] + ", with this post and your request filled in. You press send there, so it runs on your Claude subscription, and you read the answer there." + (ANDROID ? " Opening it in another app lets the phone show it in split screen or a pop-up window over the feed." : ""),
+        b
+      );
+    });
+  }
+  function openKey(then) {
+    const input = el("input");
+    input.type = "password";
+    input.autocomplete = "off";
+    input.placeholder = "sk-ant-\u2026";
+    input.setAttribute("aria-label", "Anthropic API key");
+    openSheet(
+      "Connect Claude",
+      "This needs an Anthropic API key from your own Anthropic Console account. Use is billed to that account. The key is kept in " + keyWhere + " and is sent only to api.anthropic.com.",
+      [
+        {
+          id: "savekey",
+          label: "Save key",
+          primary: true,
+          run: () => {
+            const v = input.value.trim();
+            if (v.length < MIN_KEY_LENGTH) {
+              input.value = "";
+              input.placeholder = "That does not look like a key";
+              return;
+            }
+            setKey(v);
+            closeSheet();
+            then();
+          }
+        },
+        { id: "close", label: "Cancel", run: closeSheet }
+      ],
+      input
+    );
+    input.focus({ preventScroll: true });
+  }
+
+  // src/feed/rework.js
+  function showAlt(p, kind, note) {
+    p.alt = kind && p.alts[kind] ? kind : null;
+    p.altEl.textContent = "";
+    p.altEl.className = "alt" + (note && !p.alt ? " err" : "");
+    p.altEl.hidden = !p.alt && !note;
+    if (p.alt) {
+      p.altEl.appendChild(document.createTextNode(KINDS[kind].done + ". It can leave things out or get them wrong."));
+      const b = el("button", "", "Show the original");
+      b.type = "button";
+      b.dataset.id = "orig";
+      b.addEventListener("click", () => showAlt(p, null));
+      p.altEl.appendChild(b);
+    } else if (note) p.altEl.textContent = note;
+    renderText(p);
+    const pi = feed.posts.indexOf(p);
+    if (feed.at && feed.at.pi === pi) stepTo(pi, 0, null);
+  }
+  function closeMini() {
+    feed.mini = null;
+    miniEl.hidden = true;
+    miniEl.textContent = "";
+  }
+  function paintMini(state, text) {
+    const { p, kind } = feed.mini;
+    miniEl.textContent = "";
+    const head = el("div", "head");
+    const x = el("button", "", "Close");
+    x.type = "button";
+    x.dataset.id = "mini-close";
+    x.addEventListener("click", closeMini);
+    head.append(el("b", "", state === "done" ? KINDS[kind].done : "Claude"), x);
+    const tabs = el("div", "tabs");
+    for (const k of Object.keys(KINDS)) {
+      const b = el("button", "", KINDS[k].label);
+      b.type = "button";
+      b.dataset.id = "tab-" + k;
+      b.setAttribute("aria-pressed", String(k === kind));
+      b.addEventListener("click", () => runClaude(p, k));
+      tabs.appendChild(b);
+    }
+    const body = el("div", "body" + (state === "wait" || state === "paste" ? " wait" : state === "err" ? " err" : ""));
+    feed.mini.steps = [];
+    feed.mini.si = -1;
+    if (state === "done") {
+      for (const par of text.split(/\n+/).map((t) => t.trim()).filter(Boolean)) {
+        const pe = el("p");
+        pe.style.margin = "0 0 .5em";
+        for (const sent of core_default.splitSentences(par)) {
+          const sp = el("span", "s", sent);
+          const k = feed.mini.steps.length;
+          sp.addEventListener("click", () => miniStep(k, "next"));
+          feed.mini.steps.push(sp);
+          pe.append(sp, document.createTextNode(" "));
+        }
+        body.appendChild(pe);
+      }
+    } else if (state === "paste") buildPaste(body, p, kind);
+    else body.textContent = text;
+    miniEl.append(head, tabs, body);
+    if (state === "done") {
+      const foot = el("div", "foot");
+      const put = el("button", "", "Put it in the post");
+      put.type = "button";
+      put.dataset.id = "mini-put";
+      put.addEventListener("click", () => {
+        const q = feed.mini;
+        closeMini();
+        showAlt(q.p, q.kind);
+      });
+      foot.append(
+        el("span", "", "From " + (p.author || "this post") + ". It can leave things out or get them wrong."),
+        put
+      );
+      miniEl.appendChild(foot);
+    }
+    miniEl.hidden = false;
+  }
+  var MAX_ANSWER_CHARS = 8e3;
+  var cleanAnswer = (raw) => String(raw || "").replace(/\r/g, "").replace(/^\s{0,3}#{1,6}\s+/gm, "").replace(/^\s*[-*\u2022]\s+/gm, "").replace(/(\*\*|__)(.+?)\1/g, "$2").trim().slice(0, MAX_ANSWER_CHARS);
+  function buildPaste(body, p, kind) {
+    const msg = el(
+      "p",
+      "",
+      "Waiting for Claude's answer. In Claude, press send. When the answer is there, tap Copy under it and come back here."
+    );
+    msg.style.margin = "0 0 10px";
+    const btn = el("button", "btn cta", "Paste Claude's answer");
+    btn.type = "button";
+    btn.dataset.id = "mini-paste";
+    const ta = el("textarea");
+    ta.hidden = true;
+    ta.rows = 4;
+    ta.placeholder = "Paste Claude's answer here";
+    ta.setAttribute("aria-label", "Claude's answer");
+    const use = el("button", "btn", "Use this text");
+    use.type = "button";
+    use.hidden = true;
+    use.dataset.id = "mini-use";
+    const take = (raw) => {
+      const t = cleanAnswer(raw);
+      if (!t) {
+        msg.textContent = "There is nothing to paste yet. In Claude, tap Copy under the answer first.";
+        return;
+      }
+      if (t.includes("<post author=") || t.replace(/\s+/g, " ").startsWith(KINDS[kind].ask.slice(0, 40))) {
+        msg.textContent = "That is still the request, not Claude's answer. In Claude, tap Copy under the answer, then come back.";
+        return;
+      }
+      p.alts[kind] = t;
+      showAlt(p, null);
+      if (feed.mini && feed.mini.p === p && feed.mini.kind === kind) paintMini("done", t);
+    };
+    const manual = (why) => {
+      msg.textContent = why;
+      ta.hidden = false;
+      use.hidden = false;
+      ta.focus({ preventScroll: true });
+    };
+    btn.addEventListener("click", () => {
+      let pr = null;
+      try {
+        pr = navigator.clipboard && navigator.clipboard.readText ? navigator.clipboard.readText() : null;
+      } catch (e) {
+        pr = null;
+      }
+      if (!pr) return manual("This browser does not let the reader read the clipboard. Paste the answer into the box.");
+      pr.then(take, () => manual("The browser did not allow reading the clipboard. Paste the answer into the box."));
+    });
+    use.addEventListener("click", () => take(ta.value));
+    body.append(msg, btn, ta, use);
+  }
+  function miniStep(k, sound) {
+    if (!feed.mini || !feed.mini.steps.length) return;
+    feed.mini.si = Math.max(0, Math.min(feed.mini.steps.length - 1, k));
+    feed.mini.steps.forEach((e, j) => {
+      e.classList.toggle("cur", j === feed.mini.si);
+      e.classList.toggle("done", j < feed.mini.si);
+    });
+    feed.mini.steps[feed.mini.si].scrollIntoView({ block: "nearest" });
+    if (sound) SOUND[sound]();
+  }
+  function runClaude(p, kind) {
+    if (saved.claudeMode !== "key") {
+      if (!p.alts[kind]) return sendToClaude(p, kind);
+      closeSheet();
+      feed.mini = { p, kind, steps: [], si: -1 };
+      return paintMini("done", p.alts[kind]);
+    }
+    closeSheet();
+    feed.mini = { p, kind, steps: [], si: -1 };
+    if (p.alts[kind]) return paintMini("done", p.alts[kind]);
+    paintMini("wait", "Claude is writing\u2026");
+    const mine = feed.mini;
+    claude(kind, p).then(
+      (out) => {
+        p.alts[kind] = out;
+        if (feed.mini === mine) paintMini("done", out);
+      },
+      (e) => {
+        if (e && e.code === "nokey") {
+          closeMini();
+          return openKey(() => runClaude(p, kind));
+        }
+        if (e && e.code === "key") setKey("");
+        if (feed.mini === mine)
+          paintMini(
+            "err",
+            claudeError(e) + (e && e.code === "key" ? " Choose an option again to enter another key." : "")
+          );
+      }
+    );
   }
 
   // src/feed/more.js
@@ -2265,326 +3114,22 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
     tick();
   }
 
-  // src/feed/ask-claude.js
-  var ANDROID = window.__srAndroid !== void 0 ? !!window.__srAndroid : /Android/i.test(navigator.userAgent);
-  var PLACES = ANDROID ? ["tab", "app", "chrome"] : ["tab"];
-  var PLACE_NAME = { tab: "a browser tab", app: "the Claude app", chrome: "Chrome" };
-  var PLACE_PKG = { app: "com.anthropic.claude", chrome: "com.android.chrome" };
-  var MIN_KEY_LENGTH = 20;
-  var POPUP_FROM_RIGHT_PX = 460;
-  var ASSUMED_SCREEN_PX = 1200;
-  var placeNow = () => PLACES.includes(saved.claudeIn) ? saved.claudeIn : "tab";
-  var intentUrl = (url, pkg) => "intent://" + url.replace(/^https:\/\//, "") + "#Intent;scheme=https;package=" + pkg + ";end";
-  function sendToClaude(p, kind) {
-    const url = claudeUrl(kind, p);
-    const place = placeNow();
-    let ok = false;
-    if (place === "tab") {
-      try {
-        ok = !!window.open(
-          url,
-          CLAUDE_WINDOW,
-          "popup=yes,width=440,height=720,left=" + Math.max(0, (window.screen ? window.screen.availWidth : ASSUMED_SCREEN_PX) - POPUP_FROM_RIGHT_PX) + ",top=60"
-        );
-      } catch (e) {
-        ok = false;
-      }
-    } else {
-      try {
-        const a = el("a");
-        a.href = intentUrl(url, PLACE_PKG[place]);
-        a.dataset.id = "intent";
-        shadow.appendChild(a);
-        a.click();
-        a.remove();
-        ok = true;
-      } catch (e) {
-        ok = false;
-      }
-    }
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText)
-        navigator.clipboard.writeText(promptFor(kind, p)).catch(() => {
-        });
-    } catch (e) {
-    }
-    closeSheet();
-    showAlt(
-      p,
-      null,
-      ok ? "Opened in " + (place === "tab" ? "Claude" : PLACE_NAME[place]) + ". Press send there and read the answer there. If the box is empty, the request is on your clipboard." : "The browser did not open Claude by itself. Use the link and press send there."
-    );
-    p.altEl.className = "alt";
-    const l = el("a", "", ok ? "Open it again" : "Open Claude");
-    if (place === "tab") {
-      l.href = url;
-      l.target = CLAUDE_WINDOW;
-    } else l.href = intentUrl(url, PLACE_PKG[place]);
-    l.dataset.id = "claude-link";
-    l.style.cssText = "margin-left:8px;color:inherit";
-    p.altEl.appendChild(l);
-    const bring = el("button", "", "Bring the answer here");
-    bring.type = "button";
-    bring.dataset.id = "bring";
-    bring.addEventListener("click", () => {
-      feed.mini = { p, kind, steps: [], si: -1 };
-      paintMini("paste", "");
-    });
-    p.altEl.appendChild(bring);
-    if (feed.mini && feed.mini.p === p) bring.click();
-  }
-  function openClaude(p) {
-    getKey().then((key) => {
-      const byKey = saved.claudeMode === "key";
-      const b = Object.keys(KINDS).map((k) => ({
-        id: k,
-        label: KINDS[k].label,
-        primary: k === "summary",
-        run: () => runClaude(p, k)
-      }));
-      b.push({
-        id: "mode",
-        label: byKey ? "Use my Claude subscription instead" : "Use an API key instead",
-        run: () => {
-          saved.claudeMode = byKey ? "app" : "key";
-          save();
-          openClaude(p);
-        }
-      });
-      if (!byKey && PLACES.length > 1) {
-        const now2 = placeNow();
-        b.push({
-          id: "place",
-          label: "Opens in: " + PLACE_NAME[now2] + " (change)",
-          run: () => {
-            saved.claudeIn = PLACES[(PLACES.indexOf(now2) + 1) % PLACES.length];
-            save();
-            openClaude(p);
-          }
-        });
-      }
-      if (byKey && key)
-        b.push({
-          id: "forget",
-          label: "Forget my key",
-          run: () => {
-            setKey("");
-            closeSheet();
-          }
-        });
-      b.push({ id: "close", label: "Back to the feed", run: closeSheet });
-      openSheet(
-        "Ask Claude about this post",
-        byKey ? "These send the text of this one post to Anthropic with your own API key, and show Claude's version in a small window over the feed." : "Opens Claude in a small window, or on a phone in " + PLACE_NAME[placeNow()] + ", with this post and your request filled in. You press send there, so it runs on your Claude subscription, and you read the answer there." + (ANDROID ? " Opening it in another app lets the phone show it in split screen or a pop-up window over the feed." : ""),
-        b
-      );
-    });
-  }
-  function openKey(then) {
-    const input = el("input");
-    input.type = "password";
-    input.autocomplete = "off";
-    input.placeholder = "sk-ant-\u2026";
-    input.setAttribute("aria-label", "Anthropic API key");
-    openSheet(
-      "Connect Claude",
-      "This needs an Anthropic API key from your own Anthropic Console account. Use is billed to that account. The key is kept in " + keyWhere + " and is sent only to api.anthropic.com.",
-      [
-        {
-          id: "savekey",
-          label: "Save key",
-          primary: true,
-          run: () => {
-            const v = input.value.trim();
-            if (v.length < MIN_KEY_LENGTH) {
-              input.value = "";
-              input.placeholder = "That does not look like a key";
-              return;
-            }
-            setKey(v);
-            closeSheet();
-            then();
-          }
-        },
-        { id: "close", label: "Cancel", run: closeSheet }
-      ],
-      input
-    );
-    input.focus({ preventScroll: true });
-  }
-
-  // src/feed/rework.js
-  function showAlt(p, kind, note) {
-    p.alt = kind && p.alts[kind] ? kind : null;
-    p.altEl.textContent = "";
-    p.altEl.className = "alt" + (note && !p.alt ? " err" : "");
-    p.altEl.hidden = !p.alt && !note;
-    if (p.alt) {
-      p.altEl.appendChild(document.createTextNode(KINDS[kind].done + ". It can leave things out or get them wrong."));
-      const b = el("button", "", "Show the original");
-      b.type = "button";
-      b.dataset.id = "orig";
-      b.addEventListener("click", () => showAlt(p, null));
-      p.altEl.appendChild(b);
-    } else if (note) p.altEl.textContent = note;
-    renderText(p);
-    const pi = feed.posts.indexOf(p);
-    if (feed.at && feed.at.pi === pi) stepTo(pi, 0, null);
-  }
-  function closeMini() {
-    feed.mini = null;
-    miniEl.hidden = true;
-    miniEl.textContent = "";
-  }
-  function paintMini(state, text) {
-    const { p, kind } = feed.mini;
-    miniEl.textContent = "";
-    const head = el("div", "head");
-    const x = el("button", "", "Close");
-    x.type = "button";
-    x.dataset.id = "mini-close";
-    x.addEventListener("click", closeMini);
-    head.append(el("b", "", state === "done" ? KINDS[kind].done : "Claude"), x);
-    const tabs = el("div", "tabs");
-    for (const k of Object.keys(KINDS)) {
-      const b = el("button", "", KINDS[k].label);
-      b.type = "button";
-      b.dataset.id = "tab-" + k;
-      b.setAttribute("aria-pressed", String(k === kind));
-      b.addEventListener("click", () => runClaude(p, k));
-      tabs.appendChild(b);
-    }
-    const body = el("div", "body" + (state === "wait" || state === "paste" ? " wait" : state === "err" ? " err" : ""));
-    feed.mini.steps = [];
-    feed.mini.si = -1;
-    if (state === "done") {
-      for (const par of text.split(/\n+/).map((t) => t.trim()).filter(Boolean)) {
-        const pe = el("p");
-        pe.style.margin = "0 0 .5em";
-        for (const sent of core_default.splitSentences(par)) {
-          const sp = el("span", "s", sent);
-          const k = feed.mini.steps.length;
-          sp.addEventListener("click", () => miniStep(k, "next"));
-          feed.mini.steps.push(sp);
-          pe.append(sp, document.createTextNode(" "));
-        }
-        body.appendChild(pe);
-      }
-    } else if (state === "paste") buildPaste(body, p, kind);
-    else body.textContent = text;
-    miniEl.append(head, tabs, body);
-    if (state === "done") {
-      const foot = el("div", "foot");
-      const put = el("button", "", "Put it in the post");
-      put.type = "button";
-      put.dataset.id = "mini-put";
-      put.addEventListener("click", () => {
-        const q = feed.mini;
-        closeMini();
-        showAlt(q.p, q.kind);
-      });
-      foot.append(
-        el("span", "", "From " + (p.author || "this post") + ". It can leave things out or get them wrong."),
-        put
-      );
-      miniEl.appendChild(foot);
-    }
-    miniEl.hidden = false;
-  }
-  var MAX_ANSWER_CHARS = 8e3;
-  var cleanAnswer = (raw) => String(raw || "").replace(/\r/g, "").replace(/^\s{0,3}#{1,6}\s+/gm, "").replace(/^\s*[-*\u2022]\s+/gm, "").replace(/(\*\*|__)(.+?)\1/g, "$2").trim().slice(0, MAX_ANSWER_CHARS);
-  function buildPaste(body, p, kind) {
-    const msg = el(
-      "p",
-      "",
-      "Waiting for Claude's answer. In Claude, press send. When the answer is there, tap Copy under it and come back here."
-    );
-    msg.style.margin = "0 0 10px";
-    const btn = el("button", "btn cta", "Paste Claude's answer");
-    btn.type = "button";
-    btn.dataset.id = "mini-paste";
-    const ta = el("textarea");
-    ta.hidden = true;
-    ta.rows = 4;
-    ta.placeholder = "Paste Claude's answer here";
-    ta.setAttribute("aria-label", "Claude's answer");
-    const use = el("button", "btn", "Use this text");
-    use.type = "button";
-    use.hidden = true;
-    use.dataset.id = "mini-use";
-    const take = (raw) => {
-      const t = cleanAnswer(raw);
-      if (!t) {
-        msg.textContent = "There is nothing to paste yet. In Claude, tap Copy under the answer first.";
-        return;
-      }
-      if (t.includes("<post author=") || t.replace(/\s+/g, " ").startsWith(KINDS[kind].ask.slice(0, 40))) {
-        msg.textContent = "That is still the request, not Claude's answer. In Claude, tap Copy under the answer, then come back.";
-        return;
-      }
-      p.alts[kind] = t;
-      showAlt(p, null);
-      if (feed.mini && feed.mini.p === p && feed.mini.kind === kind) paintMini("done", t);
-    };
-    const manual = (why) => {
-      msg.textContent = why;
-      ta.hidden = false;
-      use.hidden = false;
-      ta.focus({ preventScroll: true });
-    };
-    btn.addEventListener("click", () => {
-      let pr = null;
-      try {
-        pr = navigator.clipboard && navigator.clipboard.readText ? navigator.clipboard.readText() : null;
-      } catch (e) {
-        pr = null;
-      }
-      if (!pr) return manual("This browser does not let the reader read the clipboard. Paste the answer into the box.");
-      pr.then(take, () => manual("The browser did not allow reading the clipboard. Paste the answer into the box."));
-    });
-    use.addEventListener("click", () => take(ta.value));
-    body.append(msg, btn, ta, use);
-  }
-  function miniStep(k, sound) {
-    if (!feed.mini || !feed.mini.steps.length) return;
-    feed.mini.si = Math.max(0, Math.min(feed.mini.steps.length - 1, k));
-    feed.mini.steps.forEach((e, j) => {
-      e.classList.toggle("cur", j === feed.mini.si);
-      e.classList.toggle("done", j < feed.mini.si);
-    });
-    feed.mini.steps[feed.mini.si].scrollIntoView({ block: "nearest" });
-    if (sound) SOUND[sound]();
-  }
-  function runClaude(p, kind) {
-    if (saved.claudeMode !== "key") {
-      if (!p.alts[kind]) return sendToClaude(p, kind);
-      closeSheet();
-      feed.mini = { p, kind, steps: [], si: -1 };
-      return paintMini("done", p.alts[kind]);
-    }
-    closeSheet();
-    feed.mini = { p, kind, steps: [], si: -1 };
-    if (p.alts[kind]) return paintMini("done", p.alts[kind]);
-    paintMini("wait", "Claude is writing\u2026");
-    const mine = feed.mini;
-    claude(kind, p).then(
-      (out) => {
-        p.alts[kind] = out;
-        if (feed.mini === mine) paintMini("done", out);
+  // src/feed/translate.js
+  var translator = makeTranslator();
+  function openTranslate(p) {
+    const marked = p.node && p.node.querySelector ? p.node.querySelector("[lang]") : null;
+    const panel = translatePanel({
+      el,
+      text: p.text,
+      pageLanguage: marked && marked.getAttribute("lang") || "",
+      saved: saved.translate || null,
+      onPair: (pair) => {
+        saved.translate = pair;
+        save();
       },
-      (e) => {
-        if (e && e.code === "nokey") {
-          closeMini();
-          return openKey(() => runClaude(p, kind));
-        }
-        if (e && e.code === "key") setKey("");
-        if (feed.mini === mine)
-          paintMini(
-            "err",
-            claudeError(e) + (e && e.code === "key" ? " Choose an option again to enter another key." : "")
-          );
-      }
-    );
+      translator
+    });
+    openSheet("Translate this post", "", [{ id: "tr-close", label: "Back to the feed", run: closeSheet }], panel);
   }
 
   // src/feed/expand.js
@@ -2614,7 +3159,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
     if (feed.at && feed.posts[feed.at.pi] === p) stepTo(feed.at.pi, Math.min(feed.at.si, p.steps.length - 1), null);
   }
   function expandPost(p, line, btn) {
-    const fail = (why) => {
+    const fail2 = (why) => {
       btn.disabled = false;
       btn.textContent = "Show the full post";
       line.lastChild.textContent = why;
@@ -2622,7 +3167,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
     const node = liveNode(p);
     const link = node && A.moreSel && node.querySelector(A.moreSel);
     if (!link)
-      return fail(
+      return fail2(
         node ? " " + A.name + " offers no way to open the rest of this post from here." : " " + A.name + " has unloaded this post. Scroll back to it in the original layout, or open it on " + A.name + "."
       );
     const home = location.pathname;
@@ -2656,7 +3201,7 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
           }, SETTLE_MS);
         }
       }, BACK_MS);
-      if (!full) return fail(" The rest did not arrive. Try again, or open it on " + A.name + ".");
+      if (!full) return fail2(" The rest did not arrive. Try again, or open it on " + A.name + ".");
       setText(p, full);
       line.remove();
     }, LOOK_MS);
@@ -2835,22 +3380,27 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
       a.appendChild(line);
     }
     const acts = el("div", "acts");
-    const keep = el("button", "", "Keep");
-    keep.type = "button";
+    const keep2 = el("button", "", "Keep");
+    keep2.type = "button";
     const isKept = saved.kept.some((k) => k.key === p.key);
-    keep.setAttribute("aria-pressed", String(isKept));
+    keep2.setAttribute("aria-pressed", String(isKept));
     if (isKept) {
-      keep.textContent = "Kept";
+      keep2.textContent = "Kept";
       a.classList.add("is-kept");
     }
-    keep.addEventListener("click", () => toggleKeep(p, keep));
-    acts.appendChild(keep);
+    keep2.addEventListener("click", () => toggleKeep(p, keep2));
+    acts.appendChild(keep2);
     if (p.text) {
       const cb = el("button", "", "Claude");
       cb.type = "button";
       cb.dataset.id = "claude";
       cb.addEventListener("click", () => openClaude(p));
       acts.appendChild(cb);
+      const tb = el("button", "", "Translate");
+      tb.type = "button";
+      tb.dataset.id = "translate";
+      tb.addEventListener("click", () => openTranslate(p));
+      acts.appendChild(tb);
     }
     if (p.url) {
       const l = el("a", "", "Open on " + A.name);
