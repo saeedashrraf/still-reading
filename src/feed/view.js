@@ -102,6 +102,15 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
 .tr-bar div { height:100%; width:0; background:var(--note); transition:width .2s; }
 .card .tr-out { margin:0; padding:12px 14px; border-left:3px solid var(--note); color:var(--ink); font:400 1.05rem/1.55 var(--read); white-space:pre-wrap; overflow-wrap:anywhere; }
 .tr .btn:disabled { opacity:.55; }
+.wb { position:fixed; z-index:2147483647; max-width:min(300px, calc(100vw - 16px)); display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:10px 12px; border-radius:12px; background:var(--ink); color:var(--paper); font-size:.95rem; line-height:1.35; box-shadow:0 8px 28px rgba(0,0,0,.3); }
+.wb-word { font-weight:700; }
+.wb-mean { color:var(--note); }
+.wb-save { font:inherit; font-size:.82rem; font-weight:600; padding:7px 12px; border-radius:999px; border:0; background:var(--note); color:#14161C; }
+.wl { display:flex; flex-direction:column; gap:8px; margin:0 0 14px; max-height:50vh; overflow:auto; }
+.wl-row { display:flex; align-items:baseline; gap:10px; padding:8px 0; border-bottom:1px solid var(--rule); color:var(--ink); }
+.wl-row span { flex:1; color:var(--muted); }
+.wl-out { font:inherit; font-size:.8rem; background:none; border:0; color:var(--muted); text-decoration:underline; }
+.card .wl-none { margin:0; }
 .card ul { list-style:none; margin:0 0 14px; padding:0; }
 .card li { border-left:3px solid var(--note); padding:6px 0 6px 12px; margin:0 0 10px; font:400 1rem/1.5 var(--read); overflow-wrap:anywhere; }
 .card li small { display:block; font:400 .84rem/1.4 var(--ui); color:var(--muted); }

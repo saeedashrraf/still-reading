@@ -27,6 +27,7 @@ import { SOUND, blips } from './sound.js';
 import { stepBy, stepTo } from './posts.js';
 import { harvest, refresh, reset, setShowing } from './harvest.js';
 import { tick } from './track.js';
+import { watchWords } from './translate.js';
 import { closeSheet, goTo } from './sheets.js';
 import { closeViewer } from './media.js';
 import { openReport, report } from './report.js';
@@ -159,5 +160,6 @@ function start() {
 if (core && site && !window.__srFeedLoaded) {
   window.__srFeedLoaded = true;
   buildView();
+  watchWords();
   start();
 }

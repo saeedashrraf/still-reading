@@ -5,7 +5,7 @@
 //   all:       flock /tmp/sr-browser.lock node test/article/run.js
 //   one file:  flock /tmp/sr-browser.lock node test/article/run.js voice    (name without .js; several may be named)
 // Files in one array below share one page and run in order: naming one also runs those before it in its array.
-// The last line must read "168 checks, 0 problems". SR_DIR=<folder> runs every check against another build, such
+// The last line must read "180 checks, 0 problems". SR_DIR=<folder> runs every check against another build, such
 // as the bundled userscript (see test/bundle/run.js).
 'use strict';
 const { runSuite } = require('../helpers/runner.js');
@@ -26,6 +26,7 @@ runSuite({
     ['videos', 'paragraph', 'short-steps'],
     'translate',
     'translate-engine',
+    'hold-word',
     'userscript',
   ],
   setup: start,

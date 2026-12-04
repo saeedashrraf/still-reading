@@ -1,13 +1,18 @@
 /* Translate: while it is on, the sentence you are on is shown in another language, in its place in the post; Next
  * and Back move on as always, the sentence you leave goes back to the language it was written in and the one you
  * arrive at is translated. It all happens on this device. The Translate button under a post opens a sheet with the
- * two languages (saved with the other settings); the language packs are downloaded the first time and kept. */
+ * two languages (saved with the other settings); the language packs are downloaded the first time and kept.
+ * Holding a word shows what that one word means, with the same two languages, and can save it to the words to
+ * learn, which are kept with the other settings and listed from the Translate sheet. */
 import { makeTranslator } from '../reader/translate-engine.js';
+import { routeFor } from '../reader/translate.js';
 import { translatePanel } from '../reader/translate-panel.js';
+import { holdWords, wordList } from '../reader/word-hold.js';
+import { addWord, hasWord, removeWord } from '../reader/words.js';
 import { closeSheet, openSheet } from './sheets.js';
 import { feed } from './state.js';
 import { save, saved } from './storage.js';
-import { el } from './view.js';
+import { col, el, root } from './view.js';
 
 const translator = makeTranslator();
 // while translating: the packs in use, the language arrived at, and what has been translated so far, by its text
@@ -68,6 +73,50 @@ function stop() {
   paintTranslation();
 }
 
+// A word's entry for the list, with the two languages chosen under Translate.
+const entryFor = (word, meaning) => {
+  const pair = saved.translate || {};
+  return { word, meaning: meaning || '', from: pair.from, to: pair.to, at: Date.now() };
+};
+// What one word means, or null when no languages are chosen or their pack is not on this device yet.
+async function meaningOf(word) {
+  const pair = saved.translate;
+  const route = pair ? routeFor(pair.from, pair.to) : null;
+  if (!route || !route.length || !(await translator.isReady(route))) return null;
+  return (await translator.translate(route, [word]))[0];
+}
+/** Starts watching the posts for held words. Called once, when the reader's page is made. */
+export function watchWords() {
+  holdWords({
+    on: col,
+    layer: root,
+    el,
+    // any sentence as it was written; one shown translated is already in the reader's own language
+    textOf: (target) => {
+      const sentence = target.closest ? target.closest('.s') : null;
+      return sentence && !sentence.hasAttribute('lang') ? sentence : null;
+    },
+    translate: meaningOf,
+    isSaved: (word) => hasWord(saved.words, entryFor(word)),
+    onSave: (word, meaning) => {
+      saved.words = addWord(saved.words, entryFor(word, meaning));
+      save();
+    },
+  });
+}
+function openWords() {
+  const list = wordList({
+    el,
+    words: saved.words || [],
+    onRemove: (entry) => {
+      saved.words = removeWord(saved.words, entry);
+      save();
+    },
+  });
+  const buttons = [{ id: 'tr-close', label: 'Back to the feed', run: closeSheet }];
+  openSheet('Words to learn', 'Hold a word in a post to add it.', buttons, list);
+}
+
 /** Opens the Translate sheet from a post: the two languages, and Stop while translating is on.
  *  @param {import('./state.js').Post} p */
 export function openTranslate(p) {
@@ -87,7 +136,11 @@ export function openTranslate(p) {
     label: 'Translate as I read',
     wait: translating(),
   });
-  const buttons = [{ id: 'tr-close', label: 'Back to the feed', run: closeSheet }];
+  const count = (saved.words || []).length;
+  const buttons = [
+    { id: 'tr-words', label: 'Words to learn (' + count + ')', run: openWords },
+    { id: 'tr-close', label: 'Back to the feed', run: closeSheet },
+  ];
   if (translating()) {
     buttons.unshift({
       id: 'tr-stop',
@@ -98,6 +151,8 @@ export function openTranslate(p) {
       },
     });
   }
-  const sub = 'The sentence you are on is shown in the other language. Next and Back move on as always.';
+  const sub =
+    'The sentence you are on is shown in the other language. Next and Back move on as always. ' +
+    'Hold any word to see what it means.';
   openSheet('Translate as you read', sub, buttons, panel);
 }

@@ -11,6 +11,7 @@ import { applySettings, loadSettings, voice } from './settings.js';
 import { togglePanel } from './settings-panel.js';
 import { closeSheet } from './sheets.js';
 import { ASSUMED_WPM, state } from './state.js';
+import { watchWords } from './translate.js';
 import { build, el, hostEl, launch, makePage, page, paint, panel, root, shadow, sheetEl } from './view.js';
 import { listenStop, listenToggle, watchVoices } from './voice.js';
 
@@ -125,6 +126,7 @@ function start() {
   if (/(^|\.)(x\.com|twitter\.com|facebook\.com|claude\.ai)$/.test(location.hostname)) return;
 
   makePage();
+  watchWords();
   loadSettings();
   watchVoices();
   root.addEventListener('keydown', (e) => {
