@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Still Reading? for X and Facebook
 // @namespace    still-reading
-// @version      0.29.0
+// @version      0.29.1
 // @description  Shows the X and Facebook feeds as a plain reading column, and asks when posts go by faster than they can be read.
 // @match        https://x.com/*
 // @match        https://twitter.com/*
@@ -2172,6 +2172,7 @@ self.onmessage = function (event) {
       const r = route();
       if (busy || !r || !r.length) return;
       busy = true;
+      o.onPair({ from: from.value, to: to.value });
       go.disabled = true;
       from.disabled = to.disabled = true;
       try {
@@ -2239,10 +2240,11 @@ self.onmessage = function (event) {
   var wordsText = (list) => (list || []).map((w) => w.word + "	" + w.meaning).join("\n");
 
   // src/reader/word-hold.js
-  var HOLD_MS = 500;
+  var HOLD_MS = 400;
   var SLIP_PX = 10;
   var BUBBLE_GAP_PX = 10;
   var NO_SETUP = "Turn on Translate once first, to choose the two languages.";
+  var FAILED = "This word could not be translated.";
   function wordAt(target, x, y) {
     const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
@@ -2293,10 +2295,13 @@ self.onmessage = function (event) {
         mine.style.left = Math.max(8, Math.min(window.innerWidth - size.width - 8, left)) + "px";
       };
       place();
-      Promise.resolve(o.translate(word)).catch(() => null).then((meaning) => {
+      Promise.resolve().then(() => o.translate(word)).then(
+        (meaning) => meaning || NO_SETUP,
+        () => FAILED
+      ).then((meaning) => {
         if (bubble !== mine) return;
-        if (!meaning) {
-          mean.textContent = NO_SETUP;
+        if (meaning === NO_SETUP || meaning === FAILED) {
+          mean.textContent = meaning;
           place();
           return;
         }
@@ -2311,25 +2316,31 @@ self.onmessage = function (event) {
         });
       });
     };
+    let held = null;
+    const fire = () => {
+      cancel();
+      const found = held ? wordAt(held, start3.x, start3.y) : null;
+      if (!found) return;
+      swallow = true;
+      show(found);
+      const selection = document.getSelection ? document.getSelection() : null;
+      if (selection && selection.removeAllRanges) selection.removeAllRanges();
+    };
     o.on.addEventListener("pointerdown", (e) => {
       cancel();
       if (bubble && !(e.target.closest && e.target.closest(".wb"))) close();
       const text = e.isPrimary !== false && e.button === 0 ? o.textOf(e.target) : null;
       if (!text) return;
       start3 = { x: e.clientX, y: e.clientY };
-      timer = setTimeout(() => {
-        timer = 0;
-        const found = wordAt(text, start3.x, start3.y);
-        if (!found) return;
-        swallow = true;
-        show(found);
-      }, HOLD_MS);
+      held = text;
+      timer = setTimeout(fire, HOLD_MS);
     });
     o.on.addEventListener("pointermove", (e) => {
       if (timer && start3 && Math.hypot(e.clientX - start3.x, e.clientY - start3.y) > SLIP_PX) cancel();
     });
     for (const type of ["pointerup", "pointercancel", "pointerleave"]) o.on.addEventListener(type, cancel);
     const stop2 = (e) => {
+      if (e.type === "contextmenu" && timer) fire();
       if (!swallow) return;
       if (e.type === "click") swallow = false;
       e.preventDefault();
@@ -3322,7 +3333,7 @@ self.onmessage = function (event) {
     if (next) ask2(next.textContent);
   }
   function start(route, pair) {
-    now2 = { route, to: pair.to, done: /* @__PURE__ */ new Map(), asked: /* @__PURE__ */ new Set() };
+    now2 = { route, from: pair.from, to: pair.to, done: /* @__PURE__ */ new Map(), asked: /* @__PURE__ */ new Set() };
     closeSheet();
     paintTranslation();
   }
@@ -3331,12 +3342,12 @@ self.onmessage = function (event) {
     paintTranslation();
   }
   var entryFor = (word, meaning) => {
-    const pair = saved.translate || {};
+    const pair = now2 ? { from: now2.from, to: now2.to } : saved.translate || {};
     return { word, meaning: meaning || "", from: pair.from, to: pair.to, at: Date.now() };
   };
   async function meaningOf(word) {
     const pair = saved.translate;
-    const route = pair ? routeFor(pair.from, pair.to) : null;
+    const route = now2 ? now2.route : pair ? routeFor(pair.from, pair.to) : null;
     if (!route || !route.length || !await translator.isReady(route)) return null;
     return (await translator.translate(route, [word]))[0];
   }
