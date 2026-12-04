@@ -55,7 +55,7 @@ export function translationOf(chunk) {
   return now.done.get(chunk.text) || null;
 }
 function start(route, pair) {
-  now = { route, to: pair.to, done: new Map(), asked: new Set() };
+  now = { route, from: pair.from, to: pair.to, done: new Map(), asked: new Set() };
   closeSheet();
   paint();
 }
@@ -66,13 +66,14 @@ function stop() {
 
 // A word's entry for the list, with the two languages chosen under Translate.
 const entryFor = (word, meaning) => {
-  const pair = voice.translate || {};
+  const pair = now ? { from: now.from, to: now.to } : voice.translate || {};
   return { word, meaning: meaning || '', from: pair.from, to: pair.to, at: Date.now() };
 };
 // What one word means, or null when no languages are chosen or their pack is not on this device yet.
 async function meaningOf(word) {
   const pair = voice.translate;
-  const route = pair ? routeFor(pair.from, pair.to) : null;
+  // while translating as you read, the same packs; otherwise the pair chosen last, if its pack is here
+  const route = now ? now.route : pair ? routeFor(pair.from, pair.to) : null;
   if (!route || !route.length || !(await translator.isReady(route))) return null;
   return (await translator.translate(route, [word]))[0];
 }

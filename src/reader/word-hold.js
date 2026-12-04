@@ -4,10 +4,11 @@
  * and saving mean. */
 import { cleanWord, wordsText } from './words.js';
 
-const HOLD_MS = 500; // how long a press has to last; shorter is a tap
+const HOLD_MS = 400; // how long a press has to last; shorter is a tap
 const SLIP_PX = 10; // a finger that moves further than this is scrolling, not holding
 const BUBBLE_GAP_PX = 10; // between the word and the bubble
 const NO_SETUP = 'Turn on Translate once first, to choose the two languages.';
+const FAILED = 'This word could not be translated.';
 
 /**
  * The word under a point, inside an element of plain text.
@@ -78,12 +79,16 @@ export function holdWords(o) {
       mine.style.left = Math.max(8, Math.min(window.innerWidth - size.width - 8, left)) + 'px';
     };
     place();
-    Promise.resolve(o.translate(word))
-      .catch(() => null)
+    Promise.resolve()
+      .then(() => o.translate(word))
+      .then(
+        (meaning) => meaning || NO_SETUP,
+        () => FAILED,
+      )
       .then((meaning) => {
         if (bubble !== mine) return;
-        if (!meaning) {
-          mean.textContent = NO_SETUP;
+        if (meaning === NO_SETUP || meaning === FAILED) {
+          mean.textContent = meaning;
           place();
           return;
         }
@@ -98,25 +103,33 @@ export function holdWords(o) {
         });
       });
   };
+  let held = null;
+  const fire = () => {
+    cancel();
+    const found = held ? wordAt(held, start.x, start.y) : null;
+    if (!found) return;
+    swallow = true;
+    show(found);
+    // the browser may have begun selecting the word for its own menu
+    const selection = document.getSelection ? document.getSelection() : null;
+    if (selection && selection.removeAllRanges) selection.removeAllRanges();
+  };
   o.on.addEventListener('pointerdown', (e) => {
     cancel();
     if (bubble && !(e.target.closest && e.target.closest('.wb'))) close();
     const text = e.isPrimary !== false && e.button === 0 ? o.textOf(e.target) : null;
     if (!text) return;
     start = { x: e.clientX, y: e.clientY };
-    timer = setTimeout(() => {
-      timer = 0;
-      const found = wordAt(text, start.x, start.y);
-      if (!found) return;
-      swallow = true;
-      show(found);
-    }, HOLD_MS);
+    held = text;
+    timer = setTimeout(fire, HOLD_MS);
   });
   o.on.addEventListener('pointermove', (e) => {
     if (timer && start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > SLIP_PX) cancel();
   });
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) o.on.addEventListener(type, cancel);
   const stop = (e) => {
+    // a phone's own long press asks for its menu before the hold is over: that is the hold
+    if (e.type === 'contextmenu' && timer) fire();
     if (!swallow) return;
     if (e.type === 'click') swallow = false;
     e.preventDefault();

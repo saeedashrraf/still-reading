@@ -229,7 +229,7 @@ before them in their group). `npm test` builds and runs every suite through `scr
 | `test/reader` | `src/reader` under Node | `41 fixture tests passed` |
 | `test/app` | the built page in headless Chrome | `301 checks, 0 problem(s)` |
 | `test/app/pdf` | layout rules on stand-in papers, then the page | `50 checks, 0 problem(s)` |
-| `test/article` | the article script on stand-in pages | `180 checks, 0 problems` |
+| `test/article` | the article script on stand-in pages | `181 checks, 0 problems` |
 | `test/feed` | the feed script on stand-in X and Facebook pages | `106 checks, 0 problem(s)` |
 | `test/bundle` | the article userscript's form, then the article checks | `bundle: 0 problem(s)` |
 

@@ -74,6 +74,7 @@ export function translatePanel(o) {
     const r = route();
     if (busy || !r || !r.length) return;
     busy = true;
+    o.onPair({ from: from.value, to: to.value }); // also when the pair first offered was never changed
     go.disabled = true;
     from.disabled = to.disabled = true;
     try {

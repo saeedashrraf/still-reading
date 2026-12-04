@@ -9,7 +9,7 @@ Shared helpers are in `helpers/`, stand-in pages and papers in `fixtures/`. Scre
 | `reader/` | src/reader under plain Node, every export on small inputs | `41 fixture tests passed` |
 | `app/` | the Claude version, the built dist/index.html in headless Chrome | `301 checks, 0 problem(s)` |
 | `app/pdf/` | opening a PDF: the layout rules in Node, then the page in Chrome | `50 checks, 0 problem(s)` |
-| `article/` | the article reader on stand-in news pages in Chrome | `180 checks, 0 problems` |
+| `article/` | the article reader on stand-in news pages in Chrome | `181 checks, 0 problems` |
 | `feed/` | the feed reader on X and Facebook stand-in pages in Chrome | `106 checks, 0 problem(s)` |
 | `bundle/` | the bundled article userscript, then every article check run against it | `bundle: 0 problem(s)` |
 

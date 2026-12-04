@@ -57,25 +57,18 @@ module.exports = async ({ browser, base }) => {
       JSON.stringify(b),
   );
   check((await cur()) === 0, 'holding a word should not move the reader');
-  // choose German to English and start, then stop: the text is as written, the pack is here
+  // start translating
   await sh(page, (r) => [...r.querySelectorAll('.tab')].find((x) => x.textContent === 'Translate').click());
   await page.waitForTimeout(150);
-  await sh(page, (r) => {
-    const set = (id, value) => {
-      r.querySelector(id).value = value;
-      r.querySelector(id).dispatchEvent(new Event('change'));
-    };
-    set('#tr-from', 'de');
-    set('#tr-to', 'en');
-    r.querySelector('#tr-go').click();
-  });
+  // the pair first offered (English to Bulgarian, on this page) is taken as it is, without touching the menus
+  await sh(page, (r) => r.querySelector('#tr-go').click());
   await page.waitForTimeout(200);
   // the chunk shown translated is longer now, so the word has moved
   const place = await wordPlace(page, '__srArticle', '.chunk', 3, 1);
   await hold(page, place, 650);
   b = await bubble();
   check(
-    b && b.mean === 'en: ' + b.word && b.save === 'Save' && b.inside,
+    b && b.mean === 'bg: ' + b.word && b.save === 'Save' && b.inside,
     'a held word should show its meaning beside it, with Save: ' + JSON.stringify(b),
   );
   check((await cur()) === 0, 'and still not move the reader');
@@ -83,15 +76,40 @@ module.exports = async ({ browser, base }) => {
   b = await bubble();
   const words = await page.evaluate(() => window.__srArticle.voice().words);
   check(
-    b.save === 'Saved' && words.length === 1 && words[0].word === b.word && words[0].meaning === 'en: ' + b.word,
+    b.save === 'Saved' && words.length === 1 && words[0].word === b.word && words[0].meaning === 'bg: ' + b.word,
     'Save should put the word and its meaning in the words to learn: ' + JSON.stringify(words),
   );
-  check(words[0].from === 'de' && words[0].to === 'en', 'with the two languages');
+  check(words[0].from === 'en' && words[0].to === 'bg', 'with the two languages');
   // the current chunk is shown translated: holding it does nothing
   const onCur = await wordPlace(page, '__srArticle', '.chunk.is-current', 0, 1);
   await hold(page, onCur, 650);
   b = await bubble();
   check(b === null, 'a chunk shown translated should be left alone, and pressing elsewhere should close the bubble');
+  // a phone asks for its own menu during a long press, sooner than the hold is over: that counts as the hold, and
+  // the menu is refused
+  await page.mouse.click(5, 5);
+  await page.mouse.move(place.x, place.y);
+  await page.mouse.down();
+  const refused = await page.evaluate((p) => {
+    const target = window.__srArticle.shadow.elementFromPoint(p.x, p.y);
+    const menu = new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      clientX: p.x,
+      clientY: p.y,
+    });
+    target.dispatchEvent(menu);
+    return menu.defaultPrevented;
+  }, place);
+  b = await bubble();
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+  check(
+    refused && b && b.word === 'were',
+    "the phone's own long-press menu should be refused and count as the hold: " + refused,
+  );
+  await page.mouse.click(5, 5);
   // a slide is not a hold, and a tap still moves the reader
   await hold(page, place, 650, 30);
   check((await bubble()) === null, 'a finger that slides should not count as a hold');
