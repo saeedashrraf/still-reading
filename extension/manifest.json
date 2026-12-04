@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Still Reading? for articles, X and Facebook",
-  "version": "0.29.0",
+  "version": "0.29.1",
   "description": "Reads articles, and the X and Facebook feeds, one sentence at a time, and asks when the pace stops following the text.",
   "icons": {
     "48": "icons/48.png",
