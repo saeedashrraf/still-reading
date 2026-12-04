@@ -5,6 +5,7 @@ import { hlSpeedFrom, saidWords, sweepTimings, voiceMsPerWord } from '../reader/
 import { measuredWpm } from '../reader/thread.js';
 import { voice } from './settings.js';
 import { ASSUMED_WPM, state } from './state.js';
+import { translatedTo, translationOf } from './translate.js';
 import { el } from './view.js';
 
 /** The speed of the word-by-word sweep chosen under Aa, as a share of reading pace. @returns {number} */
@@ -25,26 +26,34 @@ export function paintWords() {
         : voice.sweep === true
           ? 'sweep'
           : '';
-  const key = [state.session.cur, mode, hlSpeed(), voice.rate || 1].join('|');
+  const lit = state.session.cur >= 0 ? state.session.chunks[state.session.cur] : null;
+  // while translating, the current chunk is shown in the other language once its translation is there
+  const other = translationOf(lit);
+  const shown = lit ? other || lit.text : '';
+  const key = [state.session.cur, mode, hlSpeed(), voice.rate || 1, other ? translatedTo() : ''].join('|');
   if (key !== state.session.paintKey) {
     if (state.session.cur !== state.session.painted) state.session.hue = (state.session.hue + 1) % HUES.length;
     for (const k of new Set([state.session.painted, state.session.cur])) {
       const old = state.session.chunks[k];
       if (old) {
-        if (old.el.firstElementChild) old.el.textContent = old.text;
+        if (old.el.firstElementChild || old.el.textContent !== old.text) old.el.textContent = old.text;
         old.el.classList.remove('sweep', 'voiced');
+        old.el.removeAttribute('lang');
       }
     }
-    const lit = state.session.cur >= 0 ? state.session.chunks[state.session.cur] : null;
+    if (lit && other) {
+      lit.el.textContent = shown;
+      lit.el.lang = translatedTo();
+    }
     const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (lit && lit.kind === 'text' && mode && !(mode !== 'voice' && calm)) {
-      const words = lit.text.split(' ');
+      const words = shown.split(' ');
       lit.el.textContent = '';
       // at reading pace: the reader's measured pace once there is one, the voice's pace while listening; longer
       // words take longer
       const wpm = measuredWpm(state.session.tracker, ASSUMED_WPM);
       const gap = follow ? voiceMsPerWord(voice.rate || 1) : 60000 / (wpm * hlSpeed()),
-        total = lit.text.length + 1;
+        total = shown.length + 1;
       const slots =
         mode !== 'voice'
           ? sweepTimings(

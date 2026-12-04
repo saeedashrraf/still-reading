@@ -1,12 +1,13 @@
-// The Translate sheet of the feed reader, with the engine answered for (window.__srTranslate): each post with text
-// has a Translate button, the sheet takes that post's text, shows the translation, saves the pair with the other
-// settings, and translates the next post at once.
+// Translating as you read in the feed reader, with the engine answered for (window.__srTranslate): each post with
+// text has a Translate button; once started, the sentence you are on is shown translated in its place and every
+// other sentence as written; Next and Back move the translation along; the pair is saved with the other settings;
+// and Stop puts everything back.
 'use strict';
 const { open, sh } = require('../helpers/feed.js');
 const { check } = require('../helpers/checks.js');
 
 module.exports = async ({ browser }) => {
-  console.log('Translating a post');
+  console.log('Translating as you read');
   const { page, errors } = await open(browser, 'x.html', 'x', { width: 390, height: 844 });
   await page.evaluate(() => {
     window.__calls = [];
@@ -15,30 +16,48 @@ module.exports = async ({ browser }) => {
       return texts.map((t) => to + ': ' + t);
     };
   });
+  const written = await sh(page, (r) => [...r.querySelectorAll('.s')].map((e) => e.textContent));
   const tapTranslate = async (i) => {
     await sh(page, (r, i) => r.querySelectorAll('.post')[i].querySelector('[data-id="translate"]').click(), i);
     await page.waitForTimeout(150);
   };
-  const look = () =>
-    sh(page, (r) => ({
-      title: r.querySelector('.sheet h2').textContent,
-      from: r.querySelector('#tr-from').value,
-      to: r.querySelector('#tr-to').value,
-      go: r.querySelector('#tr-go').textContent,
-      out: r.querySelector('#tr-out').hidden ? null : r.querySelector('#tr-out').textContent,
-    }));
-  const text = (i) => page.evaluate((i) => window.__srFeed.state().posts[i].text, i).catch(() => null);
+  const tap = async (i) => {
+    await sh(page, (r, i) => r.querySelectorAll('.bottom .btn')[i].click(), i);
+    await page.waitForTimeout(150);
+  };
+  const text = () =>
+    sh(
+      page,
+      (r, written) => {
+        const all = [...r.querySelectorAll('.s')];
+        const i = all.findIndex((e) => e.classList.contains('cur'));
+        return {
+          i,
+          written: written[i],
+          shown: i < 0 ? null : all[i].textContent,
+          lang: i < 0 ? null : all[i].getAttribute('lang'),
+          others: all.filter((e, k) => k !== i && (e.textContent !== written[k] || e.hasAttribute('lang'))).length,
+          sheet: !r.querySelector('.sheet').hidden,
+        };
+      },
+      written,
+    );
   check(
     await sh(page, (r) =>
       [...r.querySelectorAll('.post')].slice(0, 3).every((p) => p.querySelector('[data-id="translate"]')),
     ),
     'each post with text should have a Translate button',
   );
+  await tap(2);
   await tapTranslate(0);
-  let v = await look();
+  const v = await sh(page, (r) => ({
+    title: r.querySelector('.sheet h2').textContent,
+    go: r.querySelector('#tr-go').textContent,
+    stop: !!r.querySelector('.sheet [data-id="tr-stop"]'),
+  }));
   check(
-    v.title === 'Translate this post' && v.go === 'Download and translate' && v.out === null,
-    'the button should open the sheet, with nothing translated yet: ' + JSON.stringify(v),
+    v.title === 'Translate as you read' && v.go === 'Download and translate' && !v.stop,
+    'the button should open the sheet: ' + JSON.stringify(v),
   );
   await sh(page, (r) => {
     const set = (id, value) => {
@@ -50,25 +69,37 @@ module.exports = async ({ browser }) => {
     r.querySelector('#tr-go').click();
   });
   await page.waitForTimeout(200);
-  v = await look();
+  let t = await text();
+  check(
+    !t.sheet && t.i >= 0 && t.shown === 'de: ' + t.written && t.lang === 'de' && t.others === 0,
+    'the sentence you are on, and only it, should be shown translated: ' + JSON.stringify(t),
+  );
+  const first = t;
+  await tap(2);
+  t = await text();
+  check(
+    t.i === first.i + 1 && t.shown === 'de: ' + t.written && t.others === 0,
+    'Next should translate the sentence arrived at and put the one left behind back: ' + JSON.stringify(t),
+  );
+  await tap(0);
+  t = await text();
+  check(t.i === first.i && t.shown === first.shown && t.others === 0, 'Back should do the same the other way');
   const calls = await page.evaluate(() => window.__calls);
   check(
-    calls.length === 1 && calls[0].from === 'en' && calls[0].to === 'de' && v.out === 'de: ' + calls[0].texts[0],
-    'the post should be handed over and its translation shown: ' + JSON.stringify(v).slice(0, 200),
+    calls.every((c) => c.from === 'en' && c.to === 'de') &&
+      calls.filter((c) => c.texts[0] === first.written).length === 1,
+    'each sentence should be handed over once, with the two languages',
   );
-  const first = await sh(page, (r) => r.querySelectorAll('.post')[0].querySelector('.textbox').textContent.trim());
-  check(calls[0].texts[0].slice(0, 30) === first.slice(0, 30), 'what is handed over should be the post tapped');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('still-reading-feed:v1') || '{}').translate);
   check(saved && saved.from === 'en' && saved.to === 'de', 'the pair should be saved with the other settings');
-  await sh(page, (r) => r.querySelector('.sheet [data-id="tr-close"]').click());
-  check(await sh(page, (r) => r.querySelector('.sheet').hidden), 'Back to the feed should close the sheet');
-  await tapTranslate(1);
-  await page.waitForTimeout(150);
-  v = await look();
-  const again = await page.evaluate(() => window.__calls);
+  await tapTranslate(0);
+  check((await text()).sheet, 'while translating, the button should open the sheet and leave it open');
+  await sh(page, (r) => r.querySelector('.sheet [data-id="tr-stop"]').click());
+  await page.waitForTimeout(100);
+  t = await text();
   check(
-    again.length === 2 && v.out === 'de: ' + again[1].texts[0] && again[1].texts[0] !== again[0].texts[0],
-    'with the pair saved, the next post should be translated at once',
+    !t.sheet && t.shown === t.written && t.lang === null && t.others === 0,
+    'Stop should put the posts back as they were written: ' + JSON.stringify(t),
   );
   check(errors.length === 0, 'translating should raise no errors: ' + errors.join(' | '));
   await page.context().close();

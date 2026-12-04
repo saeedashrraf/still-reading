@@ -15,7 +15,7 @@ import { drifted, openToc } from './sheets.js';
 import { now, state } from './state.js';
 import { CSS } from './styles.js';
 import { cardEl, isThread, paintThread, timeLeft } from './thread.js';
-import { openTranslate } from './translate.js';
+import { openTranslate, translating } from './translate.js';
 import { canSpeak, listenToggle } from './voice.js';
 
 // Outside the thread the current sentence is scrolled to this share of the screen from the top, a little over a
@@ -171,6 +171,7 @@ export function paint() {
   });
   tocTab.hidden = !state.session.heads.length;
   listenTab.hidden = !canSpeak;
+  translateTab.classList.toggle('on', translating());
   listenTab.textContent = state.speaking ? 'Pause' : 'Listen';
   const pi = state.session.cur < 0 ? -1 : state.session.chunks[state.session.cur].para;
   state.session.paras.forEach((p, i) => p.el.classList.toggle('is-lit', i === pi));
@@ -231,6 +232,7 @@ export let hostEl,
   panel,
   tocTab,
   listenTab,
+  translateTab,
   backBtn,
   nextBtn;
 /** Makes the reader's elements, once, on a page the reader is offered on. */
@@ -279,11 +281,12 @@ export function makePage() {
   );
   const tabsMid = el('div', 'tabs mid');
   listenTab = btn('tab ink', 'Listen', () => listenToggle());
+  translateTab = btn('tab ink', 'Translate', () => openTranslate());
   tabsMid.append(
     listenTab,
     btn('tab pink', 'I drifted', () => drifted()),
     btn('tab ink', 'Help', () => openHelp()),
-    btn('tab ink', 'Translate', () => openTranslate()),
+    translateTab,
   );
   const nav = el('div', 'nav');
   backBtn = btn('nb', 'Back', () => step(-1));

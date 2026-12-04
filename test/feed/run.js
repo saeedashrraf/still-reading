@@ -5,7 +5,7 @@
 //   all:       flock /tmp/sr-browser.lock node test/feed/run.js
 //   one file:  flock /tmp/sr-browser.lock node test/feed/run.js pace    (name without .js; several may be named)
 // Files in one array below share one page and run in order: naming one also runs those before it in its array.
-// The last line must read "100 checks, 0 problem(s)".
+// The last line must read "102 checks, 0 problem(s)".
 'use strict';
 const { runSuite } = require('../helpers/runner.js');
 const { start, stop } = require('../helpers/feed.js');

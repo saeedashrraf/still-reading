@@ -19,6 +19,7 @@ const TRANSLATE = `
 .tr-bar div{height:100%;width:0;background:#FFE14D;transition:width .2s}
 .card .tr-out{margin:0;padding:14px;border-radius:12px;background:#1E2229;color:#F5F6F7;font:17px/1.55 Georgia,serif;white-space:pre-wrap;overflow-wrap:anywhere}
 .tr .btn:disabled{opacity:.55;cursor:default}
+.tab.ink.on{background:#FFE14D;color:#14161C}
 `;
 
 /** The whole stylesheet of the reader's shadow root. */

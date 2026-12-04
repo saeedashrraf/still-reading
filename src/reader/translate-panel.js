@@ -12,7 +12,11 @@ import { LANGUAGES, firstPair, packNote, routeFor, sources, targetsFor, translat
  * @param {{ from?: string, to?: string } | null} o.saved the pair chosen last time
  * @param {(pair: { from: string, to: string }) => void} o.onPair called when the pair is chosen or changed
  * @param {ReturnType<import('./translate-engine.js').makeTranslator>} o.translator
- * @returns {HTMLElement} the panel; it translates at once when the saved pair's packs are already here
+ * @param {(route: string[], pair: { from: string, to: string }) => void} [o.onReady] given by a program that
+ *   translates in its own text as the reader goes: called once the packs are here, in place of translating o.text
+ * @param {string} [o.label] the button's words once the packs are here; 'Translate' when left out
+ * @param {boolean} [o.wait] do not start by itself even when the saved pair's packs are here
+ * @returns {HTMLElement} the panel; it starts at once when the saved pair's packs are already here
  */
 export function translatePanel(o) {
   const { el, translator } = o;
@@ -39,7 +43,8 @@ export function translatePanel(o) {
   const out = el('p', 'tr-out');
   out.id = 'tr-out';
   out.hidden = true;
-  const go = el('button', 'btn cta', 'Translate');
+  const label = o.label || 'Translate';
+  const go = el('button', 'btn cta', label);
   go.type = 'button';
   go.id = 'tr-go';
   go.dataset.id = 'tr-go';
@@ -61,7 +66,7 @@ export function translatePanel(o) {
     const ready = !!(r && r.length) && (await translator.isReady(r));
     if (busy) return ready;
     note.textContent = packNote(from.value, to.value, ready, translator.registry());
-    go.textContent = ready ? 'Translate' : 'Download and translate';
+    go.textContent = ready ? label : 'Download and translate';
     go.disabled = !(r && r.length);
     return ready;
   };
@@ -80,6 +85,13 @@ export function translatePanel(o) {
         fill.style.width = Math.round(share * 100) + '%';
       });
       bar.hidden = true;
+      if (o.onReady) {
+        busy = false;
+        from.disabled = to.disabled = false;
+        await describe();
+        o.onReady(r, { from: from.value, to: to.value });
+        return;
+      }
       go.textContent = 'Translating';
       const [answer] = await translator.translate(r, [o.text]);
       out.textContent = answer;
@@ -110,7 +122,7 @@ export function translatePanel(o) {
   options(from, sources(), pair.from);
   options(to, targetsFor(pair.from), pair.to);
   describe().then((ready) => {
-    if (ready && o.saved && o.saved.from === from.value && o.saved.to === to.value) run();
+    if (ready && !o.wait && o.saved && o.saved.from === from.value && o.saved.to === to.value) run();
   });
   return box;
 }

@@ -4,7 +4,7 @@
 import core from '../core/index.js';
 import { A } from './sites.js';
 import { saved } from './storage.js';
-import { openTranslate } from './translate.js';
+import { openTranslate, paintTranslation } from './translate.js';
 import { col, el, endNote, scroller, sheetEl, viewer } from './view.js';
 import { SOUND } from './sound.js';
 import { miniStep } from './rework.js';
@@ -203,6 +203,7 @@ export function stepTo(pi, si, sound) {
     e.classList.toggle('cur', k === si);
     e.classList.toggle('done', k < si);
   });
+  paintTranslation();
   const box = steps[si].getBoundingClientRect();
   const columnBox = scroller.getBoundingClientRect();
   scroller.scrollTop += box.top - columnBox.top - scroller.clientHeight * STEP_LEAD;
