@@ -71,7 +71,8 @@ The article and feed readers have a Translate button. You choose two languages; 
 downloads that pair's language pack (about 16 MB, or two packs when the pair goes through English)
 and from then on translates on the device, sending nothing anywhere. While it is on, the part you
 are on is shown in the other language in its place; Next and Back move on, and the part you leave
-goes back to the language it was written in. There are 17 languages. As a
+goes back to the language it was written in. Holding a word for half a second shows what that one
+word means, and Save puts it on a list of words to learn, reached from the Translate sheet. There are 17 languages. As a
 userscript the pack is kept per site, so a new site downloads it again; the extension keeps one
 copy for all sites. The tests run with a stand-in for the engine; the real engine is only run on a
 reader's own device.

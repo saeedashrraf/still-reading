@@ -28,6 +28,8 @@ The words used in the code and the docs, in alphabetical order, with the file wh
   `src/article/help.js`.
 - **language pack**: the files that translate from one language to one other on the device (a
   model, a shortlist and one or two vocabularies, about 16 MB to download). `src/reader/translate.js`.
+- **words to learn**: the words a reader saved after holding them to see what they mean.
+  `src/reader/words.js`.
 - **kept posts**: posts kept in the feed reader, stored in the browser and downloadable as notes.
   `src/feed/kept.js`.
 - **lapse**: a run of chunks where the pace was off. `src/core/tracker.js`.

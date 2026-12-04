@@ -179,6 +179,11 @@ and the next one is fetched ahead.
   `src/article/translate.js` and `src/feed/translate.js` put it in each reader's own sheet and
   hold the translating-as-you-read state.
 
+Holding a word translates that one word with the same two languages. `src/reader/word-hold.js`
+finds the word under a press of half a second, shows a bubble beside it and builds the list of
+saved words; `src/reader/words.js` keeps that list in order (newest first, 500 at most). Each
+reader stores the list with its other settings.
+
 The tests cannot download the real engine. `test/helpers/translate-stand-in.js` answers for the
 two hosts with a stand-in that keeps the engine's contract, so downloading, keeping, the worker,
 the page fallback and the failure path all run for real; the translating itself does not. The
@@ -221,11 +226,11 @@ before them in their group). `npm test` builds and runs every suite through `scr
 | Suite | What it runs | The total it prints |
 | --- | --- | --- |
 | `test/core` | the core under Node, then simulated readers | `19 fixture tests passed` |
-| `test/reader` | `src/reader` under Node | `37 fixture tests passed` |
+| `test/reader` | `src/reader` under Node | `41 fixture tests passed` |
 | `test/app` | the built page in headless Chrome | `301 checks, 0 problem(s)` |
 | `test/app/pdf` | layout rules on stand-in papers, then the page | `50 checks, 0 problem(s)` |
-| `test/article` | the article script on stand-in pages | `168 checks, 0 problems` |
-| `test/feed` | the feed script on stand-in X and Facebook pages | `102 checks, 0 problem(s)` |
+| `test/article` | the article script on stand-in pages | `180 checks, 0 problems` |
+| `test/feed` | the feed script on stand-in X and Facebook pages | `106 checks, 0 problem(s)` |
 | `test/bundle` | the article userscript's form, then the article checks | `bundle: 0 problem(s)` |
 
 The simulated readers (`test/helpers/sim.js`, `test/core/simulate.js`) assume the lab finding:
