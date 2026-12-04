@@ -156,9 +156,13 @@ in `src/reader/claude-client.js` (made in `src/article/claude-client.js` and
 
 ## Translation on the device
 
-The article and feed readers can translate a paragraph or a post without sending it anywhere. The
+The article and feed readers can translate as you read, without sending the text anywhere. The
 Translate tab (article) or button (feed) opens a sheet with two languages; the first use of a pair
-downloads its language pack, and after that the translation runs on the device.
+downloads its language pack, and after that the translation runs on the device. While it is on,
+the current chunk (article) or sentence (feed) is shown translated in its place, and everything
+else as written: `paintWords` in `src/article/highlight.js` asks `translationOf(chunk)`, and
+`stepTo` in `src/feed/posts.js` calls `paintTranslation()`. Translations are kept by their text
+and the next one is fetched ahead.
 
 - `src/reader/translate.js` reckons: the 17 languages, the 29 packs, which packs a pair needs (one,
   or two through English), a pack's files and sizes, the lines shown to the reader. No DOM, no
@@ -172,7 +176,8 @@ downloads its language pack, and after that the translation runs on the device.
   storage.googleapis.com. It runs in a worker made from the downloaded script, or on the page's
   own thread where a site allows no such worker.
 - `src/reader/translate-panel.js` is the inside of the sheet, shared by both readers;
-  `src/article/translate.js` and `src/feed/translate.js` put it in each reader's own sheet.
+  `src/article/translate.js` and `src/feed/translate.js` put it in each reader's own sheet and
+  hold the translating-as-you-read state.
 
 The tests cannot download the real engine. `test/helpers/translate-stand-in.js` answers for the
 two hosts with a stand-in that keeps the engine's contract, so downloading, keeping, the worker,
@@ -219,8 +224,8 @@ before them in their group). `npm test` builds and runs every suite through `scr
 | `test/reader` | `src/reader` under Node | `37 fixture tests passed` |
 | `test/app` | the built page in headless Chrome | `301 checks, 0 problem(s)` |
 | `test/app/pdf` | layout rules on stand-in papers, then the page | `50 checks, 0 problem(s)` |
-| `test/article` | the article script on stand-in pages | `163 checks, 0 problems` |
-| `test/feed` | the feed script on stand-in X and Facebook pages | `100 checks, 0 problem(s)` |
+| `test/article` | the article script on stand-in pages | `168 checks, 0 problems` |
+| `test/feed` | the feed script on stand-in X and Facebook pages | `102 checks, 0 problem(s)` |
 | `test/bundle` | the article userscript's form, then the article checks | `bundle: 0 problem(s)` |
 
 The simulated readers (`test/helpers/sim.js`, `test/core/simulate.js`) assume the lab finding:

@@ -56,6 +56,11 @@ into the app's folder and allow the extension on the sites. On Android, use Fire
 Violentmonkey: make a new script and paste the file in. The feed reader works in the browser only,
 never in the X or Facebook apps.
 
+The surest way to install one is to open its address in the browser, so that the userscript manager
+offers to install it and nothing has to be copied (pasting a file this size has cut it short):
+`https://raw.githubusercontent.com/saeedashrraf/still-reading/main/dist/still-reading-article.user.js`
+and the same with `still-reading-feed.user.js`.
+
 The article and feed readers can answer with Claude using your own Anthropic API key. The key is
 kept in the extension's or the userscript manager's storage, never in the page's, and is sent only
 to api.anthropic.com.
@@ -64,10 +69,12 @@ to api.anthropic.com.
 
 The article and feed readers have a Translate button. You choose two languages; the first time, it
 downloads that pair's language pack (about 16 MB, or two packs when the pair goes through English)
-and from then on translates on the device, sending nothing anywhere. There are 17 languages. As a
+and from then on translates on the device, sending nothing anywhere. While it is on, the part you
+are on is shown in the other language in its place; Next and Back move on, and the part you leave
+goes back to the language it was written in. There are 17 languages. As a
 userscript the pack is kept per site, so a new site downloads it again; the extension keeps one
-copy for all sites. This has been tested with a stand-in for the engine only: the real engine has
-not been run yet, on any device.
+copy for all sites. The tests run with a stand-in for the engine; the real engine is only run on a
+reader's own device.
 
 ## Read next
 
