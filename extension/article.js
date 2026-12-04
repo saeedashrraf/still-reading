@@ -157,10 +157,10 @@
   function splitSentences(paragraph) {
     const out = [];
     const ending = /([.!?…]+)(["'”’»)\]*_`]*)\s+(?=["'“‘«(\[*_`]*[\p{Lu}\p{N}])/gu;
-    let start2 = 0;
+    let start3 = 0;
     let found;
     while ((found = ending.exec(paragraph)) !== null) {
-      const before = paragraph.slice(start2, found.index);
+      const before = paragraph.slice(start3, found.index);
       if (found[1] === ".") {
         const last = (before.match(/([\p{L}.]+)$/u) || ["", ""])[1].toLowerCase();
         if (ABBR.has(last) || /^\p{L}$/u.test(last)) continue;
@@ -168,10 +168,10 @@
         if (/\d$/.test(before) && /^\s+\d/.test(after) && before.length - before.lastIndexOf(" ") <= 3) continue;
       }
       const end = found.index + found[0].length;
-      out.push(paragraph.slice(start2, end).trim());
-      start2 = end;
+      out.push(paragraph.slice(start3, end).trim());
+      start3 = end;
     }
-    const rest = paragraph.slice(start2).trim();
+    const rest = paragraph.slice(start3).trim();
     if (rest) out.push(rest);
     return out;
   }
@@ -603,9 +603,9 @@
         if (end >= 1 && model.smoothed[end - 1] >= settings.offAt) end -= 1;
         else return null;
       }
-      let start2 = end;
-      while (start2 > 0 && model.smoothed[start2 - 1] >= settings.onsetAt && end - start2 < MAX_REWIND) start2--;
-      return Math.max(0, start2 - settings.rewindMargin);
+      let start3 = end;
+      while (start3 > 0 && model.smoothed[start3 - 1] >= settings.onsetAt && end - start3 < MAX_REWIND) start3--;
+      return Math.max(0, start3 - settings.rewindMargin);
     }
     /** The reader's measured pace, in words a minute. */
     wpm() {
@@ -841,12 +841,12 @@
   };
   function parseFigure(raw) {
     if (typeof raw !== "string") return null;
-    const start2 = raw.indexOf("{");
+    const start3 = raw.indexOf("{");
     const end = raw.lastIndexOf("}");
-    if (start2 < 0 || end <= start2) return null;
+    if (start3 < 0 || end <= start3) return null;
     let parsed;
     try {
-      parsed = JSON.parse(raw.slice(start2, end + 1));
+      parsed = JSON.parse(raw.slice(start3, end + 1));
     } catch (e) {
       return null;
     }
@@ -1429,8 +1429,8 @@
       }
     }
     const sendHere = (body, key) => send(body, key, gmTimeout);
-    const ask2 = (content, max) => askModels({ getKey: getKey2, send: sendHere, models, remembered, remember }, content, max);
-    return { getKey: getKey2, setKey: setKey2, ask: ask2 };
+    const ask3 = (content, max) => askModels({ getKey: getKey2, send: sendHere, models, remembered, remember }, content, max);
+    return { getKey: getKey2, setKey: setKey2, ask: ask3 };
   }
   function claudeError(e) {
     const code = e && e.code;
@@ -1726,29 +1726,629 @@
     }
   };
 
+  // src/reader/translate.js
+  var ENGINE_BASE = "https://cdn.jsdelivr.net/npm/@browsermt/bergamot-translator@0.4.9/worker/";
+  var ENGINE_FILES = ["bergamot-translator-worker.js", "bergamot-translator-worker.wasm"];
+  var PACKS_BASE = "https://storage.googleapis.com/bergamot-models-sandbox/0.3.3/";
+  var PIVOT = "en";
+  var LANGUAGES = {
+    bg: "Bulgarian",
+    cs: "Czech",
+    nl: "Dutch",
+    en: "English",
+    et: "Estonian",
+    fr: "French",
+    de: "German",
+    is: "Icelandic",
+    it: "Italian",
+    nb: "Norwegian (Bokmål)",
+    nn: "Norwegian (Nynorsk)",
+    fa: "Persian",
+    pl: "Polish",
+    pt: "Portuguese",
+    ru: "Russian",
+    es: "Spanish",
+    uk: "Ukrainian"
+  };
+  var PACKS = "bgen csen deen enbg encs ende enes enet enfr enit enpl enpt esen eten fren iten nben plen pten enfa ennl enru enuk faen isen nlen nnen ruen uken".split(" ");
+  var TYPICAL_PACK_MB = { wire: 16, kept: 23 };
+  var BYTES_PER_MB = 1048576;
+  var byName = (a, b) => LANGUAGES[a].localeCompare(LANGUAGES[b]);
+  var sources = () => Object.keys(LANGUAGES).filter((code) => targetsFor(code).length > 0).sort(byName);
+  function routeFor(from, to) {
+    if (!LANGUAGES[from] || !LANGUAGES[to]) return null;
+    if (from === to) return [];
+    if (PACKS.includes(from + to)) return [from + to];
+    if (PACKS.includes(from + PIVOT) && PACKS.includes(PIVOT + to)) return [from + PIVOT, PIVOT + to];
+    return null;
+  }
+  function targetsFor(from) {
+    return Object.keys(LANGUAGES).filter((to) => to !== from && routeFor(from, to)).sort(byName);
+  }
+  function languageOf(tag) {
+    const code = String(tag || "").toLowerCase().split(/[-_]/)[0];
+    if (code === "no") return "nb";
+    return LANGUAGES[code] ? code : "";
+  }
+  function firstPair(pageTag, deviceTag, saved) {
+    const ok = saved && routeFor(saved.from, saved.to) && saved.from !== saved.to;
+    if (ok) return { from: saved.from, to: saved.to };
+    const from = languageOf(pageTag) || PIVOT;
+    const wanted = languageOf(deviceTag);
+    const reachable = targetsFor(from);
+    const to = reachable.includes(wanted) ? wanted : reachable.includes(PIVOT) ? PIVOT : reachable[0];
+    return { from, to };
+  }
+  function packFiles(pack, registry) {
+    const entry = registry && registry[pack];
+    if (!entry || !entry.model || !entry.lex) return [];
+    const vocabs = entry.vocab ? [entry.vocab] : [entry.srcvocab, entry.trgvocab].filter(Boolean);
+    const file = (role, f) => ({
+      role,
+      name: f.name,
+      url: PACKS_BASE + pack + "/" + f.name,
+      size: Number(f.size) || 0,
+      wire: Number(f.estimatedCompressedSize) || Number(f.size) || 0
+    });
+    return [file("model", entry.model), file("lex", entry.lex), ...vocabs.map((v) => file("vocab", v))];
+  }
+  function modelConfig(modelName) {
+    const precision = /intgemm8\.bin$/.test(modelName) ? "int8shiftAll" : "int8shiftAlphaAll";
+    return [
+      "beam-size: 1",
+      "normalize: 1.0",
+      "word-penalty: 0",
+      "cpu-threads: 0",
+      "gemm-precision: " + precision,
+      "skip-cost: true",
+      "alignment: soft",
+      "quiet: true",
+      "quiet-translation: true",
+      "max-length-break: 128",
+      "mini-batch-words: 1024",
+      "workspace: 128",
+      "max-length-factor: 2.0",
+      ""
+    ].join("\n");
+  }
+  function routeSize(route, registry) {
+    let wire = 0;
+    let kept2 = 0;
+    for (const pack of route) {
+      const files = packFiles(pack, registry);
+      if (!files.length) {
+        wire += TYPICAL_PACK_MB.wire;
+        kept2 += TYPICAL_PACK_MB.kept;
+        continue;
+      }
+      wire += files.reduce((sum, f) => sum + f.wire, 0) / BYTES_PER_MB;
+      kept2 += files.reduce((sum, f) => sum + f.size, 0) / BYTES_PER_MB;
+    }
+    return { wire: Math.round(wire), kept: Math.round(kept2) };
+  }
+  function packNote(from, to, ready, registry) {
+    const route = routeFor(from, to);
+    if (!route) return "There is no language pack from " + LANGUAGES[from] + " to " + LANGUAGES[to] + ".";
+    if (!route.length) return "Choose two different languages.";
+    if (ready) return "The language pack is on this device. Nothing is sent anywhere.";
+    const size = routeSize(route, registry);
+    const packs = route.length > 1 ? "two language packs (it goes through English)" : "one language pack";
+    return "The first time, this downloads " + packs + ", about " + size.wire + " MB. After that it translates on this device and sends nothing anywhere.";
+  }
+  function translateError(error) {
+    const code = error && error.code;
+    if (code === "net") return "The download did not finish. Check the connection and try again.";
+    if (code === "pack") return "That language pack is not there any more.";
+    if (code === "engine") return "The translator could not start on this page. Some sites do not allow it.";
+    return "The translation did not work.";
+  }
+
+  // src/reader/translate-files.js
+  var ext2 = typeof chrome !== "undefined" && chrome.storage && chrome.storage.local ? chrome.storage.local : null;
+  var GMX2 = typeof GM !== "undefined" && GM ? GM : null;
+  var gmXhr2 = GMX2 && GMX2.xmlHttpRequest || (typeof GM_xmlhttpRequest !== "undefined" ? GM_xmlhttpRequest : null);
+  var DB_NAME = "still-reading-translate";
+  var STORE = "files";
+  var READY_KEY = "still-reading:packs";
+  var DOWNLOAD_TIMEOUT_MS = 18e4;
+  var fail = (code, detail) => Object.assign(new Error(detail || code), { code });
+  var memory = /* @__PURE__ */ new Map();
+  var dbPromise = null;
+  var openDb = () => dbPromise || (dbPromise = new Promise((done) => {
+    try {
+      const request = indexedDB.open(DB_NAME, 1);
+      request.onupgradeneeded = () => request.result.createObjectStore(STORE);
+      request.onsuccess = () => done(request.result);
+      request.onerror = () => done(null);
+    } catch (e) {
+      done(null);
+    }
+  }));
+  var inStore = async (mode, run) => {
+    const db = await openDb();
+    if (!db) return void 0;
+    return new Promise((done) => {
+      try {
+        const request = run(db.transaction(STORE, mode).objectStore(STORE));
+        request.onsuccess = () => done(request.result);
+        request.onerror = () => done(void 0);
+      } catch (e) {
+        done(void 0);
+      }
+    });
+  };
+  var kept = async (key) => memory.get(key) || await inStore("readonly", (store) => store.get(key));
+  var keep = async (key, value) => {
+    if (await openDb()) await inStore("readwrite", (store) => store.put(value, key));
+    else memory.set(key, value);
+  };
+  var fromBase64 = (text) => {
+    const binary = atob(text);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes.buffer;
+  };
+  async function fileBytes(url, onBytes) {
+    if (ext2 && chrome.runtime && chrome.runtime.sendMessage) {
+      const reply = await new Promise((done) => {
+        try {
+          chrome.runtime.sendMessage({ type: "sr-file", url }, (r) => done(r || null));
+        } catch (e) {
+          done(null);
+        }
+      });
+      if (!reply || !reply.ok) throw fail("net", url);
+      return fromBase64(reply.base64);
+    }
+    const had = await kept(url);
+    if (had) return had.slice(0);
+    let bytes;
+    if (gmXhr2) {
+      bytes = await new Promise((done, failed) => {
+        gmXhr2({
+          method: "GET",
+          url,
+          responseType: "arraybuffer",
+          timeout: DOWNLOAD_TIMEOUT_MS,
+          onprogress: (e) => onBytes && e && onBytes(e.loaded || 0),
+          onload: (r) => r.status === 200 && r.response ? done(r.response) : failed(fail("net", url)),
+          onerror: () => failed(fail("net", url)),
+          ontimeout: () => failed(fail("net", url))
+        });
+      });
+    } else {
+      bytes = await fetch(url, { credentials: "omit" }).then((r) => r.ok ? r.arrayBuffer() : Promise.reject(fail("net", url))).catch(() => Promise.reject(fail("net", url)));
+    }
+    await keep(url, bytes);
+    return bytes.slice(0);
+  }
+  var readyList = async () => {
+    if (ext2) return new Promise((done) => ext2.get(READY_KEY, (o) => done(o && o[READY_KEY] || [])));
+    return await kept(READY_KEY) || [];
+  };
+  var addReady = async (packs) => {
+    const list = [.../* @__PURE__ */ new Set([...await readyList(), ...packs])];
+    if (ext2) ext2.set({ [READY_KEY]: list });
+    else await keep(READY_KEY, list);
+  };
+
+  // src/reader/translate-engine.js
+  var ENGINE_START_MS = 3e4;
+  var ENGINE_WIRE_BYTES = 55e5;
+  var ENGINE_SOURCE = `
+function srModule(wasm, ok, bad) {
+  var names = { int8_prepare_a: 'int8PrepareAFallback', int8_prepare_b: 'int8PrepareBFallback',
+    int8_prepare_b_from_transposed: 'int8PrepareBFromTransposedFallback',
+    int8_prepare_b_from_quantized_transposed: 'int8PrepareBFromQuantizedTransposedFallback',
+    int8_prepare_bias: 'int8PrepareBiasFallback', int8_multiply_and_add_bias: 'int8MultiplyAndAddBiasFallback',
+    int8_select_columns_of_b: 'int8SelectColumnsOfBFallback' };
+  var config = {
+    instantiateWasm: function (info, accept) {
+      var gemm = {};
+      Object.keys(names).forEach(function (name) {
+        gemm[name] = function () { return config.asm[names[name]].apply(null, arguments); };
+      });
+      info.wasm_gemm = gemm;
+      wasm.then(function (bytes) { return WebAssembly.instantiate(bytes, info); })
+        .then(function (made) { accept(made.instance); }).catch(bad);
+      return {};
+    },
+    onRuntimeInitialized: function () { ok(); },
+    onAbort: function (why) { bad(why); },
+    print: function () {},
+    printErr: function () {}
+  };
+  return config;
+}
+function srApi(Module) {
+  var service = new Module.BlockingService({ cacheSize: 0 });
+  var models = {};
+  function aligned(buffer, alignment) {
+    var bytes = new Int8Array(buffer);
+    var memory = new Module.AlignedMemory(bytes.byteLength, alignment);
+    memory.getByteArrayView().set(bytes);
+    return memory;
+  }
+  return {
+    load: function (pack, files) {
+      if (models[pack]) return true;
+      var vocabs = new Module.AlignedMemoryList();
+      files.vocabs.forEach(function (vocab) { vocabs.push_back(aligned(vocab, 64)); });
+      models[pack] = new Module.TranslationModel(
+        files.config, aligned(files.model, 256), aligned(files.lex, 64), vocabs, null);
+      return true;
+    },
+    translate: function (route, texts) {
+      var input = new Module.VectorString();
+      var options = new Module.VectorResponseOptions();
+      texts.forEach(function (text) {
+        input.push_back(text);
+        options.push_back({ alignment: false, html: false, qualityScores: false });
+      });
+      var made = route.length > 1
+        ? service.translateViaPivoting(models[route[0]], models[route[1]], input, options)
+        : service.translate(models[route[0]], input, options);
+      input.delete();
+      options.delete();
+      var out = [];
+      for (var i = 0; i < texts.length; i++) out.push(made.get(i).getTranslatedText());
+      made.delete();
+      return out;
+    }
+  };
+}
+`;
+  var WORKER_BEFORE = `
+var srGive, srOk, srBad;
+var srWasm = new Promise(function (give) { srGive = give; });
+var srReady = new Promise(function (ok, bad) { srOk = ok; srBad = bad; });
+var Module = srModule(srWasm, srOk, srBad);
+`;
+  var WORKER_AFTER = `
+var srCalls;
+srReady.then(function () { srCalls = srApi(Module); self.postMessage({ ready: true }); },
+  function (why) { self.postMessage({ failed: String(why) }); });
+self.onmessage = function (event) {
+  var call = event.data;
+  if (call.wasm) { srGive(call.wasm); return; }
+  try { self.postMessage({ id: call.id, result: srCalls[call.name].apply(null, call.args) }); }
+  catch (e) { self.postMessage({ id: call.id, error: String((e && e.message) || e) }); }
+};
+`;
+  var within = (ms, promise) => Promise.race([promise, new Promise((_, bad) => setTimeout(() => bad(fail("engine", "slow")), ms))]);
+  function workerEngine(glue, wasm) {
+    const source = new Blob([ENGINE_SOURCE, WORKER_BEFORE, glue, "\n", WORKER_AFTER], { type: "text/javascript" });
+    const address = URL.createObjectURL(source);
+    const worker = new Worker(address);
+    const waiting = /* @__PURE__ */ new Map();
+    let nextId = 1;
+    const started = new Promise((ok, bad) => {
+      worker.onerror = (e) => bad(fail("engine", e && e.message || "worker"));
+      worker.onmessage = (event) => {
+        const data = event.data;
+        if (data.ready) return ok();
+        if (data.failed) return bad(fail("engine", data.failed));
+        const call2 = waiting.get(data.id);
+        waiting.delete(data.id);
+        if (call2) data.error ? call2.bad(fail("engine", data.error)) : call2.ok(data.result);
+        return void 0;
+      };
+    });
+    worker.postMessage({ wasm });
+    const call = (name, args, transfer) => new Promise((ok, bad) => {
+      const id = nextId++;
+      waiting.set(id, { ok, bad });
+      worker.postMessage({ id, name, args }, transfer || []);
+    });
+    return within(ENGINE_START_MS, started).then(
+      () => {
+        URL.revokeObjectURL(address);
+        return {
+          load: (pack, files, buffers) => call("load", [pack, files], buffers),
+          translate: (r, t) => call("translate", [r, t])
+        };
+      },
+      (e) => {
+        worker.terminate();
+        throw e;
+      }
+    );
+  }
+  async function pageEngine(glue, wasm) {
+    const parts = new Function(ENGINE_SOURCE + "\nreturn { srModule: srModule, srApi: srApi };")();
+    let config;
+    const started = new Promise((ok, bad) => {
+      config = parts.srModule(Promise.resolve(wasm), ok, bad);
+    });
+    const Module = new Function("Module", glue + "\nreturn Module;")(config);
+    await within(ENGINE_START_MS, started);
+    const calls = parts.srApi(Module);
+    const soon = (run) => new Promise((ok) => setTimeout(() => ok(run()), 0));
+    return {
+      load: (pack, files) => soon(() => calls.load(pack, files)),
+      translate: (r, t) => soon(() => calls.translate(r, t))
+    };
+  }
+  function makeTranslator() {
+    const hook = () => typeof window.__srTranslate === "function" ? window.__srTranslate : null;
+    const hooked = /* @__PURE__ */ new Set();
+    const loaded = /* @__PURE__ */ new Set();
+    let registry = null;
+    let engine = null;
+    async function prepare(route, onProgress) {
+      const say = (share) => onProgress && onProgress(Math.max(0, Math.min(1, share)));
+      if (hook()) {
+        route.forEach((pack) => hooked.add(pack));
+        return say(1);
+      }
+      try {
+        if (!registry) registry = JSON.parse(new TextDecoder().decode(await fileBytes(PACKS_BASE + "registry.json")));
+      } catch (e) {
+        throw fail("net", "registry");
+      }
+      const wanted = route.filter((pack) => !loaded.has(pack)).map((pack) => ({ pack, files: packFiles(pack, registry) }));
+      if (wanted.some((w) => !w.files.length)) throw fail("pack");
+      const total = (engine ? 0 : ENGINE_WIRE_BYTES) + wanted.reduce((sum, w) => sum + w.files.reduce((s, f) => s + f.wire, 0), 0);
+      let done = 0;
+      const get = async (url, weight) => {
+        const bytes = await fileBytes(url, (soFar) => say((done + Math.min(soFar, weight)) / total));
+        done += weight;
+        say(done / total);
+        return bytes;
+      };
+      if (!engine) {
+        const glue = new TextDecoder().decode(await get(ENGINE_BASE + ENGINE_FILES[0], ENGINE_WIRE_BYTES * 0.1));
+        const wasm = await get(ENGINE_BASE + ENGINE_FILES[1], ENGINE_WIRE_BYTES * 0.9);
+        const start3 = () => {
+          try {
+            return workerEngine(glue, wasm.slice(0));
+          } catch (e) {
+            return Promise.reject(e);
+          }
+        };
+        engine = start3().catch(() => pageEngine(glue, wasm)).catch((e) => {
+          engine = null;
+          throw fail("engine", String(e && e.message || e));
+        });
+      }
+      const running = await engine;
+      for (const { pack, files } of wanted) {
+        const buffers = [];
+        for (const f of files) buffers.push(await get(f.url, f.wire));
+        const model = buffers[0];
+        const lex = buffers[1];
+        const vocabs = buffers.slice(2);
+        await running.load(pack, { config: modelConfig(files[0].name), model, lex, vocabs }, buffers);
+        loaded.add(pack);
+      }
+      await addReady(route);
+      return say(1);
+    }
+    return {
+      registry: () => registry,
+      isReady: async (route) => {
+        if (hook()) return route.every((pack) => hooked.has(pack));
+        if (route.every((pack) => loaded.has(pack))) return true;
+        const here = await readyList().catch(() => []);
+        return route.every((pack) => here.includes(pack));
+      },
+      prepare,
+      translate: async (route, texts) => {
+        const answer = hook();
+        if (answer) return answer(texts, route[0].slice(0, 2), route[route.length - 1].slice(2));
+        if (!engine || !route.every((pack) => loaded.has(pack))) await prepare(route);
+        return (await engine).translate(route, texts);
+      }
+    };
+  }
+
+  // src/reader/translate-panel.js
+  function translatePanel(o) {
+    const { el: el2, translator: translator2 } = o;
+    const pair = firstPair(o.pageLanguage, navigator.language, o.saved);
+    const box = el2("div", "tr");
+    const select = (id, label2) => {
+      const wrap = el2("label", "", label2);
+      const s = el2("select");
+      s.id = id;
+      wrap.appendChild(s);
+      return [wrap, s];
+    };
+    const [fromWrap, from] = select("tr-from", "From");
+    const [toWrap, to] = select("tr-to", "To");
+    const langs = el2("div", "tr-langs");
+    langs.append(fromWrap, toWrap);
+    const note = el2("p", "tr-note");
+    note.id = "tr-note";
+    const bar = el2("div", "tr-bar");
+    bar.id = "tr-bar";
+    bar.hidden = true;
+    const fill = el2("div");
+    bar.appendChild(fill);
+    const out = el2("p", "tr-out");
+    out.id = "tr-out";
+    out.hidden = true;
+    const label = o.label || "Translate";
+    const go = el2("button", "btn cta", label);
+    go.type = "button";
+    go.id = "tr-go";
+    go.dataset.id = "tr-go";
+    box.append(langs, note, bar, out, go);
+    const options = (s, codes, chosen) => {
+      s.textContent = "";
+      for (const code of codes) {
+        const option = el2("option", "", LANGUAGES[code]);
+        option.value = code;
+        option.selected = code === chosen;
+        s.appendChild(option);
+      }
+    };
+    let busy = false;
+    const route = () => routeFor(from.value, to.value);
+    const describe = async () => {
+      const r = route();
+      const ready = !!(r && r.length) && await translator2.isReady(r);
+      if (busy) return ready;
+      note.textContent = packNote(from.value, to.value, ready, translator2.registry());
+      go.textContent = ready ? label : "Download and translate";
+      go.disabled = !(r && r.length);
+      return ready;
+    };
+    const run = async () => {
+      const r = route();
+      if (busy || !r || !r.length) return;
+      busy = true;
+      go.disabled = true;
+      from.disabled = to.disabled = true;
+      try {
+        if (!await translator2.isReady(r)) {
+          bar.hidden = false;
+          go.textContent = "Downloading";
+        }
+        await translator2.prepare(r, (share) => {
+          fill.style.width = Math.round(share * 100) + "%";
+        });
+        bar.hidden = true;
+        if (o.onReady) {
+          busy = false;
+          from.disabled = to.disabled = false;
+          await describe();
+          o.onReady(r, { from: from.value, to: to.value });
+          return;
+        }
+        go.textContent = "Translating";
+        const [answer] = await translator2.translate(r, [o.text]);
+        out.textContent = answer;
+        out.lang = to.value;
+        out.hidden = false;
+        busy = false;
+        await describe();
+      } catch (e) {
+        busy = false;
+        bar.hidden = true;
+        await describe();
+        note.textContent = translateError(e);
+      }
+      from.disabled = to.disabled = false;
+    };
+    const changed = () => {
+      out.hidden = true;
+      o.onPair({ from: from.value, to: to.value });
+      describe();
+    };
+    from.addEventListener("change", () => {
+      options(to, targetsFor(from.value), to.value);
+      changed();
+    });
+    to.addEventListener("change", changed);
+    go.addEventListener("click", run);
+    options(from, sources(), pair.from);
+    options(to, targetsFor(pair.from), pair.to);
+    describe().then((ready) => {
+      if (ready && !o.wait && o.saved && o.saved.from === from.value && o.saved.to === to.value) run();
+    });
+    return box;
+  }
+
+  // src/article/translate.js
+  var translator = makeTranslator();
+  var now2 = null;
+  var translating = () => !!now2;
+  var translatedTo = () => now2 ? now2.to : "";
+  function ask(text) {
+    const mine = now2;
+    if (mine.done.has(text) || mine.asked.has(text)) return;
+    mine.asked.add(text);
+    translator.translate(mine.route, [text]).then(
+      ([answer]) => {
+        if (now2 !== mine) return;
+        mine.done.set(text, answer);
+        const session = state.session;
+        if (session && session.cur >= 0 && session.chunks[session.cur].text === text) paint();
+      },
+      () => {
+        if (now2 === mine) stop();
+      }
+    );
+  }
+  function translationOf(chunk) {
+    if (!now2 || !chunk || chunk.kind !== "text") return null;
+    ask(chunk.text);
+    for (const beside of [state.session.chunks[chunk.i + 1], state.session.chunks[chunk.i - 1]]) {
+      if (beside && beside.kind === "text") ask(beside.text);
+    }
+    return now2.done.get(chunk.text) || null;
+  }
+  function start(route, pair) {
+    now2 = { route, to: pair.to, done: /* @__PURE__ */ new Map(), asked: /* @__PURE__ */ new Set() };
+    closeSheet();
+    paint();
+  }
+  function stop() {
+    now2 = null;
+    if (state.session) paint();
+  }
+  function openTranslate() {
+    if (!state.session) return;
+    const panel2 = translatePanel({
+      el,
+      text: "",
+      pageLanguage: document.documentElement.lang || "",
+      saved: voice.translate || null,
+      onPair: (pair) => {
+        voice.translate = pair;
+        saveVoice();
+      },
+      translator,
+      onReady: start,
+      label: "Translate as I read",
+      wait: translating()
+    });
+    const back = btn("btn", "Back to the text", () => closeSheet());
+    back.id = "tr-close";
+    const buttons = [back];
+    if (translating()) {
+      const off = btn("btn", "Stop translating", () => {
+        stop();
+        closeSheet();
+      });
+      off.id = "tr-stop";
+      buttons.unshift(off);
+    }
+    const sub = "The part you are on is shown in the other language. Next and Back move on as always.";
+    openSheet("Translate as you read", sub, [panel2, acts(...buttons)]);
+  }
+
   // src/article/highlight.js
   var hlSpeed = () => hlSpeedFrom(voice.hlSpeed);
   var HUES = ["#FFE14D", "#9BE8B4", "#9AD4FF", "#FFC08A", "#D6B8FF"];
   function paintWords() {
     const follow = state.speaking && voice.follow !== false;
     const mode = state.session.cur < 0 ? "" : follow ? state.session.voiceWords ? "voice" : "timed" : voice.sweep === true ? "sweep" : "";
-    const key = [state.session.cur, mode, hlSpeed(), voice.rate || 1].join("|");
+    const lit = state.session.cur >= 0 ? state.session.chunks[state.session.cur] : null;
+    const other = translationOf(lit);
+    const shown = lit ? other || lit.text : "";
+    const key = [state.session.cur, mode, hlSpeed(), voice.rate || 1, other ? translatedTo() : ""].join("|");
     if (key !== state.session.paintKey) {
       if (state.session.cur !== state.session.painted) state.session.hue = (state.session.hue + 1) % HUES.length;
       for (const k of /* @__PURE__ */ new Set([state.session.painted, state.session.cur])) {
         const old = state.session.chunks[k];
         if (old) {
-          if (old.el.firstElementChild) old.el.textContent = old.text;
+          if (old.el.firstElementChild || old.el.textContent !== old.text) old.el.textContent = old.text;
           old.el.classList.remove("sweep", "voiced");
+          old.el.removeAttribute("lang");
         }
       }
-      const lit = state.session.cur >= 0 ? state.session.chunks[state.session.cur] : null;
+      if (lit && other) {
+        lit.el.textContent = shown;
+        lit.el.lang = translatedTo();
+      }
       const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (lit && lit.kind === "text" && mode && !(mode !== "voice" && calm)) {
-        const words2 = lit.text.split(" ");
+        const words2 = shown.split(" ");
         lit.el.textContent = "";
         const wpm = measuredWpm(state.session.tracker, ASSUMED_WPM);
-        const gap = follow ? voiceMsPerWord(voice.rate || 1) : 6e4 / (wpm * hlSpeed()), total = lit.text.length + 1;
+        const gap = follow ? voiceMsPerWord(voice.rate || 1) : 6e4 / (wpm * hlSpeed()), total = shown.length + 1;
         const slots = mode !== "voice" ? sweepTimings(
           words2.map((w) => w.length + 1),
           total,
@@ -2008,13 +2608,13 @@
         const n = fewWords(), bump = (d) => () => {
           voice.words = Math.max(FEW_WORDS.min, Math.min(FEW_WORDS.max, n + d));
         };
-        const fewer = seg("words-down", "Fewer", bump(-1), false), more = seg("words-up", "More", bump(1), false), now2 = el("span", "rate", String(n));
+        const fewer = seg("words-down", "Fewer", bump(-1), false), more = seg("words-up", "More", bump(1), false), now3 = el("span", "rate", String(n));
         fewer.removeAttribute("aria-pressed");
         more.removeAttribute("aria-pressed");
         fewer.disabled = n <= FEW_WORDS.min;
         more.disabled = n >= FEW_WORDS.max;
-        now2.id = "words-now";
-        panel.appendChild(row("Words in a step", fewer, now2, more));
+        now3.id = "words-now";
+        panel.appendChild(row("Words in a step", fewer, now3, more));
       }
     }
     if (canSpeak) {
@@ -2049,9 +2649,9 @@
       });
       fast.disabled = r >= RATE_MAX;
       fast.setAttribute("aria-label", "Read faster");
-      const now2 = el("span", "rate", Math.round(r * 10) / 10 + "×");
-      now2.id = "rate-now";
-      panel.appendChild(row("Voice", sel, slow, now2, fast));
+      const now3 = el("span", "rate", Math.round(r * 10) / 10 + "×");
+      now3.id = "rate-now";
+      panel.appendChild(row("Voice", sel, slow, now3, fast));
       panel.appendChild(
         el(
           "p",
@@ -2233,7 +2833,7 @@
       click(TONE_NEXT);
       setCur(state.session.cur + 1);
       if (first && state.session.tracker.ready && state.session.tracker.flagNow() && state.session.cur - state.session.lastAsk > PROBE_GAP)
-        ask();
+        ask2();
     } else if (state.session.cur >= 0) {
       click(TONE_BACK);
       setCur(state.session.cur - 1);
@@ -2363,7 +2963,7 @@
     }
     openSheet("Contents", "", [list, acts(btn("btn", "Back to the text", closeSheet))]);
   }
-  function ask() {
+  function ask2() {
     state.session.asked++;
     state.session.lastAsk = state.session.cur;
     const resume = state.session.cur;
@@ -2888,547 +3488,9 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
 .tr-bar div{height:100%;width:0;background:#FFE14D;transition:width .2s}
 .card .tr-out{margin:0;padding:14px;border-radius:12px;background:#1E2229;color:#F5F6F7;font:17px/1.55 Georgia,serif;white-space:pre-wrap;overflow-wrap:anywhere}
 .tr .btn:disabled{opacity:.55;cursor:default}
+.tab.ink.on{background:#FFE14D;color:#14161C}
 `;
   var CSS = PAGE_TOP + THEMES2 + THREAD + PAGE2 + TRANSLATE;
-
-  // src/reader/translate.js
-  var ENGINE_BASE = "https://cdn.jsdelivr.net/npm/@browsermt/bergamot-translator@0.4.9/worker/";
-  var ENGINE_FILES = ["bergamot-translator-worker.js", "bergamot-translator-worker.wasm"];
-  var PACKS_BASE = "https://storage.googleapis.com/bergamot-models-sandbox/0.3.3/";
-  var PIVOT = "en";
-  var LANGUAGES = {
-    bg: "Bulgarian",
-    cs: "Czech",
-    nl: "Dutch",
-    en: "English",
-    et: "Estonian",
-    fr: "French",
-    de: "German",
-    is: "Icelandic",
-    it: "Italian",
-    nb: "Norwegian (Bokmål)",
-    nn: "Norwegian (Nynorsk)",
-    fa: "Persian",
-    pl: "Polish",
-    pt: "Portuguese",
-    ru: "Russian",
-    es: "Spanish",
-    uk: "Ukrainian"
-  };
-  var PACKS = "bgen csen deen enbg encs ende enes enet enfr enit enpl enpt esen eten fren iten nben plen pten enfa ennl enru enuk faen isen nlen nnen ruen uken".split(" ");
-  var TYPICAL_PACK_MB = { wire: 16, kept: 23 };
-  var BYTES_PER_MB = 1048576;
-  var byName = (a, b) => LANGUAGES[a].localeCompare(LANGUAGES[b]);
-  var sources = () => Object.keys(LANGUAGES).filter((code) => targetsFor(code).length > 0).sort(byName);
-  function routeFor(from, to) {
-    if (!LANGUAGES[from] || !LANGUAGES[to]) return null;
-    if (from === to) return [];
-    if (PACKS.includes(from + to)) return [from + to];
-    if (PACKS.includes(from + PIVOT) && PACKS.includes(PIVOT + to)) return [from + PIVOT, PIVOT + to];
-    return null;
-  }
-  function targetsFor(from) {
-    return Object.keys(LANGUAGES).filter((to) => to !== from && routeFor(from, to)).sort(byName);
-  }
-  function languageOf(tag) {
-    const code = String(tag || "").toLowerCase().split(/[-_]/)[0];
-    if (code === "no") return "nb";
-    return LANGUAGES[code] ? code : "";
-  }
-  function firstPair(pageTag, deviceTag, saved) {
-    const ok = saved && routeFor(saved.from, saved.to) && saved.from !== saved.to;
-    if (ok) return { from: saved.from, to: saved.to };
-    const from = languageOf(pageTag) || PIVOT;
-    const wanted = languageOf(deviceTag);
-    const reachable = targetsFor(from);
-    const to = reachable.includes(wanted) ? wanted : reachable.includes(PIVOT) ? PIVOT : reachable[0];
-    return { from, to };
-  }
-  function packFiles(pack, registry) {
-    const entry = registry && registry[pack];
-    if (!entry || !entry.model || !entry.lex) return [];
-    const vocabs = entry.vocab ? [entry.vocab] : [entry.srcvocab, entry.trgvocab].filter(Boolean);
-    const file = (role, f) => ({
-      role,
-      name: f.name,
-      url: PACKS_BASE + pack + "/" + f.name,
-      size: Number(f.size) || 0,
-      wire: Number(f.estimatedCompressedSize) || Number(f.size) || 0
-    });
-    return [file("model", entry.model), file("lex", entry.lex), ...vocabs.map((v) => file("vocab", v))];
-  }
-  function modelConfig(modelName) {
-    const precision = /intgemm8\.bin$/.test(modelName) ? "int8shiftAll" : "int8shiftAlphaAll";
-    return [
-      "beam-size: 1",
-      "normalize: 1.0",
-      "word-penalty: 0",
-      "cpu-threads: 0",
-      "gemm-precision: " + precision,
-      "skip-cost: true",
-      "alignment: soft",
-      "quiet: true",
-      "quiet-translation: true",
-      "max-length-break: 128",
-      "mini-batch-words: 1024",
-      "workspace: 128",
-      "max-length-factor: 2.0",
-      ""
-    ].join("\n");
-  }
-  function routeSize(route, registry) {
-    let wire = 0;
-    let kept2 = 0;
-    for (const pack of route) {
-      const files = packFiles(pack, registry);
-      if (!files.length) {
-        wire += TYPICAL_PACK_MB.wire;
-        kept2 += TYPICAL_PACK_MB.kept;
-        continue;
-      }
-      wire += files.reduce((sum, f) => sum + f.wire, 0) / BYTES_PER_MB;
-      kept2 += files.reduce((sum, f) => sum + f.size, 0) / BYTES_PER_MB;
-    }
-    return { wire: Math.round(wire), kept: Math.round(kept2) };
-  }
-  function packNote(from, to, ready, registry) {
-    const route = routeFor(from, to);
-    if (!route) return "There is no language pack from " + LANGUAGES[from] + " to " + LANGUAGES[to] + ".";
-    if (!route.length) return "Choose two different languages.";
-    if (ready) return "The language pack is on this device. Nothing is sent anywhere.";
-    const size = routeSize(route, registry);
-    const packs = route.length > 1 ? "two language packs (it goes through English)" : "one language pack";
-    return "The first time, this downloads " + packs + ", about " + size.wire + " MB. After that it translates on this device and sends nothing anywhere.";
-  }
-  function translateError(error) {
-    const code = error && error.code;
-    if (code === "net") return "The download did not finish. Check the connection and try again.";
-    if (code === "pack") return "That language pack is not there any more.";
-    if (code === "engine") return "The translator could not start on this page. Some sites do not allow it.";
-    return "The translation did not work.";
-  }
-
-  // src/reader/translate-files.js
-  var ext2 = typeof chrome !== "undefined" && chrome.storage && chrome.storage.local ? chrome.storage.local : null;
-  var GMX2 = typeof GM !== "undefined" && GM ? GM : null;
-  var gmXhr2 = GMX2 && GMX2.xmlHttpRequest || (typeof GM_xmlhttpRequest !== "undefined" ? GM_xmlhttpRequest : null);
-  var DB_NAME = "still-reading-translate";
-  var STORE = "files";
-  var READY_KEY = "still-reading:packs";
-  var DOWNLOAD_TIMEOUT_MS = 18e4;
-  var fail = (code, detail) => Object.assign(new Error(detail || code), { code });
-  var memory = /* @__PURE__ */ new Map();
-  var dbPromise = null;
-  var openDb = () => dbPromise || (dbPromise = new Promise((done) => {
-    try {
-      const request = indexedDB.open(DB_NAME, 1);
-      request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-      request.onsuccess = () => done(request.result);
-      request.onerror = () => done(null);
-    } catch (e) {
-      done(null);
-    }
-  }));
-  var inStore = async (mode, run) => {
-    const db = await openDb();
-    if (!db) return void 0;
-    return new Promise((done) => {
-      try {
-        const request = run(db.transaction(STORE, mode).objectStore(STORE));
-        request.onsuccess = () => done(request.result);
-        request.onerror = () => done(void 0);
-      } catch (e) {
-        done(void 0);
-      }
-    });
-  };
-  var kept = async (key) => memory.get(key) || await inStore("readonly", (store) => store.get(key));
-  var keep = async (key, value) => {
-    if (await openDb()) await inStore("readwrite", (store) => store.put(value, key));
-    else memory.set(key, value);
-  };
-  var fromBase64 = (text) => {
-    const binary = atob(text);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return bytes.buffer;
-  };
-  async function fileBytes(url, onBytes) {
-    if (ext2 && chrome.runtime && chrome.runtime.sendMessage) {
-      const reply = await new Promise((done) => {
-        try {
-          chrome.runtime.sendMessage({ type: "sr-file", url }, (r) => done(r || null));
-        } catch (e) {
-          done(null);
-        }
-      });
-      if (!reply || !reply.ok) throw fail("net", url);
-      return fromBase64(reply.base64);
-    }
-    const had = await kept(url);
-    if (had) return had.slice(0);
-    let bytes;
-    if (gmXhr2) {
-      bytes = await new Promise((done, failed) => {
-        gmXhr2({
-          method: "GET",
-          url,
-          responseType: "arraybuffer",
-          timeout: DOWNLOAD_TIMEOUT_MS,
-          onprogress: (e) => onBytes && e && onBytes(e.loaded || 0),
-          onload: (r) => r.status === 200 && r.response ? done(r.response) : failed(fail("net", url)),
-          onerror: () => failed(fail("net", url)),
-          ontimeout: () => failed(fail("net", url))
-        });
-      });
-    } else {
-      bytes = await fetch(url, { credentials: "omit" }).then((r) => r.ok ? r.arrayBuffer() : Promise.reject(fail("net", url))).catch(() => Promise.reject(fail("net", url)));
-    }
-    await keep(url, bytes);
-    return bytes.slice(0);
-  }
-  var readyList = async () => {
-    if (ext2) return new Promise((done) => ext2.get(READY_KEY, (o) => done(o && o[READY_KEY] || [])));
-    return await kept(READY_KEY) || [];
-  };
-  var addReady = async (packs) => {
-    const list = [.../* @__PURE__ */ new Set([...await readyList(), ...packs])];
-    if (ext2) ext2.set({ [READY_KEY]: list });
-    else await keep(READY_KEY, list);
-  };
-
-  // src/reader/translate-engine.js
-  var ENGINE_START_MS = 3e4;
-  var ENGINE_WIRE_BYTES = 55e5;
-  var ENGINE_SOURCE = `
-function srModule(wasm, ok, bad) {
-  var names = { int8_prepare_a: 'int8PrepareAFallback', int8_prepare_b: 'int8PrepareBFallback',
-    int8_prepare_b_from_transposed: 'int8PrepareBFromTransposedFallback',
-    int8_prepare_b_from_quantized_transposed: 'int8PrepareBFromQuantizedTransposedFallback',
-    int8_prepare_bias: 'int8PrepareBiasFallback', int8_multiply_and_add_bias: 'int8MultiplyAndAddBiasFallback',
-    int8_select_columns_of_b: 'int8SelectColumnsOfBFallback' };
-  var config = {
-    instantiateWasm: function (info, accept) {
-      var gemm = {};
-      Object.keys(names).forEach(function (name) {
-        gemm[name] = function () { return config.asm[names[name]].apply(null, arguments); };
-      });
-      info.wasm_gemm = gemm;
-      wasm.then(function (bytes) { return WebAssembly.instantiate(bytes, info); })
-        .then(function (made) { accept(made.instance); }).catch(bad);
-      return {};
-    },
-    onRuntimeInitialized: function () { ok(); },
-    onAbort: function (why) { bad(why); },
-    print: function () {},
-    printErr: function () {}
-  };
-  return config;
-}
-function srApi(Module) {
-  var service = new Module.BlockingService({ cacheSize: 0 });
-  var models = {};
-  function aligned(buffer, alignment) {
-    var bytes = new Int8Array(buffer);
-    var memory = new Module.AlignedMemory(bytes.byteLength, alignment);
-    memory.getByteArrayView().set(bytes);
-    return memory;
-  }
-  return {
-    load: function (pack, files) {
-      if (models[pack]) return true;
-      var vocabs = new Module.AlignedMemoryList();
-      files.vocabs.forEach(function (vocab) { vocabs.push_back(aligned(vocab, 64)); });
-      models[pack] = new Module.TranslationModel(
-        files.config, aligned(files.model, 256), aligned(files.lex, 64), vocabs, null);
-      return true;
-    },
-    translate: function (route, texts) {
-      var input = new Module.VectorString();
-      var options = new Module.VectorResponseOptions();
-      texts.forEach(function (text) {
-        input.push_back(text);
-        options.push_back({ alignment: false, html: false, qualityScores: false });
-      });
-      var made = route.length > 1
-        ? service.translateViaPivoting(models[route[0]], models[route[1]], input, options)
-        : service.translate(models[route[0]], input, options);
-      input.delete();
-      options.delete();
-      var out = [];
-      for (var i = 0; i < texts.length; i++) out.push(made.get(i).getTranslatedText());
-      made.delete();
-      return out;
-    }
-  };
-}
-`;
-  var WORKER_BEFORE = `
-var srGive, srOk, srBad;
-var srWasm = new Promise(function (give) { srGive = give; });
-var srReady = new Promise(function (ok, bad) { srOk = ok; srBad = bad; });
-var Module = srModule(srWasm, srOk, srBad);
-`;
-  var WORKER_AFTER = `
-var srCalls;
-srReady.then(function () { srCalls = srApi(Module); self.postMessage({ ready: true }); },
-  function (why) { self.postMessage({ failed: String(why) }); });
-self.onmessage = function (event) {
-  var call = event.data;
-  if (call.wasm) { srGive(call.wasm); return; }
-  try { self.postMessage({ id: call.id, result: srCalls[call.name].apply(null, call.args) }); }
-  catch (e) { self.postMessage({ id: call.id, error: String((e && e.message) || e) }); }
-};
-`;
-  var within = (ms, promise) => Promise.race([promise, new Promise((_, bad) => setTimeout(() => bad(fail("engine", "slow")), ms))]);
-  function workerEngine(glue, wasm) {
-    const source = new Blob([ENGINE_SOURCE, WORKER_BEFORE, glue, "\n", WORKER_AFTER], { type: "text/javascript" });
-    const address = URL.createObjectURL(source);
-    const worker = new Worker(address);
-    const waiting = /* @__PURE__ */ new Map();
-    let nextId = 1;
-    const started = new Promise((ok, bad) => {
-      worker.onerror = (e) => bad(fail("engine", e && e.message || "worker"));
-      worker.onmessage = (event) => {
-        const data = event.data;
-        if (data.ready) return ok();
-        if (data.failed) return bad(fail("engine", data.failed));
-        const call2 = waiting.get(data.id);
-        waiting.delete(data.id);
-        if (call2) data.error ? call2.bad(fail("engine", data.error)) : call2.ok(data.result);
-        return void 0;
-      };
-    });
-    worker.postMessage({ wasm });
-    const call = (name, args, transfer) => new Promise((ok, bad) => {
-      const id = nextId++;
-      waiting.set(id, { ok, bad });
-      worker.postMessage({ id, name, args }, transfer || []);
-    });
-    return within(ENGINE_START_MS, started).then(
-      () => {
-        URL.revokeObjectURL(address);
-        return {
-          load: (pack, files, buffers) => call("load", [pack, files], buffers),
-          translate: (r, t) => call("translate", [r, t])
-        };
-      },
-      (e) => {
-        worker.terminate();
-        throw e;
-      }
-    );
-  }
-  async function pageEngine(glue, wasm) {
-    const parts = new Function(ENGINE_SOURCE + "\nreturn { srModule: srModule, srApi: srApi };")();
-    let config;
-    const started = new Promise((ok, bad) => {
-      config = parts.srModule(Promise.resolve(wasm), ok, bad);
-    });
-    const Module = new Function("Module", glue + "\nreturn Module;")(config);
-    await within(ENGINE_START_MS, started);
-    const calls = parts.srApi(Module);
-    const soon = (run) => new Promise((ok) => setTimeout(() => ok(run()), 0));
-    return {
-      load: (pack, files) => soon(() => calls.load(pack, files)),
-      translate: (r, t) => soon(() => calls.translate(r, t))
-    };
-  }
-  function makeTranslator() {
-    const hook = () => typeof window.__srTranslate === "function" ? window.__srTranslate : null;
-    const hooked = /* @__PURE__ */ new Set();
-    const loaded = /* @__PURE__ */ new Set();
-    let registry = null;
-    let engine = null;
-    async function prepare(route, onProgress) {
-      const say = (share) => onProgress && onProgress(Math.max(0, Math.min(1, share)));
-      if (hook()) {
-        route.forEach((pack) => hooked.add(pack));
-        return say(1);
-      }
-      try {
-        if (!registry) registry = JSON.parse(new TextDecoder().decode(await fileBytes(PACKS_BASE + "registry.json")));
-      } catch (e) {
-        throw fail("net", "registry");
-      }
-      const wanted = route.filter((pack) => !loaded.has(pack)).map((pack) => ({ pack, files: packFiles(pack, registry) }));
-      if (wanted.some((w) => !w.files.length)) throw fail("pack");
-      const total = (engine ? 0 : ENGINE_WIRE_BYTES) + wanted.reduce((sum, w) => sum + w.files.reduce((s, f) => s + f.wire, 0), 0);
-      let done = 0;
-      const get = async (url, weight) => {
-        const bytes = await fileBytes(url, (soFar) => say((done + Math.min(soFar, weight)) / total));
-        done += weight;
-        say(done / total);
-        return bytes;
-      };
-      if (!engine) {
-        const glue = new TextDecoder().decode(await get(ENGINE_BASE + ENGINE_FILES[0], ENGINE_WIRE_BYTES * 0.1));
-        const wasm = await get(ENGINE_BASE + ENGINE_FILES[1], ENGINE_WIRE_BYTES * 0.9);
-        const start2 = () => {
-          try {
-            return workerEngine(glue, wasm.slice(0));
-          } catch (e) {
-            return Promise.reject(e);
-          }
-        };
-        engine = start2().catch(() => pageEngine(glue, wasm)).catch((e) => {
-          engine = null;
-          throw fail("engine", String(e && e.message || e));
-        });
-      }
-      const running = await engine;
-      for (const { pack, files } of wanted) {
-        const buffers = [];
-        for (const f of files) buffers.push(await get(f.url, f.wire));
-        const model = buffers[0];
-        const lex = buffers[1];
-        const vocabs = buffers.slice(2);
-        await running.load(pack, { config: modelConfig(files[0].name), model, lex, vocabs }, buffers);
-        loaded.add(pack);
-      }
-      await addReady(route);
-      return say(1);
-    }
-    return {
-      registry: () => registry,
-      isReady: async (route) => {
-        if (hook()) return route.every((pack) => hooked.has(pack));
-        if (route.every((pack) => loaded.has(pack))) return true;
-        const here = await readyList().catch(() => []);
-        return route.every((pack) => here.includes(pack));
-      },
-      prepare,
-      translate: async (route, texts) => {
-        const answer = hook();
-        if (answer) return answer(texts, route[0].slice(0, 2), route[route.length - 1].slice(2));
-        if (!engine || !route.every((pack) => loaded.has(pack))) await prepare(route);
-        return (await engine).translate(route, texts);
-      }
-    };
-  }
-
-  // src/reader/translate-panel.js
-  function translatePanel(o) {
-    const { el: el2, translator: translator2 } = o;
-    const pair = firstPair(o.pageLanguage, navigator.language, o.saved);
-    const box = el2("div", "tr");
-    const select = (id, label) => {
-      const wrap = el2("label", "", label);
-      const s = el2("select");
-      s.id = id;
-      wrap.appendChild(s);
-      return [wrap, s];
-    };
-    const [fromWrap, from] = select("tr-from", "From");
-    const [toWrap, to] = select("tr-to", "To");
-    const langs = el2("div", "tr-langs");
-    langs.append(fromWrap, toWrap);
-    const note = el2("p", "tr-note");
-    note.id = "tr-note";
-    const bar = el2("div", "tr-bar");
-    bar.id = "tr-bar";
-    bar.hidden = true;
-    const fill = el2("div");
-    bar.appendChild(fill);
-    const out = el2("p", "tr-out");
-    out.id = "tr-out";
-    out.hidden = true;
-    const go = el2("button", "btn cta", "Translate");
-    go.type = "button";
-    go.id = "tr-go";
-    go.dataset.id = "tr-go";
-    box.append(langs, note, bar, out, go);
-    const options = (s, codes, chosen) => {
-      s.textContent = "";
-      for (const code of codes) {
-        const option = el2("option", "", LANGUAGES[code]);
-        option.value = code;
-        option.selected = code === chosen;
-        s.appendChild(option);
-      }
-    };
-    let busy = false;
-    const route = () => routeFor(from.value, to.value);
-    const describe = async () => {
-      const r = route();
-      const ready = !!(r && r.length) && await translator2.isReady(r);
-      if (busy) return ready;
-      note.textContent = packNote(from.value, to.value, ready, translator2.registry());
-      go.textContent = ready ? "Translate" : "Download and translate";
-      go.disabled = !(r && r.length);
-      return ready;
-    };
-    const run = async () => {
-      const r = route();
-      if (busy || !r || !r.length) return;
-      busy = true;
-      go.disabled = true;
-      from.disabled = to.disabled = true;
-      try {
-        if (!await translator2.isReady(r)) {
-          bar.hidden = false;
-          go.textContent = "Downloading";
-        }
-        await translator2.prepare(r, (share) => {
-          fill.style.width = Math.round(share * 100) + "%";
-        });
-        bar.hidden = true;
-        go.textContent = "Translating";
-        const [answer] = await translator2.translate(r, [o.text]);
-        out.textContent = answer;
-        out.lang = to.value;
-        out.hidden = false;
-        busy = false;
-        await describe();
-      } catch (e) {
-        busy = false;
-        bar.hidden = true;
-        await describe();
-        note.textContent = translateError(e);
-      }
-      from.disabled = to.disabled = false;
-    };
-    const changed = () => {
-      out.hidden = true;
-      o.onPair({ from: from.value, to: to.value });
-      describe();
-    };
-    from.addEventListener("change", () => {
-      options(to, targetsFor(from.value), to.value);
-      changed();
-    });
-    to.addEventListener("change", changed);
-    go.addEventListener("click", run);
-    options(from, sources(), pair.from);
-    options(to, targetsFor(pair.from), pair.to);
-    describe().then((ready) => {
-      if (ready && o.saved && o.saved.from === from.value && o.saved.to === to.value) run();
-    });
-    return box;
-  }
-
-  // src/article/translate.js
-  var translator = makeTranslator();
-  function openTranslate() {
-    const session = state.session;
-    if (!session) return;
-    const atTitle = session.cur < 0;
-    const text = atTitle ? session.h1.textContent.trim() : session.paras[session.chunks[session.cur].para].text;
-    const panel2 = translatePanel({
-      el,
-      text,
-      pageLanguage: document.documentElement.lang || "",
-      saved: voice.translate || null,
-      onPair: (pair) => {
-        voice.translate = pair;
-        saveVoice();
-      },
-      translator
-    });
-    const back = btn("btn", "Back to the text", () => closeSheet());
-    back.id = "tr-close";
-    openSheet(atTitle ? "Translate the title" : "Translate this paragraph", "", [panel2, acts(back)]);
-  }
 
   // src/article/view.js
   var SENTENCE_LEAD = 0.28;
@@ -3570,6 +3632,7 @@ self.onmessage = function (event) {
     });
     tocTab.hidden = !state.session.heads.length;
     listenTab.hidden = !canSpeak;
+    translateTab.classList.toggle("on", translating());
     listenTab.textContent = state.speaking ? "Pause" : "Listen";
     const pi = state.session.cur < 0 ? -1 : state.session.chunks[state.session.cur].para;
     state.session.paras.forEach((p, i) => p.el.classList.toggle("is-lit", i === pi));
@@ -3614,6 +3677,7 @@ self.onmessage = function (event) {
   var panel;
   var tocTab;
   var listenTab;
+  var translateTab;
   var backBtn;
   var nextBtn;
   function makePage() {
@@ -3661,11 +3725,12 @@ self.onmessage = function (event) {
     );
     const tabsMid = el("div", "tabs mid");
     listenTab = btn("tab ink", "Listen", () => listenToggle());
+    translateTab = btn("tab ink", "Translate", () => openTranslate());
     tabsMid.append(
       listenTab,
       btn("tab pink", "I drifted", () => drifted()),
       btn("tab ink", "Help", () => openHelp()),
-      btn("tab ink", "Translate", () => openTranslate())
+      translateTab
     );
     const nav = el("div", "nav");
     backBtn = btn("nb", "Back", () => step(-1));
@@ -3884,9 +3949,9 @@ self.onmessage = function (event) {
     }
     if (!title) {
       const third = long.filter((leaf) => root2.contains(leaf.el))[2] || long[long.length - 1];
-      const stop = all.indexOf(third);
+      const stop2 = all.indexOf(third);
       let best = null;
-      for (let k = 0; k <= stop; k++) {
+      for (let k = 0; k <= stop2; k++) {
         const leaf = all[k];
         if (leaf.img || leaf.text.length < HEADLINE_MIN || leaf.text.length > HEADLINE_MAX || leaf.size < base * HEADLINE_SIZE || FURNITURE.test(leaf.text) || linkShare(leaf.el, leaf.text) > HEADLINE_LINK_SHARE)
           continue;
@@ -4072,7 +4137,7 @@ self.onmessage = function (event) {
       offer();
     }
   }
-  function start() {
+  function start2() {
     if (window.top !== window.self || window.__srArticle) return;
     if (!core_default) return;
     if (/(^|\.)(x\.com|twitter\.com|facebook\.com|claude\.ai)$/.test(location.hostname)) return;
@@ -4141,5 +4206,5 @@ self.onmessage = function (event) {
       } : { open: false, offered: !launch.hidden, clicks: state.clicks }
     };
   }
-  start();
+  start2();
 })();

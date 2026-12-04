@@ -157,10 +157,10 @@
   function splitSentences(paragraph) {
     const out = [];
     const ending = /([.!?…]+)(["'”’»)\]*_`]*)\s+(?=["'“‘«(\[*_`]*[\p{Lu}\p{N}])/gu;
-    let start2 = 0;
+    let start3 = 0;
     let found;
     while ((found = ending.exec(paragraph)) !== null) {
-      const before = paragraph.slice(start2, found.index);
+      const before = paragraph.slice(start3, found.index);
       if (found[1] === ".") {
         const last = (before.match(/([\p{L}.]+)$/u) || ["", ""])[1].toLowerCase();
         if (ABBR.has(last) || /^\p{L}$/u.test(last)) continue;
@@ -168,10 +168,10 @@
         if (/\d$/.test(before) && /^\s+\d/.test(after) && before.length - before.lastIndexOf(" ") <= 3) continue;
       }
       const end = found.index + found[0].length;
-      out.push(paragraph.slice(start2, end).trim());
-      start2 = end;
+      out.push(paragraph.slice(start3, end).trim());
+      start3 = end;
     }
-    const rest = paragraph.slice(start2).trim();
+    const rest = paragraph.slice(start3).trim();
     if (rest) out.push(rest);
     return out;
   }
@@ -603,9 +603,9 @@
         if (end >= 1 && model.smoothed[end - 1] >= settings.offAt) end -= 1;
         else return null;
       }
-      let start2 = end;
-      while (start2 > 0 && model.smoothed[start2 - 1] >= settings.onsetAt && end - start2 < MAX_REWIND) start2--;
-      return Math.max(0, start2 - settings.rewindMargin);
+      let start3 = end;
+      while (start3 > 0 && model.smoothed[start3 - 1] >= settings.onsetAt && end - start3 < MAX_REWIND) start3--;
+      return Math.max(0, start3 - settings.rewindMargin);
     }
     /** The reader's measured pace, in words a minute. */
     wpm() {
@@ -841,12 +841,12 @@
   };
   function parseFigure(raw) {
     if (typeof raw !== "string") return null;
-    const start2 = raw.indexOf("{");
+    const start3 = raw.indexOf("{");
     const end = raw.lastIndexOf("}");
-    if (start2 < 0 || end <= start2) return null;
+    if (start3 < 0 || end <= start3) return null;
     let parsed;
     try {
-      parsed = JSON.parse(raw.slice(start2, end + 1));
+      parsed = JSON.parse(raw.slice(start3, end + 1));
     } catch (e) {
       return null;
     }
@@ -1621,18 +1621,18 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
         if (!AudioContextType) return;
         if (!audio) audio = new AudioContextType();
         if (audio.state === "suspended") audio.resume();
-        const start2 = audio.currentTime + (when || 0);
+        const start3 = audio.currentTime + (when || 0);
         const osc = audio.createOscillator();
         const volume = audio.createGain();
         osc.type = "sine";
         osc.frequency.value = freq;
-        volume.gain.setValueAtTime(SILENT, start2);
-        volume.gain.exponentialRampToValueAtTime(gain, start2 + ATTACK);
-        volume.gain.exponentialRampToValueAtTime(SILENT, start2 + len);
+        volume.gain.setValueAtTime(SILENT, start3);
+        volume.gain.exponentialRampToValueAtTime(gain, start3 + ATTACK);
+        volume.gain.exponentialRampToValueAtTime(SILENT, start3 + len);
         osc.connect(volume);
         volume.connect(audio.destination);
-        osc.start(start2);
-        osc.stop(start2 + len + TAIL);
+        osc.start(start3);
+        osc.stop(start3 + len + TAIL);
         if (onPlayed) onPlayed();
       } catch (e) {
       }
@@ -2041,14 +2041,14 @@ self.onmessage = function (event) {
       if (!engine) {
         const glue = new TextDecoder().decode(await get(ENGINE_BASE + ENGINE_FILES[0], ENGINE_WIRE_BYTES * 0.1));
         const wasm = await get(ENGINE_BASE + ENGINE_FILES[1], ENGINE_WIRE_BYTES * 0.9);
-        const start2 = () => {
+        const start3 = () => {
           try {
             return workerEngine(glue, wasm.slice(0));
           } catch (e) {
             return Promise.reject(e);
           }
         };
-        engine = start2().catch(() => pageEngine(glue, wasm)).catch((e) => {
+        engine = start3().catch(() => pageEngine(glue, wasm)).catch((e) => {
           engine = null;
           throw fail("engine", String(e && e.message || e));
         });
@@ -2089,8 +2089,8 @@ self.onmessage = function (event) {
     const { el: el2, translator: translator2 } = o;
     const pair = firstPair(o.pageLanguage, navigator.language, o.saved);
     const box = el2("div", "tr");
-    const select = (id, label) => {
-      const wrap = el2("label", "", label);
+    const select = (id, label2) => {
+      const wrap = el2("label", "", label2);
       const s = el2("select");
       s.id = id;
       wrap.appendChild(s);
@@ -2110,7 +2110,8 @@ self.onmessage = function (event) {
     const out = el2("p", "tr-out");
     out.id = "tr-out";
     out.hidden = true;
-    const go = el2("button", "btn cta", "Translate");
+    const label = o.label || "Translate";
+    const go = el2("button", "btn cta", label);
     go.type = "button";
     go.id = "tr-go";
     go.dataset.id = "tr-go";
@@ -2131,7 +2132,7 @@ self.onmessage = function (event) {
       const ready = !!(r && r.length) && await translator2.isReady(r);
       if (busy) return ready;
       note.textContent = packNote(from.value, to.value, ready, translator2.registry());
-      go.textContent = ready ? "Translate" : "Download and translate";
+      go.textContent = ready ? label : "Download and translate";
       go.disabled = !(r && r.length);
       return ready;
     };
@@ -2150,6 +2151,13 @@ self.onmessage = function (event) {
           fill.style.width = Math.round(share * 100) + "%";
         });
         bar.hidden = true;
+        if (o.onReady) {
+          busy = false;
+          from.disabled = to.disabled = false;
+          await describe();
+          o.onReady(r, { from: from.value, to: to.value });
+          return;
+        }
         go.textContent = "Translating";
         const [answer] = await translator2.translate(r, [o.text]);
         out.textContent = answer;
@@ -2179,7 +2187,7 @@ self.onmessage = function (event) {
     options(from, sources(), pair.from);
     options(to, targetsFor(pair.from), pair.to);
     describe().then((ready) => {
-      if (ready && o.saved && o.saved.from === from.value && o.saved.to === to.value) run();
+      if (ready && !o.wait && o.saved && o.saved.from === from.value && o.saved.to === to.value) run();
     });
     return box;
   }
@@ -2284,8 +2292,8 @@ self.onmessage = function (event) {
       }
     }
     const sendHere = (body, key) => send(body, key, gmTimeout);
-    const ask2 = (content, max) => askModels({ getKey: getKey2, send: sendHere, models, remembered, remember }, content, max);
-    return { getKey: getKey2, setKey: setKey2, ask: ask2 };
+    const ask3 = (content, max) => askModels({ getKey: getKey2, send: sendHere, models, remembered, remember }, content, max);
+    return { getKey: getKey2, setKey: setKey2, ask: ask3 };
   }
   function claudeError(e) {
     const code = e && e.code;
@@ -2432,12 +2440,12 @@ self.onmessage = function (event) {
         }
       });
       if (!byKey && PLACES.length > 1) {
-        const now2 = placeNow();
+        const now3 = placeNow();
         b.push({
           id: "place",
-          label: "Opens in: " + PLACE_NAME[now2] + " (change)",
+          label: "Opens in: " + PLACE_NAME[now3] + " (change)",
           run: () => {
-            saved.claudeIn = PLACES[(PLACES.indexOf(now2) + 1) % PLACES.length];
+            saved.claudeIn = PLACES[(PLACES.indexOf(now3) + 1) % PLACES.length];
             save();
             openClaude(p);
           }
@@ -2885,7 +2893,7 @@ self.onmessage = function (event) {
     const wasMuted = orig.muted;
     node.scrollIntoView({ block: "center" });
     orig.muted = false;
-    const start2 = () => orig.play().catch(() => {
+    const start3 = () => orig.play().catch(() => {
       orig.muted = true;
       note.textContent = "Playing without sound: the browser wants a tap on the video first.";
       return orig.play().catch(() => {
@@ -2901,7 +2909,7 @@ self.onmessage = function (event) {
     v.addEventListener("click", () => {
       if (orig.paused) {
         orig.muted = false;
-        start2();
+        start3();
       } else orig.pause();
     });
     addSiteBtn();
@@ -2910,7 +2918,7 @@ self.onmessage = function (event) {
       orig.muted = wasMuted;
       v.srcObject = null;
     });
-    Promise.resolve(start2()).then(() => v.play().catch(() => {
+    Promise.resolve(start3()).then(() => v.play().catch(() => {
     }));
     setTimeout(() => {
       if (!viewer.hidden && viewerClose && !v.videoWidth)
@@ -3093,20 +3101,83 @@ self.onmessage = function (event) {
 
   // src/feed/translate.js
   var translator = makeTranslator();
+  var now2 = null;
+  var written = /* @__PURE__ */ new Map();
+  var translating = () => !!now2;
+  function ask2(text) {
+    const mine = now2;
+    if (!text || mine.done.has(text) || mine.asked.has(text)) return;
+    mine.asked.add(text);
+    translator.translate(mine.route, [text]).then(
+      ([answer]) => {
+        if (now2 !== mine) return;
+        mine.done.set(text, answer);
+        paintTranslation();
+      },
+      () => {
+        if (now2 === mine) stop();
+      }
+    );
+  }
+  function paintTranslation() {
+    const post = feed.at ? feed.posts[feed.at.pi] : null;
+    const current = post && post.steps.length ? post.steps[feed.at.si] : null;
+    for (const [sentence, text2] of written) {
+      if (now2 && sentence === current) continue;
+      sentence.textContent = text2;
+      sentence.removeAttribute("lang");
+      written.delete(sentence);
+    }
+    if (!now2 || !current) return;
+    const text = written.get(current) || current.textContent;
+    const answer = now2.done.get(text);
+    if (!answer) ask2(text);
+    else if (!written.has(current)) {
+      written.set(current, text);
+      current.textContent = answer;
+      current.lang = now2.to;
+    }
+    const next = post.steps[feed.at.si + 1];
+    if (next) ask2(next.textContent);
+  }
+  function start(route, pair) {
+    now2 = { route, to: pair.to, done: /* @__PURE__ */ new Map(), asked: /* @__PURE__ */ new Set() };
+    closeSheet();
+    paintTranslation();
+  }
+  function stop() {
+    now2 = null;
+    paintTranslation();
+  }
   function openTranslate(p) {
     const marked = p.node && p.node.querySelector ? p.node.querySelector("[lang]") : null;
     const panel = translatePanel({
       el,
-      text: p.text,
+      text: "",
       pageLanguage: marked && marked.getAttribute("lang") || "",
       saved: saved.translate || null,
       onPair: (pair) => {
         saved.translate = pair;
         save();
       },
-      translator
+      translator,
+      onReady: start,
+      label: "Translate as I read",
+      wait: translating()
     });
-    openSheet("Translate this post", "", [{ id: "tr-close", label: "Back to the feed", run: closeSheet }], panel);
+    const buttons = [{ id: "tr-close", label: "Back to the feed", run: closeSheet }];
+    if (translating()) {
+      buttons.unshift({
+        id: "tr-stop",
+        label: "Stop translating",
+        run: () => {
+          stop();
+          closeSheet();
+        }
+      });
+    }
+    const sub = "The sentence you are on is shown in the other language. Next and Back move on as always.";
+    openSheet("Translate as you read", sub, buttons, panel);
   }
 
   // src/feed/expand.js
@@ -3423,6 +3494,7 @@ self.onmessage = function (event) {
       e.classList.toggle("cur", k === si);
       e.classList.toggle("done", k < si);
     });
+    paintTranslation();
     const box = steps[si].getBoundingClientRect();
     const columnBox = scroller.getBoundingClientRect();
     scroller.scrollTop += box.top - columnBox.top - scroller.clientHeight * STEP_LEAD;
@@ -3527,7 +3599,7 @@ self.onmessage = function (event) {
   var HARVEST_DELAY_MS = 200;
   var CHECK_MS = 500;
   var NEW_PAGE_MS = 600;
-  function start() {
+  function start2() {
     let raf = 0;
     scroller.addEventListener(
       "scroll",
@@ -3640,6 +3712,6 @@ self.onmessage = function (event) {
   if (core_default && site && !window.__srFeedLoaded) {
     window.__srFeedLoaded = true;
     buildView();
-    start();
+    start2();
   }
 })();
