@@ -2250,6 +2250,155 @@ self.onmessage = function (event) {
     return box;
   }
 
+  // src/reader/words.js
+  var MAX_WORDS = 500;
+  var same = (a, b) => a.word.toLowerCase() === b.word.toLowerCase() && a.from === b.from && a.to === b.to;
+  function cleanWord(text) {
+    return String(text || "").trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+  }
+  var hasWord = (list, entry) => (list || []).some((w) => same(w, entry));
+  function addWord(list, entry) {
+    if (!entry.word || !entry.meaning) return list || [];
+    return [entry, ...(list || []).filter((w) => !same(w, entry))].slice(0, MAX_WORDS);
+  }
+  var removeWord = (list, entry) => (list || []).filter((w) => !same(w, entry));
+  var wordsText = (list) => (list || []).map((w) => w.word + "	" + w.meaning).join("\n");
+
+  // src/reader/word-hold.js
+  var HOLD_MS = 500;
+  var SLIP_PX = 10;
+  var BUBBLE_GAP_PX = 10;
+  var NO_SETUP = "Turn on Translate once first, to choose the two languages.";
+  function wordAt(target, x, y) {
+    const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (const found of node.data.matchAll(/\S+/g)) {
+        range.setStart(node, found.index);
+        range.setEnd(node, found.index + found[0].length);
+        for (const box of range.getClientRects()) {
+          if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) {
+            const word = cleanWord(found[0]);
+            return word ? { word, box } : null;
+          }
+        }
+      }
+    }
+    return null;
+  }
+  function holdWords(o) {
+    let timer = 0;
+    let start3 = null;
+    let bubble = null;
+    let swallow = false;
+    const close2 = () => {
+      if (bubble) bubble.remove();
+      bubble = null;
+    };
+    const cancel = () => {
+      clearTimeout(timer);
+      timer = 0;
+    };
+    const show = ({ word, box }) => {
+      close2();
+      bubble = o.el("div", "wb");
+      bubble.id = "wb";
+      const mean = o.el("span", "wb-mean", "…");
+      const save = o.el("button", "wb-save", "Save");
+      save.type = "button";
+      save.hidden = true;
+      bubble.append(o.el("span", "wb-word", word), mean, save);
+      o.layer.appendChild(bubble);
+      const mine = bubble;
+      const place2 = () => {
+        mine.style.left = "0px";
+        const size = mine.getBoundingClientRect();
+        const above = box.top - size.height - BUBBLE_GAP_PX;
+        mine.style.top = (above > BUBBLE_GAP_PX ? above : box.bottom + BUBBLE_GAP_PX) + "px";
+        const left = box.left + box.width / 2 - size.width / 2;
+        mine.style.left = Math.max(8, Math.min(window.innerWidth - size.width - 8, left)) + "px";
+      };
+      place2();
+      Promise.resolve(o.translate(word)).catch(() => null).then((meaning) => {
+        if (bubble !== mine) return;
+        if (!meaning) {
+          mean.textContent = NO_SETUP;
+          place2();
+          return;
+        }
+        mean.textContent = meaning;
+        mean.dataset.done = "1";
+        save.hidden = false;
+        if (o.isSaved(word)) save.textContent = "Saved";
+        place2();
+        save.addEventListener("click", () => {
+          o.onSave(word, meaning);
+          save.textContent = "Saved";
+        });
+      });
+    };
+    o.on.addEventListener("pointerdown", (e) => {
+      cancel();
+      if (bubble && !(e.target.closest && e.target.closest(".wb"))) close2();
+      const text = e.isPrimary !== false && e.button === 0 ? o.textOf(e.target) : null;
+      if (!text) return;
+      start3 = { x: e.clientX, y: e.clientY };
+      timer = setTimeout(() => {
+        timer = 0;
+        const found = wordAt(text, start3.x, start3.y);
+        if (!found) return;
+        swallow = true;
+        show(found);
+      }, HOLD_MS);
+    });
+    o.on.addEventListener("pointermove", (e) => {
+      if (timer && start3 && Math.hypot(e.clientX - start3.x, e.clientY - start3.y) > SLIP_PX) cancel();
+    });
+    for (const type of ["pointerup", "pointercancel", "pointerleave"]) o.on.addEventListener(type, cancel);
+    const stop2 = (e) => {
+      if (!swallow) return;
+      if (e.type === "click") swallow = false;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    o.on.addEventListener("click", stop2, true);
+    o.on.addEventListener("contextmenu", stop2, true);
+    o.on.addEventListener("scroll", close2, true);
+    return { close: close2 };
+  }
+  function wordList(o) {
+    const box = o.el("div", "wl");
+    box.id = "wl";
+    if (!o.words.length) {
+      box.appendChild(o.el("p", "wl-none", "Hold a word in the text to see what it means, then save it here."));
+      return box;
+    }
+    for (const entry of o.words) {
+      const row = o.el("div", "wl-row");
+      const out = o.el("button", "wl-out", "Remove");
+      out.type = "button";
+      out.addEventListener("click", () => {
+        o.onRemove(entry);
+        row.remove();
+      });
+      row.append(o.el("b", "", entry.word), o.el("span", "", entry.meaning), out);
+      box.appendChild(row);
+    }
+    const copy = o.el("button", "btn", "Copy all");
+    copy.type = "button";
+    copy.id = "wl-copy";
+    copy.addEventListener("click", () => {
+      const done = () => copy.textContent = "Copied";
+      try {
+        navigator.clipboard.writeText(wordsText(o.words)).then(done, () => copy.textContent = "Could not copy");
+      } catch (e) {
+        copy.textContent = "Could not copy";
+      }
+    });
+    box.appendChild(copy);
+    return box;
+  }
+
   // src/article/translate.js
   var translator = makeTranslator();
   var now2 = null;
@@ -2288,6 +2437,47 @@ self.onmessage = function (event) {
     now2 = null;
     if (state.session) paint();
   }
+  var entryFor = (word, meaning) => {
+    const pair = voice.translate || {};
+    return { word, meaning: meaning || "", from: pair.from, to: pair.to, at: Date.now() };
+  };
+  async function meaningOf(word) {
+    const pair = voice.translate;
+    const route = pair ? routeFor(pair.from, pair.to) : null;
+    if (!route || !route.length || !await translator.isReady(route)) return null;
+    return (await translator.translate(route, [word]))[0];
+  }
+  function watchWords() {
+    holdWords({
+      on: root,
+      layer: root,
+      el,
+      // any chunk as it was written; a chunk shown translated is already in the reader's own language
+      textOf: (target) => {
+        const chunk = target.closest ? target.closest(".chunk") : null;
+        return chunk && !chunk.hasAttribute("lang") ? chunk : null;
+      },
+      translate: meaningOf,
+      isSaved: (word) => hasWord(voice.words, entryFor(word)),
+      onSave: (word, meaning) => {
+        voice.words = addWord(voice.words, entryFor(word, meaning));
+        saveVoice();
+      }
+    });
+  }
+  function openWords() {
+    const list = wordList({
+      el,
+      words: voice.words || [],
+      onRemove: (entry) => {
+        voice.words = removeWord(voice.words, entry);
+        saveVoice();
+      }
+    });
+    const back = btn("btn", "Back to the text", () => closeSheet());
+    back.id = "tr-close";
+    openSheet("Words to learn", "Hold a word in the text to add it.", [list, acts(back)]);
+  }
   function openTranslate() {
     if (!state.session) return;
     const panel2 = translatePanel({
@@ -2306,7 +2496,9 @@ self.onmessage = function (event) {
     });
     const back = btn("btn", "Back to the text", () => closeSheet());
     back.id = "tr-close";
-    const buttons = [back];
+    const words2 = btn("btn", "Words to learn (" + (voice.words || []).length + ")", () => openWords());
+    words2.id = "tr-words";
+    const buttons = [words2, back];
     if (translating()) {
       const off = btn("btn", "Stop translating", () => {
         stop();
@@ -2315,7 +2507,7 @@ self.onmessage = function (event) {
       off.id = "tr-stop";
       buttons.unshift(off);
     }
-    const sub = "The part you are on is shown in the other language. Next and Back move on as always.";
+    const sub = "The part you are on is shown in the other language. Next and Back move on as always. Hold any word to see what it means.";
     openSheet("Translate as you read", sub, [panel2, acts(...buttons)]);
   }
 
@@ -3489,6 +3681,15 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
 .card .tr-out{margin:0;padding:14px;border-radius:12px;background:#1E2229;color:#F5F6F7;font:17px/1.55 Georgia,serif;white-space:pre-wrap;overflow-wrap:anywhere}
 .tr .btn:disabled{opacity:.55;cursor:default}
 .tab.ink.on{background:#FFE14D;color:#14161C}
+.wb{position:fixed;z-index:2147483647;max-width:min(300px,calc(100vw - 16px));display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 12px;border-radius:12px;background:#15181D;color:#F5F6F7;font:15px/1.35 system-ui,sans-serif;box-shadow:0 8px 28px rgba(0,0,0,.35)}
+.wb-word{font-weight:700}
+.wb-mean{color:#FFE14D}
+.wb-save{font:600 13px/1 system-ui,sans-serif;padding:8px 12px;border-radius:999px;border:0;background:#FFE14D;color:#14161C;cursor:pointer}
+.wl{display:flex;flex-direction:column;gap:8px;margin-bottom:12px;max-height:50vh;overflow:auto}
+.wl-row{display:flex;align-items:baseline;gap:10px;padding:8px 0;border-bottom:1px solid #2B3038;color:#F5F6F7;font:15px/1.35 system-ui,sans-serif}
+.wl-row span{flex:1;color:#C9CDD3}
+.wl-out{font:12px system-ui,sans-serif;background:none;border:0;color:#9AA1AB;text-decoration:underline;cursor:pointer}
+.card .wl-none{margin:0}
 `;
   var CSS = PAGE_TOP + THEMES2 + THREAD + PAGE2 + TRANSLATE;
 
@@ -4142,6 +4343,7 @@ button:focus-visible,a:focus-visible,.page:focus-visible{outline:3px solid #1F4F
     if (!core_default) return;
     if (/(^|\.)(x\.com|twitter\.com|facebook\.com|claude\.ai)$/.test(location.hostname)) return;
     makePage();
+    watchWords();
     loadSettings();
     watchVoices();
     root.addEventListener("keydown", (e) => {

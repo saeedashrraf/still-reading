@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Still Reading? for X and Facebook
 // @namespace    still-reading
-// @version      0.28.0
+// @version      0.29.0
 // @description  Shows the X and Facebook feeds as a plain reading column, and asks when posts go by faster than they can be read.
 // @match        https://x.com/*
 // @match        https://twitter.com/*
@@ -1550,6 +1550,15 @@ button:focus-visible, a:focus-visible { outline:3px solid var(--note); outline-o
 .tr-bar div { height:100%; width:0; background:var(--note); transition:width .2s; }
 .card .tr-out { margin:0; padding:12px 14px; border-left:3px solid var(--note); color:var(--ink); font:400 1.05rem/1.55 var(--read); white-space:pre-wrap; overflow-wrap:anywhere; }
 .tr .btn:disabled { opacity:.55; }
+.wb { position:fixed; z-index:2147483647; max-width:min(300px, calc(100vw - 16px)); display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; padding:10px 12px; border-radius:12px; background:var(--ink); color:var(--paper); font-size:.95rem; line-height:1.35; box-shadow:0 8px 28px rgba(0,0,0,.3); }
+.wb-word { font-weight:700; }
+.wb-mean { color:var(--note); }
+.wb-save { font:inherit; font-size:.82rem; font-weight:600; padding:7px 12px; border-radius:999px; border:0; background:var(--note); color:#14161C; }
+.wl { display:flex; flex-direction:column; gap:8px; margin:0 0 14px; max-height:50vh; overflow:auto; }
+.wl-row { display:flex; align-items:baseline; gap:10px; padding:8px 0; border-bottom:1px solid var(--rule); color:var(--ink); }
+.wl-row span { flex:1; color:var(--muted); }
+.wl-out { font:inherit; font-size:.8rem; background:none; border:0; color:var(--muted); text-decoration:underline; }
+.card .wl-none { margin:0; }
 .card ul { list-style:none; margin:0 0 14px; padding:0; }
 .card li { border-left:3px solid var(--note); padding:6px 0 6px 12px; margin:0 0 10px; font:400 1rem/1.5 var(--read); overflow-wrap:anywhere; }
 .card li small { display:block; font:400 .84rem/1.4 var(--ui); color:var(--muted); }
@@ -2212,6 +2221,155 @@ self.onmessage = function (event) {
     describe().then((ready) => {
       if (ready && !o.wait && o.saved && o.saved.from === from.value && o.saved.to === to.value) run();
     });
+    return box;
+  }
+
+  // src/reader/words.js
+  var MAX_WORDS = 500;
+  var same = (a, b) => a.word.toLowerCase() === b.word.toLowerCase() && a.from === b.from && a.to === b.to;
+  function cleanWord(text) {
+    return String(text || "").trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+  }
+  var hasWord = (list, entry) => (list || []).some((w) => same(w, entry));
+  function addWord(list, entry) {
+    if (!entry.word || !entry.meaning) return list || [];
+    return [entry, ...(list || []).filter((w) => !same(w, entry))].slice(0, MAX_WORDS);
+  }
+  var removeWord = (list, entry) => (list || []).filter((w) => !same(w, entry));
+  var wordsText = (list) => (list || []).map((w) => w.word + "	" + w.meaning).join("\n");
+
+  // src/reader/word-hold.js
+  var HOLD_MS = 500;
+  var SLIP_PX = 10;
+  var BUBBLE_GAP_PX = 10;
+  var NO_SETUP = "Turn on Translate once first, to choose the two languages.";
+  function wordAt(target, x, y) {
+    const walker = document.createTreeWalker(target, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (const found of node.data.matchAll(/\S+/g)) {
+        range.setStart(node, found.index);
+        range.setEnd(node, found.index + found[0].length);
+        for (const box of range.getClientRects()) {
+          if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) {
+            const word = cleanWord(found[0]);
+            return word ? { word, box } : null;
+          }
+        }
+      }
+    }
+    return null;
+  }
+  function holdWords(o) {
+    let timer = 0;
+    let start3 = null;
+    let bubble = null;
+    let swallow = false;
+    const close = () => {
+      if (bubble) bubble.remove();
+      bubble = null;
+    };
+    const cancel = () => {
+      clearTimeout(timer);
+      timer = 0;
+    };
+    const show = ({ word, box }) => {
+      close();
+      bubble = o.el("div", "wb");
+      bubble.id = "wb";
+      const mean = o.el("span", "wb-mean", "\u2026");
+      const save2 = o.el("button", "wb-save", "Save");
+      save2.type = "button";
+      save2.hidden = true;
+      bubble.append(o.el("span", "wb-word", word), mean, save2);
+      o.layer.appendChild(bubble);
+      const mine = bubble;
+      const place = () => {
+        mine.style.left = "0px";
+        const size = mine.getBoundingClientRect();
+        const above = box.top - size.height - BUBBLE_GAP_PX;
+        mine.style.top = (above > BUBBLE_GAP_PX ? above : box.bottom + BUBBLE_GAP_PX) + "px";
+        const left = box.left + box.width / 2 - size.width / 2;
+        mine.style.left = Math.max(8, Math.min(window.innerWidth - size.width - 8, left)) + "px";
+      };
+      place();
+      Promise.resolve(o.translate(word)).catch(() => null).then((meaning) => {
+        if (bubble !== mine) return;
+        if (!meaning) {
+          mean.textContent = NO_SETUP;
+          place();
+          return;
+        }
+        mean.textContent = meaning;
+        mean.dataset.done = "1";
+        save2.hidden = false;
+        if (o.isSaved(word)) save2.textContent = "Saved";
+        place();
+        save2.addEventListener("click", () => {
+          o.onSave(word, meaning);
+          save2.textContent = "Saved";
+        });
+      });
+    };
+    o.on.addEventListener("pointerdown", (e) => {
+      cancel();
+      if (bubble && !(e.target.closest && e.target.closest(".wb"))) close();
+      const text = e.isPrimary !== false && e.button === 0 ? o.textOf(e.target) : null;
+      if (!text) return;
+      start3 = { x: e.clientX, y: e.clientY };
+      timer = setTimeout(() => {
+        timer = 0;
+        const found = wordAt(text, start3.x, start3.y);
+        if (!found) return;
+        swallow = true;
+        show(found);
+      }, HOLD_MS);
+    });
+    o.on.addEventListener("pointermove", (e) => {
+      if (timer && start3 && Math.hypot(e.clientX - start3.x, e.clientY - start3.y) > SLIP_PX) cancel();
+    });
+    for (const type of ["pointerup", "pointercancel", "pointerleave"]) o.on.addEventListener(type, cancel);
+    const stop2 = (e) => {
+      if (!swallow) return;
+      if (e.type === "click") swallow = false;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    o.on.addEventListener("click", stop2, true);
+    o.on.addEventListener("contextmenu", stop2, true);
+    o.on.addEventListener("scroll", close, true);
+    return { close };
+  }
+  function wordList(o) {
+    const box = o.el("div", "wl");
+    box.id = "wl";
+    if (!o.words.length) {
+      box.appendChild(o.el("p", "wl-none", "Hold a word in the text to see what it means, then save it here."));
+      return box;
+    }
+    for (const entry of o.words) {
+      const row = o.el("div", "wl-row");
+      const out = o.el("button", "wl-out", "Remove");
+      out.type = "button";
+      out.addEventListener("click", () => {
+        o.onRemove(entry);
+        row.remove();
+      });
+      row.append(o.el("b", "", entry.word), o.el("span", "", entry.meaning), out);
+      box.appendChild(row);
+    }
+    const copy = o.el("button", "btn", "Copy all");
+    copy.type = "button";
+    copy.id = "wl-copy";
+    copy.addEventListener("click", () => {
+      const done = () => copy.textContent = "Copied";
+      try {
+        navigator.clipboard.writeText(wordsText(o.words)).then(done, () => copy.textContent = "Could not copy");
+      } catch (e) {
+        copy.textContent = "Could not copy";
+      }
+    });
+    box.appendChild(copy);
     return box;
   }
 
@@ -3172,6 +3330,46 @@ self.onmessage = function (event) {
     now2 = null;
     paintTranslation();
   }
+  var entryFor = (word, meaning) => {
+    const pair = saved.translate || {};
+    return { word, meaning: meaning || "", from: pair.from, to: pair.to, at: Date.now() };
+  };
+  async function meaningOf(word) {
+    const pair = saved.translate;
+    const route = pair ? routeFor(pair.from, pair.to) : null;
+    if (!route || !route.length || !await translator.isReady(route)) return null;
+    return (await translator.translate(route, [word]))[0];
+  }
+  function watchWords() {
+    holdWords({
+      on: col,
+      layer: root,
+      el,
+      // any sentence as it was written; one shown translated is already in the reader's own language
+      textOf: (target) => {
+        const sentence = target.closest ? target.closest(".s") : null;
+        return sentence && !sentence.hasAttribute("lang") ? sentence : null;
+      },
+      translate: meaningOf,
+      isSaved: (word) => hasWord(saved.words, entryFor(word)),
+      onSave: (word, meaning) => {
+        saved.words = addWord(saved.words, entryFor(word, meaning));
+        save();
+      }
+    });
+  }
+  function openWords() {
+    const list = wordList({
+      el,
+      words: saved.words || [],
+      onRemove: (entry) => {
+        saved.words = removeWord(saved.words, entry);
+        save();
+      }
+    });
+    const buttons = [{ id: "tr-close", label: "Back to the feed", run: closeSheet }];
+    openSheet("Words to learn", "Hold a word in a post to add it.", buttons, list);
+  }
   function openTranslate(p) {
     const marked = p.node && p.node.querySelector ? p.node.querySelector("[lang]") : null;
     const panel = translatePanel({
@@ -3188,7 +3386,11 @@ self.onmessage = function (event) {
       label: "Translate as I read",
       wait: translating()
     });
-    const buttons = [{ id: "tr-close", label: "Back to the feed", run: closeSheet }];
+    const count = (saved.words || []).length;
+    const buttons = [
+      { id: "tr-words", label: "Words to learn (" + count + ")", run: openWords },
+      { id: "tr-close", label: "Back to the feed", run: closeSheet }
+    ];
     if (translating()) {
       buttons.unshift({
         id: "tr-stop",
@@ -3199,7 +3401,7 @@ self.onmessage = function (event) {
         }
       });
     }
-    const sub = "The sentence you are on is shown in the other language. Next and Back move on as always.";
+    const sub = "The sentence you are on is shown in the other language. Next and Back move on as always. Hold any word to see what it means.";
     openSheet("Translate as you read", sub, buttons, panel);
   }
 
@@ -3735,6 +3937,7 @@ self.onmessage = function (event) {
   if (core_default && site && !window.__srFeedLoaded) {
     window.__srFeedLoaded = true;
     buildView();
+    watchWords();
     start2();
   }
 })();
